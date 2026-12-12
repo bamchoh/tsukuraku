@@ -125,6 +125,30 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # The software bill of materials (CycloneDX JSON, tools/sbom.js): the components the build downloads and links in,
+  # with their versions, licences and SHA-256 (#617). Made here, without the right to sign, and attested with the packages.
+  sbom:
+    name: SBOM
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Make the SBOM
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF_NAME#v}"; else v="0.0.0-dev.${GITHUB_SHA::7}"; fi
+          mkdir -p dist
+          node tools/sbom.js --check
+          node tools/sbom.js --version "$v" --out "dist/tsukuraku-$v-sbom.cdx.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sbom
+          path: dist/*.cdx.json
+          if-no-files-found: error
+          retention-days: 14
+
   # Where a package comes from, for anybody to check: a signed statement (Sigstore, kept by
   # GitHub) that this file was built by this workflow from this commit of this repository.
   #   gh attestation verify tsukuraku-1.2.3-windows-x64.zip --repo bamchoh/tsukuraku
@@ -133,7 +157,7 @@ jobs:
   # actions runs with it.
   attest:
     name: Attest the packages
-    needs: build
+    needs: [build, sbom]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -151,10 +175,11 @@ jobs:
           subject-path: |
             dist/*.zip
             dist/*.tar.gz
+            dist/*.cdx.json
 
   release:
     name: Draft release
-    needs: [build, attest]
+    needs: [build, sbom, attest]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -176,4 +201,4 @@ jobs:
           # GitHub shows it as such and does not offer it as "the latest release"
           pre=""; case "$GITHUB_REF_NAME" in v0.*|*-*) pre="--prerelease" ;; esac
           gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --draft $pre --title "Tsukuraku ${GITHUB_REF_NAME#v}" --generate-notes \
-            --notes "Downloads: **windows-x64.zip** is the designer and the runtime for a PC (unpack, start hml_designer.exe). **linux-aarch64.tar.gz** is the runtime for a Raspberry Pi (64-bit Raspberry Pi OS 12 or later), **linux-x64.tar.gz** the runtime for a PC with Linux (framebuffer). Each has examples/ and the licences. SHA256SUMS.txt has the checksums. Where a file comes from can be checked with: gh attestation verify <file> --repo $GITHUB_REPOSITORY. The programs carry no code-signing certificate: Windows warns when the designer is started for the first time."
+            --notes "Downloads: **windows-x64.zip** is the designer and the runtime for a PC (unpack, start hml_designer.exe). **linux-aarch64.tar.gz** is the runtime for a Raspberry Pi (64-bit Raspberry Pi OS 12 or later), **linux-x64.tar.gz** the runtime for a PC with Linux (framebuffer). Each has examples/ and the licences. SHA256SUMS.txt has the checksums; the *-sbom.cdx.json file lists the components inside the programs (CycloneDX SBOM). Where a file comes from can be checked with: gh attestation verify <file> --repo $GITHUB_REPOSITORY. The programs carry no code-signing certificate: Windows warns when the designer is started for the first time."

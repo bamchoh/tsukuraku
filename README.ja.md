@@ -4030,6 +4030,8 @@ gh attestation verify tsukuraku-0.1.1-windows-x64.zip --repo bamchoh/tsukuraku
 
 実行ファイルにコード署名の証明書はまだありません（#153）。そのため、Windows はデザイナーの初回起動で警告を出します。
 
+どのリリースにも `tsukuraku-<版>-sbom.cdx.json` を付けます。これは **SBOM**（ソフトウェア部品表、CycloneDX 1.5 の JSON）です。ビルドが取ってきてプログラムに組み込む部品を、版、ライセンス、取得元、SHA-256 と一緒に並べています。Tsukuraku を組み込んだ装置は、これを自分の SBOM に載せられます。`node tools/sbom.js` がビルドのファイルから作り、CI は `NOTICE` が同じ部品を同じ版で書いているかを確かめます。パッケージと同じく、出所証明があり、`SHA256SUMS.txt` にも入ります。
+
 リリースの作り方: `v1.2.3` の形のタグを push します。`.github/workflows/release.yml` が 3 つのパッケージを作り（中身をそろえるのは
 `tools/package.py`）、ファイルとチェックサムを付けた**下書き**のリリースを作ります。だれかが下書きを見て公開するまで、外からは見えません。
 このワークフローの「Run workflow」は、リリースを作らずに同じパッケージだけを作ります（試す用）。

@@ -4030,6 +4030,8 @@ gh attestation verify tsukuraku-0.1.1-windows-x64.zip --repo bamchoh/tsukuraku
 
 The programs carry no code-signing certificate yet (#153), so Windows warns when the designer is started for the first time.
 
+Every release also has `tsukuraku-<version>-sbom.cdx.json`, its **SBOM** (software bill of materials, CycloneDX 1.5 JSON): the components the build downloads and links into the programs, each with its version, licence, address and SHA-256. A device that has Tsukuraku inside lists them in its own SBOM. It is made from the build files by `node tools/sbom.js`; CI checks that `NOTICE` names the same components with the same versions. It is attested and in `SHA256SUMS.txt` like the packages.
+
 Making a release: push a tag `v1.2.3`. `.github/workflows/release.yml` builds the three packages (`tools/package.py` puts them
 together), and makes a **draft** release with the files and their checksums - it is public only after somebody looks at the draft
 and publishes it. "Run workflow" on that workflow builds the same packages without a release, to try it.
