@@ -13,6 +13,8 @@
 #include <sstream>
 #include <thread>
 #include "mbedtls/des.h"
+#include "deploy_link.hpp"
+#include "deploy_service.hpp"
 #include "operation_log.hpp"
 #include "system_settings.hpp"
 #include "tag.hpp"
@@ -292,6 +294,15 @@ VncSettings vnc_settings(const json* section, const json* local)
     return s;
 }
 
+// One viewer's connection: plain, or TLS once VeNCrypt has started it. (buf: what TLS gave and was not read yet)
+struct Link {
+    sock_t sock = kBadSock;
+    std::unique_ptr<DeployConn> tls;
+    std::string buf;
+    bool broken = false;
+    void close() { tls.reset(); close_sock(sock); }          // (TLS first: its goodbye goes out on the socket)
+};
+
 struct VncServer::Impl {
     // what start() was given (set_local() starts again with it)
     json        section, local;
@@ -327,6 +338,25 @@ struct VncServer::Impl {
     uint32_t    last_capture = 0;
     std::vector<uint8_t> scratch;
 
+    // TLS (VeNCrypt X509Vnc, #620): a viewer from another machine must come this way - nothing of the screen and no
+    // password goes over the network in the clear. The certificate is the device's own (the one of Direct deploy),
+    // made or read when the first viewer from the network comes.
+    std::string keys_dir;
+    std::mutex  id_mu;
+    DeployIdentity identity;
+    int         has_identity = 0;            // 0 not looked at yet, 1 there, -1 cannot be had
+    std::atomic<bool> peers_remote{ false }; // (tests: a viewer from 127.0.0.1 is taken for one from the network)
+    bool load_identity()
+    {
+        std::lock_guard<std::mutex> l(id_mu);
+        if(has_identity == 0) {
+            std::string err;
+            has_identity = deploy_identity(std::filesystem::u8path(keys_dir.empty() ? device_data_dir() : keys_dir), "device", "hml-device", identity, &err) ? 1 : -1;
+            if(has_identity < 0) HML_ERROR("remote: no certificate for encrypted viewers: %s", err.c_str());
+        }
+        return has_identity > 0;
+    }
+
     VncLockout  lockout;                 // wrong passwords, per address of the viewer (lock_mu: the threads of the handshakes)
     std::mutex  lock_mu;
     // A viewer that has connected and is not let in yet: its handshake runs on a thread of its own. It ran on the server
@@ -334,6 +364,7 @@ struct VncServer::Impl {
     // out for up to a minute. At most kMaxPending at a time: one more takes the place of the oldest.
     struct Pending {
         sock_t      sock = kBadSock;
+        Link        link;                // what is read and written: the socket, or TLS over it
         uint32_t    from = 0;
         std::string ip;
         std::thread thread;
@@ -392,18 +423,43 @@ struct VncServer::Impl {
     }
 
     // ---- server thread
-    bool read_exact(sock_t c, uint8_t* b, int n, int timeout_ms, const std::atomic<bool>* cancel = nullptr)
+    // something to read within ms (or the link broke: the read that follows says so)
+    bool readable(Link& l, int ms)
+    {
+        if(!l.tls) return wait_readable(l.sock, ms);
+        if(!l.buf.empty() || l.broken) return true;
+        char tmp[4096];
+        const int n = l.tls->read_some(tmp, sizeof(tmp), ms);
+        if(n > 0) l.buf.append(tmp, static_cast<size_t>(n));
+        if(n < 0) l.broken = true;
+        return n != 0;
+    }
+    bool read_exact(Link& l, uint8_t* b, int n, int timeout_ms, const std::atomic<bool>* cancel = nullptr)
     {
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
         while(n > 0) {
-            if(!running || (cancel && *cancel) || std::chrono::steady_clock::now() > deadline) return false;
-            if(!wait_readable(c, 100)) continue;
-            const int r = static_cast<int>(recv(c, reinterpret_cast<char*>(b), n, 0));
+            if(!l.buf.empty()) {
+                const int k = std::min(n, static_cast<int>(l.buf.size()));
+                std::memcpy(b, l.buf.data(), static_cast<size_t>(k));
+                l.buf.erase(0, static_cast<size_t>(k));
+                b += k; n -= k;
+                continue;
+            }
+            if(l.broken || !running || (cancel && *cancel) || std::chrono::steady_clock::now() > deadline) return false;
+            if(!readable(l, 100)) continue;
+            if(l.tls) continue;                              // (what came is in buf)
+            const int r = static_cast<int>(recv(l.sock, reinterpret_cast<char*>(b), n, 0));
             if(r <= 0) return false;
             b += r; n -= r;
         }
         return true;
     }
+    bool send_all(Link& l, const uint8_t* b, size_t n)
+    {
+        if(l.tls) return !l.broken && l.tls->write(b, n);
+        return send_all(l.sock, b, n);
+    }
+    bool send_all(Link& l, const std::vector<uint8_t>& b) { return send_all(l, b.data(), b.size()); }
     bool send_all(sock_t c, const uint8_t* b, size_t n)
     {
         while(n > 0) {
@@ -423,7 +479,7 @@ struct VncServer::Impl {
             if(!p.done) { ++it; continue; }
             if(p.thread.joinable()) p.thread.join();
             if(p.ok) ready.push_back(std::move(*it));
-            else close_sock(p.sock);
+            else p.link.close();
             it = pending.erase(it);
         }
     }
@@ -432,7 +488,7 @@ struct VncServer::Impl {
         p->cancel = true;                                // (a socket shut down on this side is not "readable" everywhere)
         cut_sock(p->sock);
         if(p->thread.joinable()) p->thread.join();
-        close_sock(p->sock);
+        p->link.close();
     }
 
     void run()
@@ -445,12 +501,12 @@ struct VncServer::Impl {
                 { std::lock_guard<std::mutex> l(mu); peer = p->ip; }
                 client_sock = p->sock;
                 if(!running) cut_sock(p->sock);          // (stop() came between the handshake and here)
-                serve(p->sock);
+                serve(p->link);
                 client_sock = kBadSock;
                 connected = false;
                 want_frame = false;
                 pressed = false;
-                close_sock(p->sock);
+                p->link.close();
                 continue;
             }
             if(!wait_readable(listen_sock, pending.empty() ? 100 : 20)) continue;
@@ -473,43 +529,89 @@ struct VncServer::Impl {
             keep_alive(c);
             if(pending.size() + ready.size() >= kMaxPending) {
                 if(!pending.empty()) { auto old = std::move(pending.front()); pending.pop_front(); drop(std::move(old)); }
-                else { close_sock(ready.front()->sock); ready.pop_front(); }
+                else { ready.front()->link.close(); ready.pop_front(); }
             }
             auto p = std::make_unique<Pending>();
             p->sock = c;
+            p->link.sock = c;
             p->from = ntohl(addr.sin_addr.s_addr);
             p->ip = ip;
             Pending* raw = p.get();
-            p->thread = std::thread([this, raw] { raw->ok = handshake(raw->sock, raw->from, raw->ip, raw->cancel); raw->done = true; });
+            p->thread = std::thread([this, raw] { raw->ok = handshake(raw->link, raw->from, raw->ip, raw->cancel); raw->done = true; });
             pending.push_back(std::move(p));
         }
         while(!pending.empty()) { auto p = std::move(pending.front()); pending.pop_front(); drop(std::move(p)); }
-        for(auto& p : ready) close_sock(p->sock);
+        for(auto& p : ready) p->link.close();
         ready.clear();
     }
 
     // RFB version, security, ClientInit / ServerInit. False = the viewer is not let in. (A thread of its own: Pending.)
-    bool handshake(sock_t c, uint32_t from, const std::string& ip, const std::atomic<bool>& cancel)
+    // Security (#620): from this machine itself (an SSH tunnel) as before - none without a password, else the VNC
+    // password. From the network only VeNCrypt X509Vnc: TLS with the device's certificate, the VNC password inside.
+    // A viewer that cannot do it is told so and not let in (the picture and the password went over the LAN in the clear).
+    bool handshake(Link& l, uint32_t from, const std::string& ip, const std::atomic<bool>& cancel)
     {
-        if(!send_all(c, reinterpret_cast<const uint8_t*>("RFB 003.008\n"), 12)) return false;
+        if(!send_all(l, reinterpret_cast<const uint8_t*>("RFB 003.008\n"), 12)) return false;
         uint8_t v[12];
-        if(!read_exact(c, v, 12, 10000, &cancel) || std::memcmp(v, "RFB 003.00", 10) != 0) return false;
+        if(!read_exact(l, v, 12, 10000, &cancel) || std::memcmp(v, "RFB 003.00", 10) != 0) return false;
         const int minor = v[10] >= '8' ? 8 : v[10] == '7' ? 7 : 3;
-        const uint8_t type = password.empty() ? 1 : 2;
-        if(minor == 3) { const uint8_t m[4] = { 0, 0, 0, type }; if(!send_all(c, m, 4)) return false; }
+        const bool loopback = (from >> 24) == 127 && !peers_remote;
+        const bool tls = !password.empty() && !loopback;
+        const uint8_t type = tls ? 19 : password.empty() ? 1 : 2;
+        // no way in: RFB says why (3.3: type 0 and the reason; 3.7 and 3.8: no types and the reason)
+        auto refuse = [&](const std::string& why) {
+            std::vector<uint8_t> r;
+            if(minor == 3) put32(r, 0); else r.push_back(0);
+            put32(r, static_cast<uint32_t>(why.size()));
+            r.insert(r.end(), why.begin(), why.end());
+            send_all(l, r);
+            HML_WARN("remote: a viewer from %s is not let in: %s", ip.c_str(), why.c_str());
+            return false;
+        };
+        if(tls && minor == 3) return refuse("This viewer cannot encrypt (RFB 3.3). Use one with VeNCrypt (TigerVNC), or an SSH tunnel.");
+        if(tls && !load_identity()) return refuse("The device has no certificate for an encrypted connection (see its log).");
+        if(minor == 3) { const uint8_t m[4] = { 0, 0, 0, type }; if(!send_all(l, m, 4)) return false; }
         else {
             const uint8_t m[2] = { 1, type };
             uint8_t chosen = 0;
-            if(!send_all(c, m, 2) || !read_exact(c, &chosen, 1, 10000, &cancel) || chosen != type) return false;
+            if(!send_all(l, m, 2) || !read_exact(l, &chosen, 1, 10000, &cancel)) return false;
+            if(chosen != type) {
+                if(tls) HML_WARN("remote: a viewer from %s cannot encrypt (VeNCrypt): not let in. Use TigerVNC, or an SSH tunnel.", ip.c_str());
+                return false;
+            }
+        }
+        if(tls) {
+            // VeNCrypt 0.2: version, ok, one subtype (X509Vnc = 261), the viewer's choice, "1" - then TLS
+            uint8_t ver[2], sub[4];
+            const uint8_t mine[2] = { 0, 2 };
+            if(!send_all(l, mine, 2) || !read_exact(l, ver, 2, 10000, &cancel)) return false;
+            if(ver[0] != 0 || ver[1] != 2) { const uint8_t no = 0xFF; send_all(l, &no, 1); return false; }
+            const uint8_t list[6] = { 0, 1, 0, 0, 1, 5 };
+            if(!send_all(l, list, 6) || !read_exact(l, sub, 4, 10000, &cancel)) return false;
+            if(sub[0] != 0 || sub[1] != 0 || sub[2] != 1 || sub[3] != 5) return false;
+            const uint8_t go = 1;
+            if(!send_all(l, &go, 1)) return false;
+            DeployIdentity me;
+            { std::lock_guard<std::mutex> g(id_mu); me = identity; }
+            auto conn = std::make_unique<DeployConn>();
+            conn->set_cancel(&cancel);
+            std::string err;
+            if(!conn->accept(static_cast<std::intptr_t>(l.sock), me, 15000, &err, false)) {
+                HML_WARN("remote: TLS with the viewer from %s failed: %s", ip.c_str(), err.c_str());
+                return false;
+            }
+            conn->set_deadline(0);
+            send_timeout(l.sock, 5000);                  // (accept set its own)
+            l.tls = std::move(conn);
         }
         bool ok = true;
         std::string reason;
-        if(type == 2) {
-            { std::lock_guard<std::mutex> l(lock_mu); if(lockout.locked(from, std::chrono::steady_clock::now())) { ok = false; reason = "Too many wrong passwords. Try again later."; } }
+        if(type != 1) {
+            { std::lock_guard<std::mutex> g(lock_mu); if(lockout.locked(from, std::chrono::steady_clock::now())) { ok = false; reason = "Too many wrong passwords. Try again later."; } }
             uint8_t challenge[16], answer[16];
             std::random_device rd;
             for(uint8_t& b : challenge) b = static_cast<uint8_t>(rd());
-            if(!send_all(c, challenge, 16) || !read_exact(c, answer, 16, 30000, &cancel)) return false;
+            if(!send_all(l, challenge, 16) || !read_exact(l, answer, 16, 30000, &cancel)) return false;
             if(ok) {
                 const std::vector<uint8_t> want = vnc_auth_response(challenge, password);
                 uint8_t diff = 0;
@@ -519,7 +621,7 @@ struct VncServer::Impl {
                     reason = "Wrong password.";
                     int wait_ms = 0;
                     {
-                        std::lock_guard<std::mutex> l(lock_mu);
+                        std::lock_guard<std::mutex> g(lock_mu);
                         const auto now = std::chrono::steady_clock::now();
                         lockout.wrong(from, now);                 // (counted for this address: the others are not kept out)
                         wait_ms = wrong_answer_ms > 0 ? lockout.wrong_answer_ms(now) * wrong_answer_ms / VncLockout::kWrongMs : 0;
@@ -528,18 +630,18 @@ struct VncServer::Impl {
                     // (guessing is slow - and slower while wrong passwords come from everywhere: VncLockout)
                     for(int i = 0; i < wait_ms / 100 && running && !cancel; i++) sleep_ms(100);
                 }
-                else { std::lock_guard<std::mutex> l(lock_mu); lockout.right(from); }
+                else { std::lock_guard<std::mutex> g(lock_mu); lockout.right(from); }
             }
         }
-        if(type == 2 || minor == 8) {
+        if(type != 1 || minor == 8) {
             std::vector<uint8_t> r;
             put32(r, ok ? 0 : 1);
             if(!ok && minor == 8) { put32(r, static_cast<uint32_t>(reason.size())); r.insert(r.end(), reason.begin(), reason.end()); }
-            if(!send_all(c, r)) return false;
+            if(!send_all(l, r)) return false;
         }
         if(!ok) return false;
         uint8_t shared = 0;
-        if(!read_exact(c, &shared, 1, 10000, &cancel)) return false;
+        if(!read_exact(l, &shared, 1, 10000, &cancel)) return false;
         std::vector<uint8_t> init;
         put16(init, width); put16(init, height);
         uint8_t pf[16];
@@ -547,10 +649,10 @@ struct VncServer::Impl {
         init.insert(init.end(), pf, pf + 16);
         put32(init, static_cast<uint32_t>(title.size()));
         init.insert(init.end(), title.begin(), title.end());
-        return send_all(c, init);
+        return send_all(l, init);
     }
 
-    void serve(sock_t c)
+    void serve(Link& l)
     {
         connected = true;
         auto heard = std::chrono::steady_clock::now(), beat = heard;      // the last message of the viewer; our last update
@@ -561,40 +663,40 @@ struct VncServer::Impl {
         bool cursor_wanted = false, cursor_sent = false;   // the viewer draws the pointer we give it
         std::vector<uint8_t> msg, cur;
         while(running) {
-            if(wait_readable(c, update_asked ? 30 : 200)) {
+            if(readable(l, update_asked ? 30 : 200)) {
                 uint8_t type = 0, b[24];
-                if(!read_exact(c, &type, 1, 5000)) return;
+                if(!read_exact(l, &type, 1, 5000)) return;
                 heard = std::chrono::steady_clock::now();
                 switch(type) {
                     case 0:                             // SetPixelFormat
-                        if(!read_exact(c, b, 19, 5000)) return;
+                        if(!read_exact(l, b, 19, 5000)) return;
                         pf = VncPixelFormat::read(b + 3);
                         if(!pf.usable()) { HML_WARN("remote: the viewer asks for a pixel format that is not supported (%d bits, %s)", pf.bpp, pf.true_colour ? "true colour" : "colour map"); return; }
                         full = true;                    // (what it has is in the old format)
                         cursor_sent = false;
                         break;
                     case 2: {                           // SetEncodings: pixels go raw whatever it lists; "Cursor" is taken
-                        if(!read_exact(c, b, 3, 5000)) return;
+                        if(!read_exact(l, b, 3, 5000)) return;
                         int n = (b[1] << 8) | b[2];
                         uint8_t e[4];
                         cursor_wanted = false;
                         while(n-- > 0) {
-                            if(!read_exact(c, e, 4, 5000)) return;
+                            if(!read_exact(l, e, 4, 5000)) return;
                             if(e[0] == 0xFF && e[1] == 0xFF && e[2] == 0xFF && e[3] == 0x11) cursor_wanted = true;
                         }
                         cursor_sent = false;
                         break;
                     }
                     case 3:                             // FramebufferUpdateRequest
-                        if(!read_exact(c, b, 9, 5000)) return;
+                        if(!read_exact(l, b, 9, 5000)) return;
                         update_asked = true;
                         if(b[0] == 0) full = true;
                         break;
                     case 4:                             // KeyEvent
-                        if(!read_exact(c, b, 7, 5000)) return;
+                        if(!read_exact(l, b, 7, 5000)) return;
                         break;
                     case 5: {                           // PointerEvent
-                        if(!read_exact(c, b, 5, 5000)) return;
+                        if(!read_exact(l, b, 5, 5000)) return;
                         if(!view_only) {
                             px = std::clamp((b[1] << 8) | b[2], 0, width - 1);
                             py = std::clamp((b[3] << 8) | b[4], 0, height - 1);
@@ -605,11 +707,11 @@ struct VncServer::Impl {
                         break;
                     }
                     case 6: {                           // ClientCutText
-                        if(!read_exact(c, b, 7, 5000)) return;
+                        if(!read_exact(l, b, 7, 5000)) return;
                         uint32_t n = (static_cast<uint32_t>(b[3]) << 24) | (static_cast<uint32_t>(b[4]) << 16) | (static_cast<uint32_t>(b[5]) << 8) | b[6];
                         if(n > (1u << 20)) return;
                         uint8_t skip[256];
-                        while(n > 0) { const int k = static_cast<int>(std::min<uint32_t>(n, sizeof(skip))); if(!read_exact(c, skip, k, 5000)) return; n -= static_cast<uint32_t>(k); }
+                        while(n > 0) { const int k = static_cast<int>(std::min<uint32_t>(n, sizeof(skip))); if(!read_exact(l, skip, k, 5000)) return; n -= static_cast<uint32_t>(k); }
                         break;
                     }
                     default:
@@ -631,7 +733,7 @@ struct VncServer::Impl {
             const bool beat_due = pressed && now - beat > std::chrono::milliseconds(std::min(kPressBeatMs, press_silence_ms.load() / 3));
             uint64_t seq_now = 0;
             {
-                std::lock_guard<std::mutex> l(mu);
+                std::lock_guard<std::mutex> g(mu);
                 if(seq == 0 || (seq == sent_seq && !full && !beat_due)) continue;
                 cur = frame;
                 seq_now = seq;
@@ -654,7 +756,7 @@ struct VncServer::Impl {
                     vnc_convert(cur.data() + (static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(r.x)) * 4, static_cast<size_t>(r.w), pf, msg);
             }
             if(with_cursor) { vnc_cursor(pf, msg); cursor_sent = true; }
-            if(!send_all(c, msg)) return;
+            if(!send_all(l, msg)) return;
             sent.swap(cur);
             update_asked = false;
             full = false;
@@ -729,7 +831,7 @@ bool VncServer::start(const json* section, const json* local, lv_display_t* disp
     m.running = true;
     m.thread = std::thread([&m] { m.run(); });
     if(m.password.empty()) HML_WARN("remote: VNC on port %d, no password set on this device (System > Remote): only this machine itself (127.0.0.1) can connect", m.bound_port);
-    else HML_INFO("remote: VNC on port %d%s, other machines can connect (not encrypted: for closed networks)", m.bound_port, m.view_only ? ", view only" : "");
+    else HML_INFO("remote: VNC on port %d%s, other machines can connect with TLS (VeNCrypt, as TigerVNC does)", m.bound_port, m.view_only ? ", view only" : "");
     return true;
 }
 
@@ -764,6 +866,14 @@ const VncSettings& VncServer::settings() const { return impl_->cfg; }
 bool VncServer::pointer_pressed() const { return impl_->pressed && impl_->connected; }
 void VncServer::set_press_silence_ms(int ms) { impl_->press_silence_ms = std::max(ms, 30); }
 void VncServer::set_wrong_answer_ms(int ms) { impl_->wrong_answer_ms = std::max(ms, 0); }
+void VncServer::set_peers_remote(bool on) { impl_->peers_remote = on; }
+void VncServer::set_keys_dir(const std::string& dir) { std::lock_guard<std::mutex> l(impl_->id_mu); impl_->keys_dir = dir; impl_->has_identity = 0; }
+std::string VncServer::tls_pin()
+{
+    if(!impl_->load_identity()) return "";
+    std::lock_guard<std::mutex> l(impl_->id_mu);
+    return tls_key_pin(impl_->identity.cert_pem);
+}
 
 std::string VncServer::set_local(bool allowed, const std::string& password, bool view_only, bool remove_password)
 {
@@ -844,6 +954,11 @@ public:
         add("password", "Password (empty: unchanged)", SettingField::Type::Text, "", true);
         add("view_only", "View only", SettingField::Type::Bool, c.view_only ? "1" : "0");
         add("has_password", "Password", SettingField::Type::Info, c.password.empty() ? "Not set: only this device itself can connect" : "Set (the first 8 characters count)");
+        // what the viewer shows of the device's certificate the first time: compare it before trusting it (#620)
+        if(!c.password.empty()) {
+            const std::string pin = vnc_server().tls_pin();
+            add("pin", "Certificate (pin-sha256)", SettingField::Type::Info, pin.empty() ? "None: viewers from the network cannot connect (see the log)" : pin);
+        }
         shown_ = state();
         add("state", "State", SettingField::Type::Info, shown_);
         return out;

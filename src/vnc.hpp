@@ -17,8 +17,9 @@
 //   - the device can turn the server off ("enabled": false) or make it view only; it cannot be
 //     made more open than the project asks for.
 //
-// The protocol is not encrypted and its password check is weak (DES, 8 characters): use it on
-// a closed network or through an SSH tunnel. One viewer at a time; a second one is refused.
+// Viewers from the network must use VeNCrypt (X509Vnc: TLS with the device's certificate - the one of Direct
+// deploy - and the VNC password inside it; #620). Plain RFB, whose password check is weak (DES, 8 characters) and
+// which is not encrypted, is only for this machine itself (127.0.0.1, an SSH tunnel). One viewer at a time; a second one is refused.
 // Wrong passwords are counted per address the viewer comes from (5, then 30 s pause for that address), so that
 // somebody who guesses does not keep the real viewer out; a short pause for everybody after 20 in a row from
 // anywhere. A password shorter than kVncMinPassword in project.local.json (edited by hand) is not used.
@@ -136,7 +137,12 @@ public:
     bool pointer_pressed() const;        // a viewer holds a button down now
     // After how long without a word from the viewer a held button is released (tests; default kVncPressSilenceMs)
     void set_press_silence_ms(int ms);
-    void set_wrong_answer_ms(int ms);                 // (tests) how long a wrong password waits for its answer, instead of VncLockout::kWrongMs
+    void set_wrong_answer_ms(int ms);
+    void set_peers_remote(bool on);                   // (tests) a viewer from 127.0.0.1 is treated as one from the network
+    // Where the device's certificate is (made there when missing): the keys folder (device_data_dir). Before start().
+    void set_keys_dir(const std::string& dir);
+    // The "pin-sha256" of that certificate, as TigerVNC shows it when it asks whether to trust the device ("" none)
+    std::string tls_pin();                 // (tests) how long a wrong password waits for its answer, instead of VncLockout::kWrongMs
 
     // Changed on the device (System > Remote): kept in project.local.json, the server is started
     // again with it. An empty password leaves the one there is; remove_password takes it away

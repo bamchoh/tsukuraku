@@ -263,6 +263,8 @@
 { "This device only", "Nur dieses Gerät" },
 { "Not set: only this device itself can connect", "Nicht gesetzt: Nur dieses Gerät selbst kann sich verbinden" },
 { "Set (the first 8 characters count)", "Gesetzt (die ersten 8 Zeichen zählen)" },
+{ "Certificate (pin-sha256)", "Zertifikat (pin-sha256)" },
+{ "None: viewers from the network cannot connect (see the log)", "Keins: Viewer aus dem Netzwerk können sich nicht verbinden (siehe Log)" },
 { "Off (the project does not use it)", "Aus (das Projekt nutzt es nicht)" },
 { "Not running", "Läuft nicht" },
 { "The password was removed: only this device itself can connect.", "Das Passwort wurde entfernt: Nur dieses Gerät selbst kann sich verbinden." },

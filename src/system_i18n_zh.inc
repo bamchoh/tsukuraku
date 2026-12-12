@@ -263,6 +263,8 @@
 { "This device only", "仅限本机" },
 { "Not set: only this device itself can connect", "未设置：只有本机自身可以连接" },
 { "Set (the first 8 characters count)", "已设置（只有前 8 个字符有效）" },
+{ "Certificate (pin-sha256)", "证书（pin-sha256）" },
+{ "None: viewers from the network cannot connect (see the log)", "无：网络上的查看器无法连接（请查看日志）" },
 { "Off (the project does not use it)", "关（项目未使用）" },
 { "Not running", "未运行" },
 { "The password was removed: only this device itself can connect.", "密码已清除：只有本机自身可以连接。" },
