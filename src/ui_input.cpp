@@ -526,8 +526,12 @@ void kb_value_changed(lv_event_t* e)
 {
     lv_obj_t* kb = lv_event_get_target_obj(e);
     const uint32_t id = lv_buttonmatrix_get_selected_button(kb);
-    const KbKey kind = id == LV_BUTTONMATRIX_BUTTON_NONE ? KbKey::Letter : kb_key(lv_buttonmatrix_get_button_text(kb, id));
+    KbKey kind = id == LV_BUTTONMATRIX_BUTTON_NONE ? KbKey::Letter : kb_key(lv_buttonmatrix_get_button_text(kb, id));
     lv_obj_t* ta = lv_keyboard_get_textarea(kb);
+    // the new-line key of a one-line field ends typing as OK does (LVGL sends READY to the field alone: a refusal closed
+    // the keyboard and put the note beside the field; issue #646)
+    if(kind == KbKey::Control && ta && lv_textarea_get_one_line(ta) && !std::strcmp(lv_buttonmatrix_get_button_text(kb, id), LV_SYMBOL_NEW_LINE))
+        kind = KbKey::Done;
     Screen* scr = static_cast<Screen*>(lv_event_get_user_data(e));
     // a key after a refused OK: the band's red goes - the range again (Impl::on_keyboard_key, after this, shows the band)
     if(kind != KbKey::Done && scr && scr->kb_band) scr->kb_band->error.clear();
