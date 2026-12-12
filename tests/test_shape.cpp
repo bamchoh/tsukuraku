@@ -38,6 +38,26 @@ constexpr uint32_t RED = 0xff0000, GREEN = 0x00ff00, BLUE = 0x0000ff, WHITE = 0x
 
 bool dark(lv_color32_t c) { return c.red < 100 && c.green < 100 && c.blue < 100; }
 
+// What the display is asked to redraw from now on (LV_EVENT_INVALIDATE_AREA), until it goes out of scope. A snapshot
+// draws everything, so it alone hides a change that forgot to invalidate: this is what shows a stale picture on a panel.
+struct Asked {
+    std::vector<lv_area_t> areas;
+    Asked() { lv_refr_now(nullptr); lv_display_add_event_cb(lv_display_get_default(), rec, LV_EVENT_INVALIDATE_AREA, this); }
+    ~Asked() { stop(); }
+    void stop() { lv_display_remove_event_cb_with_user_data(lv_display_get_default(), rec, this); }
+    static void rec(lv_event_t* e) { static_cast<Asked*>(lv_event_get_user_data(e))->areas.push_back(*static_cast<lv_area_t*>(lv_event_get_param(e))); }
+    bool covered(int32_t x, int32_t y) const
+    {
+        for(const lv_area_t& a : areas) if(x >= a.x1 && x <= a.x2 && y >= a.y1 && y <= a.y2) return true;
+        return false;
+    }
+    // every corner and the centre of x1,y1 .. x2,y2 (screen coordinates)
+    bool covered(int32_t x1, int32_t y1, int32_t x2, int32_t y2) const
+    {
+        return covered(x1, y1) && covered(x2, y1) && covered(x1, y2) && covered(x2, y2) && covered((x1 + x2) / 2, (y1 + y2) / 2);
+    }
+};
+
 } // namespace
 
 TEST_CASE("shape: a rect fills inside, the stroke sits on the edge")
@@ -426,20 +446,12 @@ TEST_CASE("line: a stroke that goes away asks to redraw where it was, outside th
     lv_obj_t* s = show(R"({ "type": "line", "x": 0, "y": 50, "points": [[0,0],[100,0]], "stroke": "none", "stroke_width": 20,
         "stroke_linejoin": "round", "bind": { "stroke": { "tag": "st", "map": { "1": "#ff0000" } } } })");
     CHECK(color_near(pixel(s, 50, 44), RED));
-    lv_refr_now(nullptr);
-    // (a snapshot draws everything: what the display is asked to redraw is what shows a stale stroke)
-    std::vector<lv_area_t> asked;
-    auto rec = [](lv_event_t* e) { static_cast<std::vector<lv_area_t>*>(lv_event_get_user_data(e))->push_back(*static_cast<lv_area_t*>(lv_event_get_param(e))); };
-    lv_display_add_event_cb(lv_display_get_default(), rec, LV_EVENT_INVALIDATE_AREA, &asked);
+    Asked asked;
     st->set(Value::number(7), nullptr);            // not in the map: back to "stroke": "none"
     rt.advance(50);
-    lv_display_remove_event_cb_with_user_data(lv_display_get_default(), rec, &asked);
-    auto covered = [&](int32_t x, int32_t y) {
-        for(const lv_area_t& a : asked) if(x >= a.x1 && x <= a.x2 && y >= a.y1 && y <= a.y2) return true;
-        return false;
-    };
-    CHECK(covered(50, 41));
-    CHECK(covered(50, 59));
+    asked.stop();
+    CHECK(asked.covered(50, 41));
+    CHECK(asked.covered(50, 59));
     CHECK(color_near(pixel(s, 50, 44), WHITE));
 }
 
@@ -487,5 +499,181 @@ TEST_CASE("line: round cap reaches past the end, butt does not")
     CHECK(dark(pixel(s, 17, 50)));
     s = show(R"({ "type": "line", "points": [[20,50],[100,50]], "stroke": "#000000", "stroke_width": 10 })");
     CHECK_FALSE(dark(pixel(s, 17, 50)));
+}
+
+// ---- a change at run time asks to redraw the whole widget (stroke past the box included), and the new pixels show
+
+TEST_CASE("shape: a new fill level asks to redraw the box")
+{
+    Runtime rt;
+    Tag* lvl = rt.tag("lvl", TagType::Float, 20, 0, 100);
+    lv_obj_t* s = show(R"({ "type": "shape", "x": 20, "y": 20, "w": 60, "h": 80, "fill": "#ff0000", "empty_fill": "#00ff00", "bind": "lvl" })");
+    CHECK(color_near(pixel(s, 50, 50), GREEN));
+    Asked asked;
+    lvl->set(Value::number(80), nullptr);
+    rt.advance(50);
+    asked.stop();
+    CHECK(asked.covered(20, 20, 79, 99));
+    CHECK(color_near(pixel(s, 50, 50), RED));
+}
+
+TEST_CASE("shape: a new fill from the map asks to redraw the box")
+{
+    Runtime rt;
+    Tag* st = rt.tag("st", TagType::Int, 1);
+    lv_obj_t* s = show(R"({ "type": "shape", "x": 20, "y": 20, "w": 60, "h": 80, "fill": "#ffffff",
+        "bind": { "fill": { "tag": "st", "map": { "1": "#00ff00", "2": "#ff0000", "3": "none" } } } })");
+    CHECK(color_near(pixel(s, 50, 50), GREEN));
+    {
+        Asked asked;
+        st->set(Value::number(2), nullptr);
+        rt.advance(50);
+        asked.stop();
+        CHECK(asked.covered(20, 20, 79, 99));
+        CHECK(color_near(pixel(s, 50, 50), RED));
+    }
+    Asked asked;
+    st->set(Value::number(3), nullptr);            // "none": no fill, the screen shows through
+    rt.advance(50);
+    asked.stop();
+    CHECK(asked.covered(20, 20, 79, 99));
+    CHECK(color_near(pixel(s, 50, 50), WHITE));
+}
+
+TEST_CASE("shape: a new stroke from the map asks to redraw the stroke outside the box too")
+{
+    Runtime rt;
+    Tag* st = rt.tag("st", TagType::Int, 1);
+    // (a rect / ellipse strokes inside its box; a polygon's stroke is centred on its points) the box is 20 .. 79,
+    // 20 .. 99 (w / h from the points), the 10 px stroke on the points at 20 / 80 and 20 / 100 reaches 15 .. 85, 15 .. 105
+    lv_obj_t* s = show(R"({ "type": "shape", "shape": "polygon", "x": 20, "y": 20, "points": [[0,0],[60,0],[60,80],[0,80]],
+        "fill": "#ffffff", "stroke_width": 10,
+        "bind": { "stroke": { "tag": "st", "map": { "1": "#0000ff", "2": "#ff0000", "3": "none" } } } })");
+    CHECK(color_near(pixel(s, 16, 50), BLUE));
+    {
+        Asked asked;
+        st->set(Value::number(2), nullptr);
+        rt.advance(50);
+        asked.stop();
+        CHECK(asked.covered(15, 15, 85, 105));
+        CHECK(color_near(pixel(s, 16, 50), RED));
+        CHECK(color_near(pixel(s, 50, 16), RED));
+    }
+    {
+        Asked asked;
+        st->set(Value::number(3), nullptr);        // gone: where it was, outside the box too
+        rt.advance(50);
+        asked.stop();
+        CHECK(asked.covered(15, 15, 85, 105));
+        CHECK(color_near(pixel(s, 16, 50), WHITE));
+    }
+    Asked asked;
+    st->set(Value::number(1), nullptr);            // back: where it is now, outside the box too
+    rt.advance(50);
+    asked.stop();
+    CHECK(asked.covered(15, 15, 85, 105));
+    CHECK(color_near(pixel(s, 16, 50), BLUE));
+    CHECK(color_near(pixel(s, 83, 103), BLUE));      // (past the box: right of 79, below 99)
+}
+
+TEST_CASE("line: a new stroke colour asks to redraw the stroke outside the box")
+{
+    Runtime rt;
+    Tag* st = rt.tag("st", TagType::Int, 1);
+    // no h: the box is 1 px high at y 50, the 20 px stroke reaches 40 .. 60
+    lv_obj_t* s = show(R"({ "type": "line", "x": 0, "y": 50, "points": [[0,0],[100,0]], "stroke_width": 20,
+        "bind": { "stroke": { "tag": "st", "map": { "1": "#00ff00", "2": "#ff0000" } } } })");
+    CHECK(color_near(pixel(s, 50, 44), GREEN));
+    Asked asked;
+    st->set(Value::number(2), nullptr);
+    rt.advance(50);
+    asked.stop();
+    CHECK(asked.covered(0, 41, 99, 59));
+    CHECK(color_near(pixel(s, 50, 44), RED));
+    CHECK(color_near(pixel(s, 50, 56), RED));
+}
+
+TEST_CASE("line: a stroke that comes from none asks to redraw where it now reaches, outside the box")
+{
+    Runtime rt;
+    Tag* st = rt.tag("st", TagType::Int, 0);
+    lv_obj_t* s = show(R"({ "type": "line", "x": 0, "y": 50, "points": [[0,0],[100,0]], "stroke": "none", "stroke_width": 20,
+        "bind": { "stroke": { "tag": "st", "map": { "1": "#ff0000" } } } })");
+    CHECK(color_near(pixel(s, 50, 44), WHITE));
+    Asked asked;
+    st->set(Value::number(1), nullptr);
+    rt.advance(50);
+    asked.stop();
+    CHECK(asked.covered(0, 41, 99, 59));
+    CHECK(color_near(pixel(s, 50, 44), RED));
+}
+
+TEST_CASE("line: going stale and back asks to redraw the stroke outside the box")
+{
+    Runtime rt;
+    rt.tag("v", TagType::Int, 100)->set_device_driver("plc");
+    lv_obj_t* s = show(R"({ "type": "line", "x": 0, "y": 50, "points": [[0,0],[100,0]], "stroke": "#000000", "stroke_width": 20, "bind": "v" })");
+    lv_obj_t* o = first(s);
+    const lv_color32_t live = pixel(s, 50, 44);
+    CHECK(dark(live));
+    {
+        Asked asked;
+        ui_detail::set_stale(o, true);
+        rt.advance(50);
+        asked.stop();
+        CHECK(asked.covered(0, 41, 99, 59));
+        CHECK(pixel(s, 50, 44).red > live.red + 40);     // lighter than live
+    }
+    Asked asked;
+    ui_detail::set_stale(o, false);
+    rt.advance(50);
+    asked.stop();
+    CHECK(asked.covered(0, 41, 99, 59));
+    CHECK(dark(pixel(s, 50, 44)));
+}
+
+TEST_CASE("shape: going stale asks to redraw the box and the stroke outside it")
+{
+    Runtime rt;
+    rt.tag("v", TagType::Int, 100)->set_device_driver("plc");
+    // (a polygon: its stroke reaches past the box, 15 .. 85, 15 .. 105)
+    lv_obj_t* s = show(R"({ "type": "shape", "shape": "polygon", "x": 20, "y": 20, "points": [[0,0],[60,0],[60,80],[0,80]],
+        "fill": "#ff0000", "stroke": "#0000ff", "stroke_width": 10, "bind": "v" })");
+    lv_obj_t* o = first(s);
+    CHECK(color_near(pixel(s, 50, 50), RED));
+    CHECK(color_near(pixel(s, 16, 50), BLUE));
+    Asked asked;
+    ui_detail::set_stale(o, true);
+    rt.advance(50);
+    asked.stop();
+    CHECK(asked.covered(15, 15, 85, 105));
+    const lv_color_t want = lv_color_mix(lv_color_hex(0x808080), lv_color_hex(RED), LV_OPA_30);
+    CHECK(color_near(pixel(s, 50, 50), lv_color_to_u32(want) & 0xFFFFFF, 6));
+    CHECK_FALSE(color_near(pixel(s, 16, 50), BLUE, 6));     // the stroke outside the box is veiled too
+}
+
+TEST_CASE("line: disabled and back asks to redraw the stroke outside the box")
+{
+    Runtime rt;
+    lv_obj_t* s = show(R"({ "type": "line", "x": 0, "y": 50, "points": [[0,0],[100,0]], "stroke": "#ff0000", "stroke_width": 20,
+                           "style_disabled": { "opa": 80 } })");
+    lv_obj_t* o = first(s);
+    CHECK(color_near(pixel(s, 50, 44), RED));
+    {
+        Asked asked;
+        lv_obj_add_state(o, LV_STATE_DISABLED);
+        rt.advance(400);
+        asked.stop();
+        CHECK(asked.covered(0, 41, 99, 59));
+        const uint8_t g = pixel(s, 50, 44).green;
+        CHECK(g > 40);      // 80 % red over white: about 51
+        CHECK(g < 65);
+    }
+    Asked asked;
+    lv_obj_remove_state(o, LV_STATE_DISABLED);
+    rt.advance(400);
+    asked.stop();
+    CHECK(asked.covered(0, 41, 99, 59));
+    CHECK(color_near(pixel(s, 50, 44), RED));
 }
 
