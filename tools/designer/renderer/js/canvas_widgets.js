@@ -534,19 +534,21 @@ Object.assign(Canvas, {
     const n = d.map(Number);
     return n.every(x => isFinite(x) && x >= 0) && n.some(x => x > 0) ? n.join(' ') : undefined;
   },
+  // a number of a shape as the runtime reads it (src/jsonutil.cpp jscalar_to_number, also jnum and Value::as_number):
+  // a number as it is, true 1, a text as atof (no number in it: 0; "nan" / "inf" as C reads them), anything else `d`
+  shapeAtof(v, d) {
+    if (typeof v === 'number') return v;
+    if (typeof v === 'boolean') return v ? 1 : 0;
+    if (typeof v !== 'string') return d;
+    const n = parseFloat(v);
+    if (!isNaN(n)) return n;
+    const t = v.trim().toLowerCase().replace(/^\+/, '');
+    return /^-?nan/.test(t) ? NaN : /^inf/.test(t) ? Infinity : /^-inf/.test(t) ? -Infinity : 0;
+  },
   // the fill level 0 .. 1 (the value tried, else "value", else full), as the runtime reads the numbers (src/shape_view.cpp
-  // jnum, Value::as_number, level): a text as atof (no number in it: 0), true 1; NaN counts as 0; a min / max that is
-  // not finite is 0
+  // jnum, Value::as_number, level): shapeAtof; NaN counts as 0; a min / max that is not finite is 0
   shapeLevel(w) {
-    const atof = (v, d) => {
-      if (typeof v === 'number') return v;
-      if (typeof v === 'boolean') return v ? 1 : 0;
-      if (typeof v !== 'string') return d;
-      const n = parseFloat(v);
-      if (!isNaN(n)) return n;
-      const t = v.trim().toLowerCase().replace(/^\+/, '');
-      return /^-?nan/.test(t) ? NaN : /^inf/.test(t) ? Infinity : /^-inf/.test(t) ? -Infinity : 0;
-    };
+    const atof = (v, d) => this.shapeAtof(v, d);
     const fin = x => isFinite(x) ? x : 0;
     const mn = fin(atof(w.min, 0)), mx = fin(atof(w.max, 100));
     const tag = this.bindTag(w, 'value'), cfg = w.bind && typeof w.bind === 'object' && typeof w.bind.value === 'object' ? w.bind.value : {};
@@ -557,7 +559,12 @@ Object.assign(Canvas, {
     if (!(mx > mn)) return v >= mx ? 1 : 0;
     return Math.max(0, Math.min(1, (v - mn) / (mx - mn)));
   },
-  shapePoints(w) { return Array.isArray(w.points) ? w.points.filter(p => Array.isArray(p) && p.length >= 2).map(p => [+p[0] || 0, +p[1] || 0]) : []; },
+  // the points as the runtime reads them (src/shape_view.cpp create): only a list of two or more counts (the rest of it is
+  // left out); a coordinate as shapeAtof (anything not a number, a text or true / false: 0), one that is not finite 0
+  shapePoints(w) {
+    const c = v => { const n = this.shapeAtof(v, 0); return isFinite(n) ? n : 0; };
+    return Array.isArray(w.points) ? w.points.filter(p => Array.isArray(p) && p.length >= 2).map(p => [c(p[0]), c(p[1])]) : [];
+  },
   // The size of a shape in px, or undefined where the layout decides it ("100%", "content": the box of the element).
   // A polygon or a line without w / h is as big as its points (from 0, 0), as on the device; a rect or an ellipse
   // without them 130 x 130 (canvas_style.js defaultSize, LVGL's own).
