@@ -1,0 +1,372 @@
+{
+  "name": "setup",
+  "template": "frame",
+  "template_args": {
+    "title": "運転の設定"
+  },
+  "children": [
+    {
+      "type": "label",
+      "x": 8,
+      "y": 56,
+      "text": "レシピ",
+      "style": {
+        "font": 14,
+        "text_color": "#8aa0b4"
+      }
+    },
+    {
+      "type": "label",
+      "x": 80,
+      "y": 56,
+      "w": 224,
+      "style": {
+        "font": 14,
+        "text_color": "#ffffff",
+        "text_align": "right"
+      },
+      "bind": {
+        "text": {
+          "tag": "sys.recipe.plant.written",
+          "map": {
+            "": "使用中: なし"
+          },
+          "format": "使用中: %s"
+        }
+      }
+    },
+    {
+      "type": "button",
+      "name": "recipe_0",
+      "x": 8,
+      "y": 76,
+      "w": 96,
+      "h": 48,
+      "text": "標準",
+      "style": {
+        "bg_color": "#24323f",
+        "radius": 8
+      },
+      "style_label": {
+        "font": 16,
+        "text_color": "#ffffff"
+      },
+      "bind": {
+        "bg_color": {
+          "tag": "sys.recipe.plant.written",
+          "map": {
+            "標準": "#1e88e5",
+            "default": "#24323f"
+          }
+        }
+      },
+      "on_click": {
+        "action": "call",
+        "fn": "recipe.write",
+        "arg": "plant,標準"
+      }
+    },
+    {
+      "type": "button",
+      "name": "recipe_1",
+      "x": 112,
+      "y": 76,
+      "w": 96,
+      "h": 48,
+      "text": "節水",
+      "style": {
+        "bg_color": "#24323f",
+        "radius": 8
+      },
+      "style_label": {
+        "font": 16,
+        "text_color": "#ffffff"
+      },
+      "bind": {
+        "bg_color": {
+          "tag": "sys.recipe.plant.written",
+          "map": {
+            "節水": "#1e88e5",
+            "default": "#24323f"
+          }
+        }
+      },
+      "on_click": {
+        "action": "call",
+        "fn": "recipe.write",
+        "arg": "plant,節水"
+      }
+    },
+    {
+      "type": "button",
+      "name": "recipe_2",
+      "x": 216,
+      "y": 76,
+      "w": 96,
+      "h": 48,
+      "text": "高負荷",
+      "style": {
+        "bg_color": "#24323f",
+        "radius": 8
+      },
+      "style_label": {
+        "font": 16,
+        "text_color": "#ffffff"
+      },
+      "bind": {
+        "bg_color": {
+          "tag": "sys.recipe.plant.written",
+          "map": {
+            "高負荷": "#1e88e5",
+            "default": "#24323f"
+          }
+        }
+      },
+      "on_click": {
+        "action": "call",
+        "fn": "recipe.write",
+        "arg": "plant,高負荷"
+      }
+    },
+    {
+      "type": "label",
+      "x": 8,
+      "y": 134,
+      "text": "送水量 (20-120 m3/h)",
+      "style": {
+        "font": 14,
+        "text_color": "#8aa0b4"
+      }
+    },
+    {
+      "type": "numeric_display",
+      "name": "flow_sp_in",
+      "x": 8,
+      "y": 154,
+      "w": 144,
+      "h": 48,
+      "input": true,
+      "min": 20,
+      "max": 120,
+      "format": "%d m3/h",
+      "bind": "flow_sp",
+      "style": {
+        "font": 18
+      }
+    },
+    {
+      "type": "label",
+      "x": 160,
+      "y": 134,
+      "text": "濁度の上限 (0.1-2.0)",
+      "style": {
+        "font": 14,
+        "text_color": "#8aa0b4"
+      }
+    },
+    {
+      "type": "numeric_display",
+      "name": "turb_hi_in",
+      "x": 160,
+      "y": 154,
+      "w": 144,
+      "h": 48,
+      "input": true,
+      "min": 0.1,
+      "max": 2.0,
+      "format": "%.2f NTU",
+      "bind": "turb_hi",
+      "style": {
+        "font": 18
+      }
+    },
+    {
+      "type": "label",
+      "x": 8,
+      "y": 224,
+      "text": "薬注",
+      "style": {
+        "font": 16,
+        "text_color": "#ffffff"
+      }
+    },
+    {
+      "type": "switch",
+      "name": "dose_sw",
+      "x": 56,
+      "y": 212,
+      "w": 88,
+      "h": 48,
+      "bind": "dose_run"
+    },
+    {
+      "type": "label",
+      "x": 160,
+      "y": 224,
+      "text": "増量",
+      "style": {
+        "font": 16,
+        "text_color": "#ffffff"
+      }
+    },
+    {
+      "type": "switch",
+      "name": "boost_sw",
+      "x": 208,
+      "y": 212,
+      "w": 88,
+      "h": 48,
+      "bind": "p2_boost"
+    },
+    {
+      "type": "panel",
+      "x": 320,
+      "y": 56,
+      "w": 152,
+      "h": 208,
+      "scrollable": false,
+      "style": {
+        "bg_color": "#1a2430",
+        "radius": 8,
+        "border_width": 0,
+        "pad": 8
+      },
+      "children": [
+        {
+          "type": "arc",
+          "x": 0,
+          "y": 0,
+          "w": 136,
+          "h": 136,
+          "min": 0,
+          "max": 120,
+          "bind": "flow_in",
+          "clickable": false,
+          "style_indicator": {
+            "arc_color": "#4fc3f7",
+            "arc_width": 12
+          },
+          "style": {
+            "arc_width": 12
+          },
+          "style_knob": {
+            "bg_opa": 0,
+            "pad": 0
+          }
+        },
+        {
+          "type": "label",
+          "x": 0,
+          "y": 44,
+          "w": 136,
+          "style": {
+            "font": 24,
+            "text_color": "#ffffff",
+            "text_align": "center"
+          },
+          "bind": {
+            "text": {
+              "tag": "flow_in",
+              "format": "%.0f"
+            }
+          }
+        },
+        {
+          "type": "label",
+          "x": 0,
+          "y": 76,
+          "w": 136,
+          "text": "流入 m3/h",
+          "style": {
+            "font": 12,
+            "text_color": "#8aa0b4",
+            "text_align": "center"
+          }
+        },
+        {
+          "type": "label",
+          "x": 0,
+          "y": 144,
+          "w": 136,
+          "style": {
+            "font": 14,
+            "text_color": "#8aa0b4"
+          },
+          "bind": {
+            "text": {
+              "tag": "flow_sp",
+              "format": "設定 %d m3/h"
+            }
+          }
+        },
+        {
+          "type": "led",
+          "x": 0,
+          "y": 172,
+          "w": 14,
+          "h": 14,
+          "color": "#43a047",
+          "bind": "p1_run"
+        },
+        {
+          "type": "label",
+          "x": 20,
+          "y": 168,
+          "text": "P1",
+          "style": {
+            "font": 14,
+            "text_color": "#ffffff"
+          }
+        },
+        {
+          "type": "led",
+          "x": 64,
+          "y": 172,
+          "w": 14,
+          "h": 14,
+          "color": "#43a047",
+          "bind": "p2_run"
+        },
+        {
+          "type": "label",
+          "x": 84,
+          "y": 168,
+          "text": "P2",
+          "style": {
+            "font": 14,
+            "text_color": "#ffffff"
+          }
+        }
+      ]
+    },
+    {
+      "type": "keyboard",
+      "align": "bottom_mid",
+      "w": "100%",
+      "h": "45%"
+    },
+    {
+      "type": "panel",
+      "name": "demo_overlay",
+      "x": 0,
+      "y": 0,
+      "w": 480,
+      "h": 320,
+      "scrollable": false,
+      "style": {
+        "bg_opa": 0,
+        "border_width": 0,
+        "radius": 0,
+        "pad": 0
+      },
+      "bind": {
+        "visible": "demo_on"
+      },
+      "on_click": {
+        "action": "set",
+        "tag": "demo_on",
+        "value": false
+      }
+    }
+  ]
+}

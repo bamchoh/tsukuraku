@@ -1,0 +1,314 @@
+{
+  "name": "gauges",
+  "template": "frame",
+  "template_args": {
+    "title": "計器とグラフ"
+  },
+  "children": [
+    {
+      "type": "meter",
+      "x": 8,
+      "y": 56,
+      "w": 160,
+      "h": 160,
+      "min": 0,
+      "max": 120,
+      "ticks": 13,
+      "major_every": 3,
+      "unit": "m3/h",
+      "show_value": true,
+      "needle_color": "#4fc3f7",
+      "zones": [
+        {
+          "from": 110,
+          "to": 120,
+          "color": "#ffb300"
+        }
+      ],
+      "bind": "flow_in"
+    },
+    {
+      "type": "label",
+      "x": 8,
+      "y": 216,
+      "w": 160,
+      "text": "流入流量",
+      "style": {
+        "font": 14,
+        "text_color": "#8aa0b4",
+        "text_align": "center"
+      }
+    },
+    {
+      "type": "label",
+      "x": 180,
+      "y": 56,
+      "text": "流量の推移 (直近 50 秒)",
+      "style": {
+        "font": 14,
+        "text_color": "#8aa0b4"
+      }
+    },
+    {
+      "type": "label",
+      "x": 176,
+      "y": 76,
+      "w": 26,
+      "text": "120",
+      "style": {
+        "font": 12,
+        "text_color": "#8aa0b4",
+        "text_align": "right"
+      }
+    },
+    {
+      "type": "label",
+      "x": 176,
+      "y": 136,
+      "w": 26,
+      "text": "60",
+      "style": {
+        "font": 12,
+        "text_color": "#8aa0b4",
+        "text_align": "right"
+      }
+    },
+    {
+      "type": "label",
+      "x": 176,
+      "y": 196,
+      "w": 26,
+      "text": "0",
+      "style": {
+        "font": 12,
+        "text_color": "#8aa0b4",
+        "text_align": "right"
+      }
+    },
+    {
+      "type": "chart",
+      "x": 208,
+      "y": 80,
+      "w": 264,
+      "h": 128,
+      "chart_type": "line",
+      "points": 100,
+      "sample_ms": 500,
+      "min": 0,
+      "max": 120,
+      "hdiv": 3,
+      "vdiv": 5,
+      "no_points": true,
+      "style": {
+        "bg_color": "#121a23",
+        "border_width": 0,
+        "radius": 6
+      },
+      "series": [
+        {
+          "tag": "flow_in",
+          "color": "#4fc3f7"
+        },
+        {
+          "tag": "flow_out",
+          "color": "#ce93d8"
+        },
+        {
+          "tag": "flow_sp",
+          "color": "#78909c"
+        }
+      ]
+    },
+    {
+      "type": "label",
+      "x": 208,
+      "y": 212,
+      "text": "■ 流入",
+      "style": {
+        "font": 14,
+        "text_color": "#4fc3f7"
+      }
+    },
+    {
+      "type": "label",
+      "x": 284,
+      "y": 212,
+      "text": "■ 配水",
+      "style": {
+        "font": 14,
+        "text_color": "#ce93d8"
+      }
+    },
+    {
+      "type": "label",
+      "x": 360,
+      "y": 212,
+      "text": "■ 設定",
+      "style": {
+        "font": 14,
+        "text_color": "#90a4ae"
+      }
+    },
+    {
+      "type": "label",
+      "x": 8,
+      "y": 236,
+      "w": 80,
+      "text": "原水槽",
+      "style": {
+        "font": 14,
+        "text_color": "#8aa0b4"
+      }
+    },
+    {
+      "type": "label",
+      "x": 88,
+      "y": 236,
+      "w": 64,
+      "style": {
+        "font": 14,
+        "text_color": "#ffffff",
+        "text_align": "right"
+      },
+      "bind": {
+        "text": {
+          "tag": "lvl_raw",
+          "format": "%.0f %%"
+        }
+      }
+    },
+    {
+      "type": "bar",
+      "x": 8,
+      "y": 256,
+      "w": 144,
+      "h": 8,
+      "min": 0,
+      "max": 100,
+      "bind": {
+        "value": "lvl_raw"
+      },
+      "style": {
+        "bg_color": "#26323f"
+      },
+      "style_indicator": {
+        "bg_color": "#6d8fa8"
+      }
+    },
+    {
+      "type": "label",
+      "x": 168,
+      "y": 236,
+      "w": 80,
+      "text": "処理水槽",
+      "style": {
+        "font": 14,
+        "text_color": "#8aa0b4"
+      }
+    },
+    {
+      "type": "label",
+      "x": 248,
+      "y": 236,
+      "w": 64,
+      "style": {
+        "font": 14,
+        "text_color": "#ffffff",
+        "text_align": "right"
+      },
+      "bind": {
+        "text": {
+          "tag": "lvl_clean",
+          "format": "%.0f %%"
+        }
+      }
+    },
+    {
+      "type": "bar",
+      "x": 168,
+      "y": 256,
+      "w": 144,
+      "h": 8,
+      "min": 0,
+      "max": 100,
+      "bind": {
+        "value": "lvl_clean"
+      },
+      "style": {
+        "bg_color": "#26323f"
+      },
+      "style_indicator": {
+        "bg_color": "#29b6f6"
+      }
+    },
+    {
+      "type": "label",
+      "x": 328,
+      "y": 236,
+      "w": 80,
+      "text": "薬品",
+      "style": {
+        "font": 14,
+        "text_color": "#8aa0b4"
+      }
+    },
+    {
+      "type": "label",
+      "x": 408,
+      "y": 236,
+      "w": 64,
+      "style": {
+        "font": 14,
+        "text_color": "#ffffff",
+        "text_align": "right"
+      },
+      "bind": {
+        "text": {
+          "tag": "chem_lvl",
+          "format": "%.0f %%"
+        }
+      }
+    },
+    {
+      "type": "bar",
+      "x": 328,
+      "y": 256,
+      "w": 144,
+      "h": 8,
+      "min": 0,
+      "max": 100,
+      "bind": {
+        "value": "chem_lvl"
+      },
+      "style": {
+        "bg_color": "#26323f"
+      },
+      "style_indicator": {
+        "bg_color": "#ab47bc"
+      }
+    },
+    {
+      "type": "panel",
+      "name": "demo_overlay",
+      "x": 0,
+      "y": 0,
+      "w": 480,
+      "h": 320,
+      "scrollable": false,
+      "style": {
+        "bg_opa": 0,
+        "border_width": 0,
+        "radius": 0,
+        "pad": 0
+      },
+      "bind": {
+        "visible": "demo_on"
+      },
+      "on_click": {
+        "action": "set",
+        "tag": "demo_on",
+        "value": false
+      }
+    }
+  ]
+}
