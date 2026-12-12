@@ -16,6 +16,7 @@ const Canvas = {
     this.root.addEventListener('mousedown', e => this.onDown(e));
     this.wrap.addEventListener('mousedown', e => {
       if (e.target !== this.wrap && e.target !== this.wrap.firstElementChild) return;
+      if (this.drawing) { this.endDraw(true); return; }       // (a click beside the screen ends the drawing)
       App.select(null);
       if (e.button === 0) { this.drag = { mode: 'band', sx: e.clientX, sy: e.clientY }; e.preventDefault(); }
     });
@@ -62,6 +63,7 @@ const Canvas = {
     this.handleFor = null;
     this.renderScreen();
     this.placeHandles();
+    if (this.drawing) this.drawPreview();         // (a line being drawn by clicks: still shown)
   },
   // The resize handles of the selected widget: on a layer of their own above the screen (inside the
   // widget a panel's rounded, clipped edge cut most of them away), at the same size at any zoom.

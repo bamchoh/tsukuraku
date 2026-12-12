@@ -563,6 +563,12 @@ const App = {
     if (ctrl && e.key.toLowerCase() === 's') { e.preventDefault(); this.command(() => this.save(e.shiftKey)); return; }
     if (ctrl && e.key.toLowerCase() === 'o') { e.preventDefault(); this.command(() => this.openDialog()); return; }
     if (e.key === 'Escape' && document.getElementById('ctx-menu')) { this.closeMenu(); return; }
+    // drawing a line / polygon by clicks: Enter ends it, Esc drops it, nothing else acts meanwhile (#694)
+    if (Canvas.drawing && !inInput) {
+      if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); Canvas.endDraw(e.key === 'Enter'); }
+      else if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); Canvas.drawing.pts.pop(); Canvas.drawPreview(); }
+      return;
+    }
     if (ctrl && (e.key === 'Tab' || e.key === 'PageDown' || e.key === 'PageUp') && Panels.view === 'screen') {
       e.preventDefault(); this.command(() => this.nextTab(e.key === 'PageUp' || (e.key === 'Tab' && e.shiftKey) ? -1 : 1)); return;
     }

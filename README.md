@@ -1300,6 +1300,9 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
   Ctrl + click on a side puts a point there, Ctrl + click on a point deletes it; the right-click menu has "Add point" and "Delete point" too
   (a line keeps 2 points, a polygon 3). A point dragged above or left of the widget moves the widget (the other points stay where they are on
   the screen), and one dragged past a set `w` / `h` makes it larger. Each drag, add or delete is one step of Undo.
+- **Drawing a line or a polygon by clicks**: click "Line" or "Polygon" in the palette, then click on the canvas for each point (on the grid;
+  Alt: freely). A double click or Enter ends it, and so does a click on the first corner of a polygon; Backspace takes the last point back, Esc
+  drops it. Dragging "Line" onto the canvas still puts a default line there.
 - Comments in the screen JSON can be read, but on saving it becomes formatted JSON (without comments).
 - **Save cannot cut a file**: every file is written beside the old one and takes its place in one step, so a crash or a power cut during Save leaves
   each file whole. The files of one Save belong together: a designer that finds a Save that was stopped in the middle completes it (everything had been

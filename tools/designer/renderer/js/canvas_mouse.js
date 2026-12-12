@@ -5,8 +5,75 @@
 Object.assign(Canvas, {
   // ---- mouse -------------------------------------------------------------
   widgetAt(target) { const el = target.closest ? target.closest('.lv') : null; return el ? U.pathArr(el.dataset.path) : null; },
+  // ---- drawing a line / polygon by clicks (#694) ------------------------------
+  // The palette's "Line" / "Polygon": each click on the canvas puts a point; a double click or Enter ends it, Esc drops
+  // it; a polygon also ends on a click on its first point. Fewer points than it needs (a line 2, a polygon 3): nothing.
+  // The points are of the screen (a new widget goes onto the screen, at the top left of its points).
+  drawing: null,
+  startDraw(kind) {
+    this.endDraw(false);
+    Panels.showView('screen');
+    const scr = M.screen();
+    if (!scr || scr.flex) { App.addWidget(kind === 'polygon' ? 'shape' : 'line'); return; }     // (no free places: as before)
+    this.drawing = { kind, pts: [], at: null };
+    document.getElementById('canvas-wrap').classList.add('hd-drawing');
+    App.toast(kind === 'polygon' ? 'Click to put the corners; click the first one, double-click or Enter to end, Esc to stop'
+                                 : 'Click to put the points; double-click or Enter to end, Esc to stop', 6000);
+    this.drawPreview();
+  },
+  // the point under the mouse, in screen pixels (on the grid unless Alt is held)
+  drawPoint(e) {
+    const z = M.st.zoom, rr = this.root.getBoundingClientRect();
+    const g = v => (e.altKey ? Math.round(v) : this.snapGrid(Math.round(v)));
+    return [g((e.clientX - rr.left) / z), g((e.clientY - rr.top) / z)];
+  },
+  drawDown(e) {
+    const d = this.drawing, p = this.drawPoint(e), z = M.st.zoom;
+    e.preventDefault(); e.stopPropagation();
+    const near = q => q && Math.hypot(q[0] - p[0], q[1] - p[1]) <= 6 / z;
+    if (e.detail >= 2) { this.endDraw(true); return; }                                    // (the first press put the point)
+    if (d.kind === 'polygon' && d.pts.length >= 3 && near(d.pts[0])) { this.endDraw(true); return; }
+    if (!near(d.pts[d.pts.length - 1])) d.pts.push(p);
+    this.drawPreview();
+  },
+  drawPreview() {
+    const d = this.drawing;
+    this.root.querySelectorAll('.hd-draw').forEach(n => n.remove());
+    if (!d) return;
+    const pts = d.at ? d.pts.concat([d.at]) : d.pts, iz = 1 / M.st.zoom;
+    const svg = U.svg('svg', { class: 'hd-draw' });
+    if (pts.length >= 2) svg.append(U.svg(d.kind === 'polygon' && pts.length >= 3 ? 'polygon' : 'polyline',
+      { points: pts.map(p => p.join(',')).join(' '), fill: d.kind === 'polygon' ? 'rgba(79,195,247,.15)' : 'none', stroke: '#4fc3f7', 'stroke-width': 2 * iz, 'stroke-dasharray': 4 * iz + ' ' + 3 * iz }));
+    for (const p of d.pts) svg.append(U.svg('circle', { cx: p[0], cy: p[1], r: 4 * iz, fill: '#fff', stroke: '#4fc3f7', 'stroke-width': 2 * iz }));
+    this.root.append(svg);
+  },
+  // ok: make the widget (when there are points enough); else drop what was drawn
+  endDraw(ok) {
+    const d = this.drawing;
+    if (!d) return;
+    this.drawing = null;
+    document.getElementById('canvas-wrap').classList.remove('hd-drawing');
+    this.root.querySelectorAll('.hd-draw').forEach(n => n.remove());
+    if (!ok || d.pts.length < (d.kind === 'polygon' ? 3 : 2)) { if (ok) App.toast(d.kind === 'polygon' ? 'A polygon needs 3 corners' : 'A line needs 2 points'); return; }
+    const x = Math.min(...d.pts.map(p => p[0])), y = Math.min(...d.pts.map(p => p[1]));
+    const points = d.pts.map(p => [p[0] - x, p[1] - y]);
+    M.mutate(() => {
+      const scr = M.screen();
+      scr.children = scr.children || [];
+      const w = M.newWidget(d.kind === 'polygon' ? 'shape' : 'line');
+      w.x = x; w.y = y; w.points = points;
+      if (d.kind === 'polygon') {
+        w.shape = 'polygon';
+        w.w = Math.max(1, Math.ceil(Math.max(...points.map(p => p[0])))); w.h = Math.max(1, Math.ceil(Math.max(...points.map(p => p[1]))));
+      }
+      else { delete w.w; delete w.h; }
+      scr.children.push(w);
+      M.st.sel = [scr.children.length - 1]; M.st.more = [];
+    });
+  },
   onDown(e) {
     if (e.button !== 0) return;
+    if (this.drawing) { this.drawDown(e); return; }
     const z = M.st.zoom;
     if (e.target.classList.contains('hd-rs')) {
       const path = U.pathArr(e.target.parentElement.dataset.hpath), w = M.get(path);
@@ -117,6 +184,10 @@ Object.assign(Canvas, {
     return { x: Math.round((r.left - o.left) / z - op.clientLeft), y: Math.round((r.top - o.top) / z - op.clientTop), w: el.offsetWidth, h: el.offsetHeight };
   },
   onMove(e) {
+    if (this.drawing && !this.drag) {
+      if (!e.target.closest || !e.target.closest('#canvas-wrap')) return;
+      this.drawing.at = this.drawPoint(e); this.drawPreview(); return;
+    }
     const d = this.drag; if (!d) return;
     if (d.mode === 'band') {
       if (!d.box && Math.abs(e.clientX - d.sx) + Math.abs(e.clientY - d.sy) < 4) return;
