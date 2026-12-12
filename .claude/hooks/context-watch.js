@@ -1,6 +1,8 @@
 #!/usr/bin/env node
-// UserPromptSubmit hook: when the session's context grows past a line, tell Claude to update HANDOFF.md and
-// suggest /clear. Warns once at each step (100k, 130k, 160k ... tokens), not at every prompt.
+// UserPromptSubmit hook: when the session's context grows past a line, tell Claude to bring HANDOFF.md up to date,
+// so that nothing is lost when the context is compacted automatically (the user leaves it to auto-compaction and does
+// not /clear; the SessionStart hook gives HANDOFF.md back after a compaction). Warns once at each step (100k, 130k,
+// 160k ... tokens), not at every prompt.
 //
 // The context size is taken from the usage of the last answer in the transcript. If the transcript has no usage
 // (its format is not documented and may change), the size of the transcript file is used as a rough guess.
@@ -58,9 +60,9 @@ process.stdin.on("end", () => {
     fs.writeFileSync(state, String(level));
     const k = Math.round(tokens / 1000);
     process.stdout.write(
-      `[context-watch] This session's context is about ${k}k tokens. Long contexts cost more and answers get ` +
-        `less accurate. After answering this prompt, update HANDOFF.md, then tell the user in one line that ` +
-        `it is a good time to /clear.`,
+      `[context-watch] This session's context is about ${k}k tokens: it will be compacted automatically before ` +
+        `long. After answering this prompt, bring HANDOFF.md up to date (what is done, what is in progress and ` +
+        `its next step), so the work goes on after the compaction. Do not suggest /clear to the user.`,
     );
   } catch {
     /* never block the prompt */

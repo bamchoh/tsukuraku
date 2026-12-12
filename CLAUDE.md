@@ -46,3 +46,5 @@ When writing Japanese (replies to the user, issues, README.ja.md, the Japanese m
 - At each milestone (a feature done, a change of plan, a problem solved) update `HANDOFF.md`: goal, decisions,
   done, tried and failed (and why), next. Keep it short; delete what is stale.
 - At the start of a session, if `HANDOFF.md` exists, read it before anything else.
+- Long sessions are left to auto-compaction (the user does not /clear): keep `HANDOFF.md` current when the
+  context-watch hook says so. After a compaction the SessionStart hook (`.claude/hooks/handoff.js`) gives it back.
