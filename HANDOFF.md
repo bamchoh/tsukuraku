@@ -92,8 +92,13 @@
    test tests/check_set_sys.cmake with --time fixed - the clock made pictures differ).
    #635 PR #672 merged (user chose it): `--check --json` (ok, problems, items: level / source / file / where / text /
    line, rendered; same exit code; test tests/check_json.cmake; README both, skill). `--test` in JSON not done.
-   Next: ask the user which next (#642 fps tag, #643 touch / idle tag, #632 OPC UA retry time, #585 / #408 flaky,
-   --test --json).
+   --test --json: issue #674 (later, user agreed). User (2026-12-12): "do the high-priority issues one after
+   another, ask when unclear". #585: MQTT "too large" cause found (two breaks before read done = one episode, said
+   once); test waits for online = 1, PR #675 (CI was running). s7:1709, modbus_serial:815, enip:1741 not looked at.
+   #642: sys.health.fps (display events, as render_stats), PR #676 (CI running). Merge both when green.
+   Next: #643 (touch / idle tag: names need the user's choice?), #632, #408.
+   Note: the user runs build\bin\hml_runtime.exe at times (D:/Downloads/usecases): the runtime link fails then;
+   build only hml_tests (job tmp bt.cmd: vcvars + cmake --build build --target hml_tests). Do not kill it.
 
 ## Pending
 
