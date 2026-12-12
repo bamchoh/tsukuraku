@@ -204,7 +204,7 @@ const App = {
   // without a project, where a click on the palette threw; review 5, D-U9).
   async startProject(path) {
     if (path && (await this.open(path))) return;
-    M.newProject('New HMI', 800, 480); M.markClean(); this.base = ''; this.second = false; this.stamp = null; this.halfSaved = null;
+    M.newProject('New HMI', 800, 480); M.markClean(); this.base = ''; this.second = false; this.stamp = null; this.declined = null; this.halfSaved = null;
     this.doRefresh();
     if (path) await this.notice('The project cannot be opened', path + '\n\n' + I18N.t(this.openError));
     await this.offerRecovery();
