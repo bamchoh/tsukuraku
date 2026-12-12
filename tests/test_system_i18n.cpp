@@ -289,3 +289,23 @@ TEST_CASE("system i18n: what a project can do, as the device asks about it, is i
     CHECK(std::count(ja.begin(), ja.end(), '\n') == std::count(en.begin(), en.end(), '\n'));
     CHECK(sys_text_lines(en) == en);                             // (English: as it is)
 }
+
+TEST_CASE("system i18n: the scripts and schedules that run by themselves are said in Japanese, inside the brackets too")
+{
+    // (#638: "auto_speed (every 500 ms)" and "08:00 (weekdays): writes auto_mode" stayed English)
+    set_system_language("ja");
+    CHECK(sys_text("2 script(s) run by themselves and can write any tag: auto_speed (every 500 ms), pump (every 200 ms)")
+          == "2 本のスクリプトがひとりでに動き、どのタグにも書き込める: auto_speed（500 ms ごと）、pump（200 ms ごと）");
+    CHECK(sys_text("5 script(s) run by themselves and can write any tag: init (startup), watch (tag), a (every 10 ms), b (every 20 ms) ...")
+          == "5 本のスクリプトがひとりでに動き、どのタグにも書き込める: init（起動時）、watch（タグが変わったとき）、a（10 ms ごと）、b（20 ms ごと） …");
+    CHECK(sys_text("schedule auto_on_shift_start at 08:00 (weekdays): writes auto_mode") == "スケジュール auto_on_shift_start（平日 08:00）: auto_mode に書き込む");
+    CHECK(sys_text("schedule shift_end_sample at 17:00 (weekdays): calls data_log.sample") == "スケジュール shift_end_sample（平日 17:00）: data_log.sample を呼ぶ");
+    CHECK(sys_text("schedule s at 06:30 (mon wed fri): writes a, runs the script b, runs a script")
+          == "スケジュール s（月水金 06:30）: a に書き込む、スクリプト b を動かす、スクリプトを動かす");
+    CHECK(sys_text("schedule x at 2026-12-24 18:00") == "スケジュール x（2026-12-24 18:00）");
+    CHECK(sys_text("schedule y at 07:00 (daily)") == "スケジュール y（毎日 07:00）");
+    CHECK(sys_text("schedule z at 07:00: calls alarm.ack") == "スケジュール z（07:00）: alarm.ack を呼ぶ");
+    // what has no Japanese stays as it came, as before
+    CHECK(sys_text("schedule q at 07:00 (Mon): goto") == "スケジュール q（07:00 (Mon): goto）");
+    set_system_language("en");
+}

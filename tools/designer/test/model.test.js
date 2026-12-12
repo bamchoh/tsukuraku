@@ -4309,3 +4309,23 @@ test('equipment: every text has a Japanese form (#491 stage 3)', () => {
     assert.ok(!/ is | a tag name| no alarm|shown on|letters/.test(ja), ja);
   }
 });
+
+test('I18N: the scripts and schedules that run by themselves are said in Japanese, inside the brackets too (#638)', () => {
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  // (the same texts and the same Japanese as the device: tests/test_system_i18n.cpp)
+  const cases = [
+    ['2 script(s) run by themselves and can write any tag: auto_speed (every 500 ms), pump (every 200 ms)', '2 本のスクリプトがひとりでに動き、どのタグにも書き込める: auto_speed（500 ms ごと）、pump（200 ms ごと）'],
+    ['5 script(s) run by themselves and can write any tag: init (startup), watch (tag), a (every 10 ms), b (every 20 ms) ...', '5 本のスクリプトがひとりでに動き、どのタグにも書き込める: init（起動時）、watch（タグが変わったとき）、a（10 ms ごと）、b（20 ms ごと） …'],
+    ['schedule auto_on_shift_start at 08:00 (weekdays): writes auto_mode', 'スケジュール auto_on_shift_start（平日 08:00）: auto_mode に書き込む'],
+    ['schedule shift_end_sample at 17:00 (weekdays): calls data_log.sample', 'スケジュール shift_end_sample（平日 17:00）: data_log.sample を呼ぶ'],
+    ['schedule s at 06:30 (mon wed fri): writes a, runs the script b, runs a script', 'スケジュール s（月水金 06:30）: a に書き込む、スクリプト b を動かす、スクリプトを動かす'],
+    ['schedule x at 2026-12-24 18:00', 'スケジュール x（2026-12-24 18:00）'],
+    ['schedule y at 07:00 (daily)', 'スケジュール y（毎日 07:00）'],
+    ['schedule z at 07:00: calls alarm.ack', 'スケジュール z（07:00）: alarm.ack を呼ぶ'],
+    ['schedule q at 07:00 (Mon): goto', 'スケジュール q（07:00 (Mon): goto）'],
+  ];
+  for (const [en, ja] of cases) assert.equal(I18N.t(en), ja);
+});
