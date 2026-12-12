@@ -151,6 +151,7 @@ match the size of the neighbouring widgets (if that is smaller than the minimum,
   When the user said "with a switch", do as said (if something concerns you, write it in the report).
 - Status is `led` or `bg_color` + `map` in `bind`; words are `text` + `map` in `bind` (`{ "0": "@stopped", "1": "@running" }`). Things shown or hidden by value use `visible` and a condition (`eq` `gt` ...).
 - Movement such as blinking, rotating and moving is `animate` ("Animation" in `reference/binding-and-actions.md`). Use it only for states that should be noticed, with a tag condition (`when`).
+- A place or a turn that follows a value (a valve's opening, a conveyor's position, a pointer) is `bind` `x` / `y` / `rotation`: tag × `scale` + `offset` in px or degrees (clockwise, round `pivot_x` / `pivot_y`, else the centre). `{ "bind": { "rotation": { "tag": "valve_open", "scale": 0.9 } } }` turns 0 to 90° for 0 to 100 %.
 - Pictures (logo, drawings of equipment, icons, background) are `image` and `bg_image` in `style`. Usage and the limits of each format are in "Pictures" in `reference/binding-and-actions.md`.
   **Do not make picture files**: use what is in `assets/`. For **icons** of equipment and menus, use the presets that come with the designer
   (`<designer folder>\icons\`. If the request says where the "icons" are, that), copying the whole folder to the project's `assets\icons\`

@@ -3144,6 +3144,8 @@ ThorVG で描く四角形、楕円、多角形、扇形です。プラント図�
   "image_recolor": { "tag": "state", "map": { "1": "#36c98f", "2": "#f06464", "default": "#91a0b4" } },
   "fill":       { "tag": "state", "map": { "0": "#546e7a", "1": "#4caf50", "default": "#c62828" } },
   "stroke":     { "tag": "alarm", "map": { "true": "#e53935", "default": "#4caf50" } },
+  "x":          { "tag": "conveyor_pos", "scale": 3, "offset": 40 },
+  "rotation":   { "tag": "valve_open", "scale": 0.9 },
   "options":    "option_list_tag",
   "src":        "image_path_tag"
 }
@@ -3158,6 +3160,7 @@ ThorVG で描く四角形、楕円、多角形、扇形です。プラント図�
 | `map`                                   | 値 → 色（`bg_color`、`text_color`、`border_color`（太さは style で決める）、`image_recolor`（`image`: 白いアイコンがその色になる）、`fill` / `stroke`（`shape` / `line`。`"none"` なら塗らない））、または 値 → 文字（`text`。`@ID` は訳される）のマップ。数値のキー（`true` / `false` = 1 / 0）はその数値に当たり、どのキーも、その文字を持つ文字列のタグに当たる（`"main"`）。`default` でその他。`text` で当たるキーも `default` もなければ、値を `format` で出す。色で当たるキーも `default` もなければ、ウィジェット自身の色に戻る（前の値の色のままにはしない）。状態のタグには `default` を書く（`--check` が知らせる） |
 | `part`                                  | `bg_color` の対象パート: `main` (既定) / `indicator` / `knob`                                                                               |
 | `two_way`                               | 双方向の明示的な ON/OFF                                                                                                                     |
+| `x` / `y` / `rotation`（種類）          | 値で位置（px。部品の `x` / `y` と同じ）や向き（度。時計回り。`pivot_x` / `pivot_y` が中心、なければ部品の中央）を変える。タグ × `scale` + `offset`。開度 0〜100 % のバルブは `"scale": 0.9` で 0〜90° 回る。数でない値のときは今の位置のまま。どの部品にも使え、デザイナーでは試しの値で確かめられる |
 
 ### アニメーション (`animate`)
 

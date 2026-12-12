@@ -185,6 +185,23 @@ void Binding::on_tag_changed(const Value& v, const void* source)
         case BindKind::Anim:
             if(anim) { anim->cond = condition(v); anim->update(); }
             break;
+        // The place or the turn of a widget by a value (#689): px (x / y, as the widget's own keys) or degrees (rotation,
+        // round the widget's pivot), tag * scale + offset. A value that is no number leaves the widget where it is.
+        case BindKind::X: case BindKind::Y: case BindKind::Rotation: {
+            const double n = v.as_number() * scale + offset;
+            if(!std::isfinite(n)) break;
+            if(kind == BindKind::Rotation) {
+                // (LVGL takes tenths of a degree; turns past one round are the same turn, kept small)
+                const int32_t r = static_cast<int32_t>(std::lround(std::fmod(n, 360.0) * 10));
+                if(wk == Widget::Image) lv_image_set_rotation(obj, r);
+                else lv_obj_set_style_transform_rotation(obj, r, LV_PART_MAIN);
+            }
+            else {
+                const int32_t p = static_cast<int32_t>(std::lround(std::clamp(n, -100000.0, 100000.0)));
+                if(kind == BindKind::X) lv_obj_set_x(obj, p); else lv_obj_set_y(obj, p);
+            }
+            break;
+        }
         case BindKind::Options:
             // new options reset the selection: keep the selected index (the value binding only
             // speaks up when its own tag changes)
@@ -1037,6 +1054,16 @@ void Ui::Impl::parse_bindings(lv_obj_t* obj, lv_obj_t* text_obj, Widget wk, cons
         else if(iequals(k, "stroke") && (wk == Widget::Shape || wk == Widget::Line)) add_binding(obj, wk, BindKind::Stroke, spec, false);
         else if(iequals(k, "options")) add_binding(obj, wk, BindKind::Options, spec, false);
         else if(iequals(k, "src")) add_binding(obj, wk, BindKind::Text, spec, false);
+        else if(iequals(k, "x")) add_binding(obj, wk, BindKind::X, spec, false);
+        else if(iequals(k, "y")) add_binding(obj, wk, BindKind::Y, spec, false);
+        else if(iequals(k, "rotation")) {
+            // (it turns round "pivot_x" / "pivot_y", else its centre; an image has its own pivot, set when it was built)
+            if(wk != Widget::Image) {
+                lv_obj_set_style_transform_pivot_x(obj, parse_pivot(jget(w, "pivot_x"), "pivot_x"), LV_PART_MAIN);
+                lv_obj_set_style_transform_pivot_y(obj, parse_pivot(jget(w, "pivot_y"), "pivot_y"), LV_PART_MAIN);
+            }
+            add_binding(obj, wk, BindKind::Rotation, spec, false);
+        }
         else HML_WARN("bind: unknown property '%s'", k.c_str());
     }
 }
