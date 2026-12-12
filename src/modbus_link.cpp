@@ -451,6 +451,119 @@ private:
 
 } // namespace
 
+// ================================================================ UDP
+
+class UdpStream final : public ModbusStream {
+public:
+    UdpStream(std::string host, uint16_t port) : host_(std::move(host)), port_(port) {}
+    ~UdpStream() override { close(); }
+
+    bool open() override
+    {
+        close();
+#ifdef _WIN32
+        static bool started = false;
+        if(!started) {
+            WSADATA wsa;
+            if(WSAStartup(MAKEWORD(2, 2), &wsa) != 0) return false;
+            started = true;
+        }
+#endif
+        if(host_.empty()) { error_ = "no host is set"; return false; }
+        addrinfo hints{};
+        hints.ai_family = AF_UNSPEC;
+        hints.ai_socktype = SOCK_DGRAM;
+        addrinfo* res = nullptr;
+        if(getaddrinfo(host_.c_str(), std::to_string(port_).c_str(), &hints, &res) != 0 || !res) { error_ = "cannot resolve " + host_; return false; }
+        sock_t s = kInvalidSock;
+        for(addrinfo* ai = res; ai; ai = ai->ai_next) {
+            s = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
+            if(s == kInvalidSock) continue;
+            // (a "connected" UDP socket: only datagrams from the PLC's address and port come in; no packet is sent)
+            if(::connect(s, ai->ai_addr, static_cast<int>(ai->ai_addrlen)) == 0) break;
+            sock_close(s);
+            s = kInvalidSock;
+        }
+        freeaddrinfo(res);
+        if(s == kInvalidSock) { error_ = "no route to the device - check the address and the network settings"; return false; }
+        sock_ = s;
+        buf_.clear();
+        at_ = 0;
+        return true;
+    }
+    void close() override { if(sock_ != kInvalidSock) { sock_close(sock_); sock_ = kInvalidSock; } buf_.clear(); at_ = 0; }
+    bool is_open() const override { return sock_ != kInvalidSock; }
+
+    int read(uint8_t* buf, int max, uint32_t timeout_ms) override
+    {
+        if(sock_ == kInvalidSock) return -1;
+        if(at_ >= buf_.size()) {
+            fd_set rd;
+            FD_ZERO(&rd);
+            FD_SET(sock_, &rd);
+            timeval tv{ static_cast<long>(timeout_ms / 1000), static_cast<long>((timeout_ms % 1000) * 1000) };
+            const int r = select(static_cast<int>(sock_) + 1, &rd, nullptr, nullptr, &tv);
+            if(r == 0) return 0;
+            if(r < 0) { error_ = "select failed"; return -1; }
+            buf_.resize(65536);
+            const int n = static_cast<int>(recv(sock_, reinterpret_cast<char*>(buf_.data()), static_cast<int>(buf_.size()), 0));
+            if(n < 0) {
+                // (the PLC's address said "nothing on this port" - ICMP - to an earlier datagram)
+#ifdef _WIN32
+                const bool refused = WSAGetLastError() == WSAECONNRESET;
+#else
+                const bool refused = errno == ECONNREFUSED;
+#endif
+                error_ = refused ? "refused: the device is there, but nothing answers on this UDP port - check the port and that the protocol (UDP) is enabled in the PLC"
+                                 : "receive failed";
+                buf_.clear();
+                return -1;
+            }
+            buf_.resize(static_cast<size_t>(n));
+            at_ = 0;
+            if(n == 0) return 0;
+        }
+        const int k = std::min(max, static_cast<int>(buf_.size() - at_));
+        std::memcpy(buf, buf_.data() + at_, static_cast<size_t>(k));
+        at_ += static_cast<size_t>(k);
+        return k;
+    }
+    bool write(const uint8_t* buf, int len) override
+    {
+        if(sock_ == kInvalidSock) return false;
+        buf_.clear();                                   // (what is left of an earlier answer is not part of the next)
+        at_ = 0;
+        if(static_cast<int>(send(sock_, reinterpret_cast<const char*>(buf), len, 0)) != len) { error_ = "send failed"; return false; }
+        return true;
+    }
+    void discard_input() override
+    {
+        buf_.clear();
+        at_ = 0;
+        uint8_t tmp[2048];
+        while(sock_ != kInvalidSock) {
+            fd_set rd;
+            FD_ZERO(&rd);
+            FD_SET(sock_, &rd);
+            timeval tv{ 0, 0 };
+            if(select(static_cast<int>(sock_) + 1, &rd, nullptr, nullptr, &tv) <= 0) break;
+            if(recv(sock_, reinterpret_cast<char*>(tmp), sizeof(tmp), 0) < 0) break;
+        }
+    }
+    std::string describe() const override { return host_ + ":" + std::to_string(port_) + " (UDP)"; }
+    std::string last_error() const override { return error_; }
+
+private:
+    std::string host_;
+    uint16_t    port_;
+    sock_t      sock_ = kInvalidSock;
+    std::vector<uint8_t> buf_;           // the datagram being handed out
+    size_t      at_ = 0;
+    std::string error_;
+};
+
+std::unique_ptr<ModbusStream> make_udp_stream(const std::string& host, uint16_t port) { return std::make_unique<UdpStream>(host, port); }
+
 std::unique_ptr<ModbusStream> make_tcp_stream(const std::string& host, uint16_t port, uint32_t connect_timeout_ms)
 {
     return std::make_unique<TcpStream>(host, port, connect_timeout_ms);

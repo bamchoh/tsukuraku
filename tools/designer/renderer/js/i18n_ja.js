@@ -425,6 +425,7 @@ Object.assign(I18N.TEXT_JA, {
   'Mitsubishi SLMP / MC protocol (MELSEC) (slmp)': '三菱電機 SLMP / MC プロトコル (MELSEC) (slmp)',
   'Device map': 'デバイスの割り付け',
   'the SLMP port of the CPU or of the Ethernet unit (Karakuri: 5007)': 'CPU または Ethernet ユニットの SLMP のポート番号（Karakuri は 5007）',
+  'how the PLC is reached: TCP, or UDP (set the same in the PLC\'s settings of the SLMP port)': 'PLC とのつなぎ方: TCP か UDP（PLC の SLMP のポートの設定と同じにする）',
   
   'route: network number (0 = the station itself)': '経路: ネットワーク番号（0 = 接続した局そのもの）',
   'route: PC number': '経路: PC 番号',

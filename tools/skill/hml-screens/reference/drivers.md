@@ -118,6 +118,7 @@ Values that move by themselves (a demo, screens without a device) are `simulatio
 | `host` | text |  |
 | `port` | number — default 5007 · 1 .. 65535, a whole number | the SLMP port of the CPU or of the Ethernet unit (Karakuri: 5007) |
 | `frame` | `3e` / `4e` — default 3e |  |
+| `transport` | `tcp` / `udp` — default tcp | how the PLC is reached: TCP, or UDP (set the same in the PLC's settings of the SLMP port) |
 | `poll_ms` | number — default 200 ms · 10 .. 4294967295 ms, a whole number |  |
 | `timeout_ms` | number — default 1000 ms · 50 .. 60000 ms, a whole number | how long to wait for an answer |
 | `reconnect_ms` | number — default 500 ms · 100 .. 30000 ms, a whole number | first wait before connecting again; doubles up to 5 s, back to this once the PLC was read |

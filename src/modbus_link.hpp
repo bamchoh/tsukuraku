@@ -41,6 +41,10 @@ struct SerialSettings {
 
 std::unique_ptr<ModbusStream> make_tcp_stream(const std::string& host, uint16_t port, uint32_t connect_timeout_ms);
 std::unique_ptr<ModbusStream> make_serial_stream(const SerialSettings& s);
+// UDP (SLMP, FINS): one write() is one datagram (a whole request); read() hands out the bytes of the datagrams that
+// came, as a stream would. "open" binds a socket of its own to the PLC's address: a new one after a failure, so that a
+// late answer to an old request goes to the old port and is never taken for the next one.
+std::unique_ptr<ModbusStream> make_udp_stream(const std::string& host, uint16_t port);
 
 // ---- frames. "adu" below = unit id + PDU (function code and data), without any checksum.
 uint16_t modbus_crc16(const uint8_t* data, size_t len);

@@ -48,19 +48,20 @@ using Bytes = std::vector<uint8_t>;
 
 class FakeSlmpServer {
 public:
-    FakeSlmpServer()
+    // udp: the PLC's SLMP port set to UDP - a datagram per request and per answer (#627)
+    explicit FakeSlmpServer(bool udp = false) : udp_(udp)
     {
 #ifdef _WIN32
         WSADATA wsa;
         WSAStartup(MAKEWORD(2, 2), &wsa);
 #endif
-        listen_ = socket(AF_INET, SOCK_STREAM, 0);
+        listen_ = socket(AF_INET, udp ? SOCK_DGRAM : SOCK_STREAM, 0);
         REQUIRE(listen_ != kBadSock);
         sockaddr_in addr{};
         addr.sin_family = AF_INET;
         addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
         REQUIRE(bind(listen_, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0);
-        REQUIRE(listen(listen_, 1) == 0);
+        if(!udp) REQUIRE(listen(listen_, 1) == 0);
         socklen_t len = sizeof(addr);
         REQUIRE(getsockname(listen_, reinterpret_cast<sockaddr*>(&addr), &len) == 0);
         port_ = ntohs(addr.sin_port);
@@ -102,6 +103,7 @@ private:
     }
     void run()
     {
+        if(udp_) { run_udp(); return; }
         while(running_) {
             if(!wait_readable(listen_, 20)) continue;
             sock_t c = accept(listen_, nullptr, nullptr);
@@ -109,6 +111,31 @@ private:
             connections++;
             serve(c);
             close_sock(c);
+        }
+    }
+    // every datagram one request; "connections": the different ports of the client (a new socket = a new "connection")
+    void run_udp()
+    {
+        std::set<uint16_t> peers;
+        uint8_t b[8192];
+        while(running_) {
+            if(!wait_readable(listen_, 20)) continue;
+            sockaddr_in from{};
+            socklen_t len = sizeof(from);
+            const int n = static_cast<int>(recvfrom(listen_, reinterpret_cast<char*>(b), sizeof(b), 0, reinterpret_cast<sockaddr*>(&from), &len));
+            if(n < 11) continue;
+            if(peers.insert(ntohs(from.sin_port)).second) connections++;
+            Bytes req(b, b + n);
+            const bool e4 = req[0] == 0x54;
+            Bytes ans;
+            {
+                std::lock_guard<std::mutex> g(mutex);
+                requests.push_back(req);
+                if(override_answer) ans = override_answer(req);
+                if(ans.empty()) ans = answer(req, e4);
+            }
+            if(ans.size() == 1 && (ans[0] == 0xAA || ans[0] == 0xEE)) continue;     // (UDP: no connection to close)
+            sendto(listen_, reinterpret_cast<const char*>(ans.data()), static_cast<int>(ans.size()), 0, reinterpret_cast<sockaddr*>(&from), len);
         }
     }
     void serve(sock_t c)
@@ -191,6 +218,7 @@ private:
         return r;
     }
 
+    bool udp_ = false;
     sock_t listen_ = kBadSock;
     uint16_t port_ = 0;
     std::atomic<bool> running_{ false };
@@ -960,4 +988,59 @@ TEST_CASE("slmp: inc / dec / toggle read the PLC first - three quick presses cou
     CHECK_FALSE(srv.bit(kM, 21));
     CHECK(srv.word(kD, 104) == 0xFFFA);                      // 4 - 10 = -6
     CHECK(srv.word(kD, 105) == 0xFFFF);
+}
+
+TEST_CASE("slmp: over UDP - reads, writes, silence and a port nobody listens on (#627)")
+{
+    Runtime rt;
+    FakeSlmpServer srv(true);
+    rt.tag("online", TagType::Bool);
+    Tag* d = rt.tag("d", TagType::Float, 0);
+    Tag* m = rt.tag("m", TagType::Bool, 0);
+    { std::lock_guard<std::mutex> g(srv.mutex); srv.word(kD, 10) = 42; }
+    json cfg = slmp_cfg(srv, json::parse(R"([ { "tag": "d", "addr": "D10" }, { "tag": "m", "addr": "M5" } ])"), "4e");
+    cfg["transport"] = "udp";
+    cfg["reconnect_ms"] = 100;
+    REQUIRE(start(rt, cfg) == 1);
+    REQUIRE(wait_for([&] { return d->get_number() == 42 && tagv("online") == 1; }));
+
+    // a write goes out as one datagram, and is read back
+    m->set_number(1, nullptr);
+    REQUIRE(wait_for([&] { std::lock_guard<std::mutex> g(srv.mutex); return srv.bit(kM, 5); }));
+    REQUIRE(wait_for([&] { return m->get_number() == 1; }));
+
+    // no answer: offline, then a new socket (a late answer goes to the old port), and it reads again
+    const int c0 = srv.connections;
+    { std::lock_guard<std::mutex> g(srv.mutex); srv.override_answer = [](const Bytes&) { return Bytes{ 0xAA }; }; }
+    REQUIRE(wait_for([] { return tagv("online") == 0; }, 4000));
+    { std::lock_guard<std::mutex> g(srv.mutex); srv.override_answer = nullptr; srv.word(kD, 10) = 43; }
+    REQUIRE(wait_for([&] { return d->get_number() == 43 && tagv("online") == 1; }, 6000));
+    CHECK(srv.connections > c0);
+    rt.drivers.stop_all();
+}
+
+TEST_CASE("slmp: over UDP to a port nobody listens on - offline, and the log says so")
+{
+    Runtime rt;
+    uint16_t port = 0;
+    {   // a port that was free a moment ago
+        FakeSlmpServer gone(true);
+        port = gone.port();
+    }
+    rt.tag("online", TagType::Bool, 1);
+    rt.tag("d", TagType::Float, 0);
+    json cfg{ { "type", "slmp" }, { "host", "127.0.0.1" }, { "port", port }, { "transport", "udp" }, { "poll_ms", 20 },
+              { "timeout_ms", 300 }, { "status_tag", "online" }, { "map", json::parse(R"([ { "tag": "d", "addr": "D0" } ])") } };
+    static std::mutex mu;
+    static int refused;
+    { std::lock_guard<std::mutex> l(mu); refused = 0; }
+    set_log_sink([](LogLevel, const std::string& m) {
+        std::lock_guard<std::mutex> l(mu);
+        if(m.find("(UDP)") != std::string::npos && m.find("nothing answers on this UDP port") != std::string::npos) refused++;
+    });
+    struct NoSink { ~NoSink() { set_log_sink(nullptr); } } no_sink;
+    REQUIRE(start(rt, cfg) == 1);
+    REQUIRE(wait_for([] { std::lock_guard<std::mutex> l(mu); return refused > 0; }, 4000));
+    CHECK(tagv("online") == 0);
+    rt.drivers.stop_all();
 }
