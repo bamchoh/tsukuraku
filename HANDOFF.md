@@ -31,12 +31,10 @@
 5. Left-behind check (user, 2026-12-12): shapes stage 2 etc. had no issues -> #622 (canvas point editing),
    #623 (pie, pattern fill, SVG image, ... - split when started), #624 (3-way merge, on hold). Then the user asked to
    check every closed issue (76) for left-behind items: 3 agents read job tmp closed_1..3.md (split by number);
-   done. Left behind (no issue yet, waiting for the user): FINS/UDP (#59), SLMP/UDP (#18), the planted-instruction
-   trial of a fresh agent (#145), device key encryption at rest (#147, "when needed"), designer alias rewrite changes
-   the capabilities fingerprint (#452 P5), README tidy-up (#452 S4), OPC UA next-retry time not shown (#452 Q4-6),
-   demo / lcd35 divider #37474f invisible (#542). Unclear: --check output for machines and reusable parts (#491),
-   #526 "not handled" list, Sparkplug B (#138), mail FTPS/OAuth2 etc. + real mail checks (#67), #144 checks,
-   #452 Q3-5 / Q3-8 / R6, #364 real photo, #325 key width.
+   done. Left-behind 8 -> issues #626-#633. Unclear 10: proposed to the user (2026-12-12), waiting: new issues
+   for --check JSON output (#491) and the port saved as 48272.0 after Driver Apply (#526); I check #144 dialog + Pi
+   touch, #452 Q3-5 badge count, Q3-8 fixing a parked driver on the device; drop reusable parts (#491), Sparkplug
+   (#138), R6 short-form advice; add real mail check to #39, key width to #434 U8; #364 real photo if the user has one.
 
 ## Pending
 
