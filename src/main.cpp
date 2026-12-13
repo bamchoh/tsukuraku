@@ -61,6 +61,9 @@
 #include "script_pointer.hpp"
 #include <nlohmann/json.hpp>
 #include "check.hpp"
+#include "usability.hpp"
+#include "project_files.hpp"
+#include <fstream>
 #include "scenario.hpp"
 #include "json_safe.hpp"
 #include "screenshot.hpp"
@@ -129,9 +132,10 @@ int usage(const char* argv0)
                          "       [--stats <seconds>] [--ignore-active] [--print-config] [--lang <code>] [--set <tag>=<value>]...\n"
                          "       [--fullscreen | --window]   (a PC: full screen or a window; else as chosen at System > Display, F11 switches)\n"
                          "       [--data-dir <folder>]   (where this device keeps its keys for System > Deploy; default: keys/ next to the executable)\n"
-                         "       %s <project.json> --check [--json] [--render <screen>[+<popup>],<file.png>]... [--at <ms>] [--lang <code>] [--set <tag>=<value>]...\n"
+                         "       %s <project.json> --check [--json] [--usability] [--render <screen>[+<popup>],<file.png>]... [--at <ms>] [--lang <code>] [--set <tag>=<value>]...\n"
                          "           [--time \"YYYY-MM-DD HH:MM:SS\"]   (sys.date / sys.time / sys.datetime and the times of alarms: this time, not the clock)\n"
-                         "           (no window, no drivers, nothing recorded: lists what is wrong; exit code 1 if anything is. --json: as one JSON object)\n"
+                         "           (no window, no drivers, nothing recorded: lists what is wrong; exit code 1 if anything is. --json: as one JSON object;\n"
+                         "            --usability: also where the screens are hard to press or to read - advice, the exit code does not change)\n"
                          "       %s <project.json> --test <scenario.json>\n"
                          "           (no window, the PLCs' tags as memory: runs the steps - set, press, wait, expect - and says each; exit code 1 if one fails)\n"
                          "       %s <project.json> --capabilities | --capabilities-json\n"
@@ -175,8 +179,9 @@ void check_log_sink(hml::LogLevel level, const std::string& msg)
 static std::filesystem::path s_check_scratch;         // where this check records (alarms, trends, recipes): thrown away at the end
 
 int run_check(const std::string& project_path, const std::vector<Render>& renders, const std::string& lang,
-              const std::vector<std::pair<std::string, std::string>>& sets, uint32_t render_at_ms, bool as_json)
+              const std::vector<std::pair<std::string, std::string>>& sets, uint32_t render_at_ms, bool as_json, bool usability)
 {
+    std::optional<hml::UsabilityPass> upass;                 // --usability (#368): where the screens are hard to press or read
     std::vector<std::string> screen_names;
     std::vector<hml::SysTagUse> sys_uses;
     std::vector<hml::CheckProblem> advice;
@@ -242,6 +247,8 @@ int run_check(const std::string& project_path, const std::vector<Render>& render
         auto settle = [&](int passes) {
             for(int i = 0; i < passes; i++) { hml::tags().dispatch(false); lv_timer_handler(); hml::sleep_ms(5); }
         };
+        // (--usability: the widgets are remembered with their place in the JSON as they are built)
+        if(usability) hml::UsabilityPass::start();
         // every screen once: screens are built when they are first shown
         // characters the font has no glyph for (drawn as empty boxes): every text of "texts" in every
         // language, then what each screen shows now (texts written into the screens, in their fonts)
@@ -283,6 +290,48 @@ int run_check(const std::string& project_path, const std::vector<Render>& render
             if(hml::save_screenshot(disp, r.path)) { rendered++; written[ri] = true; }
             else notes.push_back("--render: cannot write " + r.path + " (a Windows path, D:/..., not /d/...)");
         }
+        if(usability) {
+            // every screen and popup as laid out, in the language shown; then the texts in each other language
+            hml::json proj = hml::json::object();
+            for(const char* k : { "display", "usability" }) if(const hml::json* s = hml::project().section(k)) proj[k] = *s;
+            upass.emplace(hml::UsabilityLimits::from(proj));
+            std::map<std::string, std::string> file_of;          // screen name -> its file
+            if(const hml::json* scr = hml::project().section("screens"); scr && scr->is_array())
+                for(const hml::json& s : *scr) {
+                    if(s.is_string()) {
+                        std::ifstream in(std::filesystem::u8path(hml::project_file_path(s.get<std::string>(), hml::project().info().dir, "screens")), std::ios::binary);
+                        const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+                        const hml::json def = hml::parse_json_bounded(text, 64u << 20, true, 1024);   // (only its "name")
+                        if(def.is_object()) file_of[hml::jstr(def, "name", "")] = s.get<std::string>();
+                    }
+                    else if(s.is_object()) file_of[hml::jstr(s, "name", "")] = "project.json";
+                }
+            auto each_screen = [&](const std::string& lang, bool texts_only) {
+                for(const std::string& name : screen_names) {
+                    while(hml::ui().close_popup()) {}
+                    bool popup = false;
+                    if(!hml::ui().has_screen(name, &popup)) continue;
+                    if(popup) {
+                        if(!hml::project().info().start_screen.empty()) hml::ui().show_screen(hml::project().info().start_screen, "none");
+                        if(!hml::ui().open_popup(name)) continue;
+                    }
+                    else if(!hml::ui().show_screen(name, "none")) continue;
+                    settle(3);
+                    upass->look(name, file_of.count(name) ? file_of[name] : "", lang, texts_only);
+                }
+                while(hml::ui().close_popup()) {}
+            };
+            const std::string shown_lang = hml::texts().language();
+            each_screen(hml::texts().languages().size() > 1 ? shown_lang : "", false);
+            for(const std::string& l : hml::texts().languages()) {
+                if(l == shown_lang || !hml::texts().set_language(l)) continue;
+                hml::project().rebuild_screens();
+                settle(3);
+                each_screen(l, true);
+            }
+            if(hml::texts().language() != shown_lang) { hml::texts().set_language(shown_lang); hml::project().rebuild_screens(); }
+            hml::UsabilityPass::stop();
+        }
     }
     hml::set_log_sink(nullptr);
     if(loaded) {
@@ -315,7 +364,8 @@ int run_check(const std::string& project_path, const std::vector<Render>& render
         hml::json pictures = hml::json::array();
         for(size_t ri = 0; ri < renders.size(); ri++)
             if(written[ri]) pictures.push_back(hml::json{ { "screen", renders[ri].screen }, { "popup", renders[ri].popup }, { "file", renders[ri].path } });
-        const hml::json out{ { "ok", n == 0 }, { "problems", n }, { "items", items }, { "rendered", pictures } };
+        hml::json out{ { "ok", n == 0 }, { "problems", n }, { "items", items }, { "rendered", pictures } };
+        if(upass) out["usability"] = hml::usability_json(*upass);
         std::printf("%s\n", hml::json_text(out, 2).c_str());
         std::fflush(nullptr);
         std::_Exit(n ? 1 : 0);
@@ -331,6 +381,7 @@ int run_check(const std::string& project_path, const std::vector<Render>& render
     }
     // (not problems: the check passes with them)
     for(const hml::CheckProblem& p : advice) std::printf("advice: %s\n", p.line().c_str());
+    if(upass) for(const std::string& l : hml::usability_lines(*upass)) std::printf("%s\n", l.c_str());
     if(n) std::printf("%d problem(s)\n", static_cast<int>(n));
     else std::printf("no problems\n");
     (void)rendered;
@@ -501,6 +552,7 @@ int main(int argc, char** argv)
     bool splash = false;
     bool check = false;
     bool check_json = false;          // --check --json
+    bool check_usability = false;     // --check --usability (#368)
     std::string test_file;            // --test: a scenario to run (scenario.hpp)
     int  capabilities = 0;            // --capabilities (1: for a person) / --capabilities-json (2)
     std::vector<Render> renders;
@@ -522,6 +574,7 @@ int main(int argc, char** argv)
         else if(a == "--splash") splash = true;
         else if(a == "--check") check = true;
         else if(a == "--json") check_json = true;
+        else if(a == "--usability") check_usability = true;
         else if(a == "--test") { const char* v = next(); if(!v) return usage(argv[0]); test_file = v; }
         else if(a == "--capabilities") capabilities = 1;
         else if(a == "--capabilities-json") capabilities = 2;
@@ -636,12 +689,12 @@ int main(int argc, char** argv)
         hml::transfer_set_archive(archive.generic_u8string());
         project_path = (work / "project.json").generic_u8string();
     }
-    if(check_json && !check) return usage(argv[0]);          // (--json is the form of what --check prints)
+    if((check_json || check_usability) && !check) return usage(argv[0]);          // (--json is the form of what --check prints)
     if(check) {
         if(!screen.empty() || !screenshot.empty() || !s_clicks.empty() || !s_shots.empty())
             std::fprintf(stderr, "hml_runtime: --screen, --screenshot, --click and --shot-at do nothing with --check (use --render <screen>,<file>)\n");
         hml::drivers().register_builtins();
-        return run_check(project_path, renders, check_lang, check_sets, render_at_ms, check_json);
+        return run_check(project_path, renders, check_lang, check_sets, render_at_ms, check_json, check_usability);
     }
     if(!test_file.empty()) {
         hml::drivers().register_builtins();

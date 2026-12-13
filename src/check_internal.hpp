@@ -150,6 +150,8 @@ void check_alarms(Checker& c, const json& root);
 void check_section_values(Checker& c, const json& root);
 void check_recipes(Checker& c, const json& root);
 void check_screen_saver(Checker& c, const json& root);
+void check_usability(Checker& c, const json& root);
+void usability_skip(Checker& c, const std::string& where, const json& o);
 void check_mqtt_tls(Checker& c, const json& root);          // (check_drivers.cpp)
 void check_start_screen(Checker& c, const json& root);
 void check_locale(Checker& c, const json& root);

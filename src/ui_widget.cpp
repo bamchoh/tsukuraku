@@ -119,7 +119,11 @@ void Ui::Impl::build_children(lv_obj_t* parent, const json& w)
 {
     const json* children = jget(w, "children");
     if(!children || !children->is_array()) return;
-    for(const json& c : *children) build_widget(parent, c);
+    for(size_t i = 0; i < children->size(); i++) {
+        build_path().push_back("/children/" + std::to_string(i));
+        build_widget(parent, (*children)[i]);
+        build_path().pop_back();
+    }
 }
 
 lv_obj_t* Ui::Impl::build_widget(lv_obj_t* parent, const json& w)
@@ -453,11 +457,22 @@ lv_obj_t* Ui::Impl::build_widget(lv_obj_t* parent, const json& w)
         widget_names()[obj] = n;
         lv_obj_add_event_cb(obj, [](lv_event_t* e) { widget_names().erase(static_cast<lv_obj_t*>(lv_event_get_current_target(e))); }, LV_EVENT_DELETE, nullptr);
     }
+    if(remember_built()) {
+        BuiltWidget b{ w, "", building_template() };
+        b.w.erase("children");
+        for(const std::string& p : build_path()) b.path += p;
+        if(built_widgets().emplace(obj, std::move(b)).second)
+            lv_obj_add_event_cb(obj, [](lv_event_t* e) { built_widgets().erase(static_cast<lv_obj_t*>(lv_event_get_current_target(e))); }, LV_EVENT_DELETE, nullptr);
+    }
     build_children(obj, w);
     return obj;
 }
 
 inline namespace ui_detail {
+bool& remember_built() { static bool on = false; return on; }
+std::unordered_map<lv_obj_t*, BuiltWidget>& built_widgets() { static std::unordered_map<lv_obj_t*, BuiltWidget> m; return m; }
+std::vector<std::string>& build_path() { static std::vector<std::string> p; return p; }
+bool& building_template() { static bool t = false; return t; }
 std::unordered_map<lv_obj_t*, std::string>& widget_names()
 {
     static std::unordered_map<lv_obj_t*, std::string> names;

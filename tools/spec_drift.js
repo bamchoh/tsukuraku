@@ -65,6 +65,7 @@ const PROJECT_FILES = {
   locale: { own: ['locale_fmt.cpp'] }, remote: { own: ['vnc.cpp'] }, mail: { own: ['mail.cpp'] }, 'mail.alarms': { own: ['mail.cpp'] },
   uploads: { own: ['upload.cpp'], shared: ['net_upload.cpp'] }, scanner: { own: ['scanner.cpp'], shared: ['pcsc_reader.cpp'] },
   equipment: { own: ['check_equipment.cpp'] },     // (names only: the check reads it, the runtime does not)
+  usability: { shared: ['usability.cpp'] }, widget_usability: { shared: ['usability.cpp'] },     // (the usability check only: #368)
   transfers: { own: ['data_transfer.cpp'] }, 'transfers.when': { own: ['data_transfer.cpp'] }, sound: { own: ['sound.cpp'], shared: ['sound_output.cpp'] }, schedules: { own: ['schedule.cpp'] },
   // objects inside a widget
   bind: { shared: ['ui_binding.cpp', 'ui_input.cpp'] }, 'chart.series': { shared: ['ui_widget.cpp'] }, 'trend.tags': { own: ['trend_view.cpp'] },

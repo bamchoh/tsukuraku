@@ -1674,3 +1674,26 @@ TEST_CASE("check: \"local_port\" of SLMP / FINS - for UDP only; SLMP with it nee
     CHECK(has(a, "drivers[2] (c): \"local_port\" is for \"transport\": \"udp\" only: it is not used"));
     CHECK(has(e, "drivers[3] (d): local_port"));                         // (0: outside 1 .. 65535, an address - the driver is not started)
 }
+
+TEST_CASE("check: \"usability\" of the project and of a widget - keys, values, rule names (#368)")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ],
+      "usability": { "touch_mm": 200, "gloves": "yes", "skip": ["contrast", "colours"], "touchmm": 9 } })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [
+        { "type": "button", "usability": { "danger": "yes", "skip": ["small", "tiny"], "dangerous": true } },
+        { "type": "button", "usability": { "danger": true, "skip": ["small"] } } ] })json");
+    std::vector<CheckProblem> advice;
+    const std::vector<CheckProblem> problems = check_project((p.dir / "project.json").generic_string(), nullptr, nullptr, &advice);
+    std::vector<std::string> a, e;
+    for(const CheckProblem& x : advice) a.push_back(x.line());
+    for(const CheckProblem& x : problems) e.push_back(x.line());
+    CHECK(has(a, "usability: touch_mm 200"));                                 // (out of 1 .. 50 mm: advice, the nearest is used)
+    CHECK(has(e, "usability: gloves: true or false"));
+    CHECK(has(e, "usability: usability: skip: \"colours\" is not a rule"));
+    CHECK(has(e, "usability: unknown key \"touchmm\""));
+    CHECK(has(e, "children[0] (button): usability: \"danger\" is true or false"));
+    CHECK(has(e, "children[0] (button): usability: skip: \"tiny\" is not a rule"));
+    CHECK(has(e, "children[0] (button): usability: unknown key \"dangerous\""));
+    CHECK_FALSE(has(e, "children[1]"));
+}

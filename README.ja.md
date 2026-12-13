@@ -761,6 +761,39 @@ project.json: drivers[0] (plc): map: unknown tag "pressur"
 - 部品やキーの一覧と、各キーが受け付けるものは、デザイナーの `schema.js` から生成した `src/check_schema.inc` です（`node tools/skill/gen_reference.js`。
   ずれるとテストが落ちます）。訳の抜けや、収まらないかもしれない長い訳は、デザイナーの問題一覧で見ます。
 
+### 押しにくい所・見にくい所（`--check --usability`）
+
+```
+hml_runtime project.json --check --usability
+```
+
+`--usability` を付けると、`--check` は画面の押しにくい所と見にくい所も言います（#368）。画面とポップアップを実機と同じように作り
+（`align`、`flex`、割合、テンプレートのあと）、実機の描くフォントで、プロジェクトの全言語の文字を見ます。
+**助言なので、終了コードは変わりません。** `--json` では `usability.items`（`rule`、`path`、`box`、`lang` つき）に入ります。
+
+```
+usability (3 found; dpi 130 (assumed: set display.dpi to the panel's): press 48 x 80 px (9.4 x 15.6 mm), gap 8, ...):
+  screens/main.json: "Stop" (button, /children/4):
+    - 14 px (2.7 mm) from "Start" - 24 px (4.7 mm) next to an action that stops, resets or deletes
+  screens/main.json: "Start" (button, /children/3):
+    - 36 px (7.0 mm) high - 48 px (9.4 mm) to press with a finger
+```
+
+| 規則 | 見つけるもの |
+| --- | --- |
+| `small` | 指より小さい、押す部品。文字ありは 9.4 x 15.6 mm（130 dpi で 48 x 80 px）、記号や画像だけなら 9.4 x 9.4 mm。`switch`、`checkbox`、`slider`、`arc`、`roller` は短い辺で測る |
+| `close` | 1.5 mm（8 px）より近い、押す部品の 2 つ。1 つのタグで同時には出ない 2 つ（同じタグの `visible` / `hidden` で入れ替わる、同じ場所の Start と Stop）は比べない |
+| `danger` | 止める・リセットする・消す部品が、ほかの押す部品から 4.7 mm（24 px）より近い。危ない部品は、部品の `"usability": { "danger": true }`、なければ `exit` / `restart`、なければタグに書く操作と単語（stop、reset、delete、clear、停止、リセット、削除 …）で見分ける。確認のポップアップを開くもの、長押しだけで動くものは除く |
+| `colour` | 色だけがタグに従う部品（ランプ、`bg_color` の map）。そのタグを、部品自身、その中、上、隣（同じパネルの 2 mm 以内のラベル）のどれも、ほかの形で出していない |
+| `contrast` | 文字と背景の明暗の比が 4.5 : 1 未満（24 px 以上は 3 : 1）。WCAG の比で、`map` の色ごと、チェックした状態のボタン、半透明のパネルは見えるとおりに測る。無効の部品は除く。背景が画像やグラデーションなら「測っていない」と出す |
+| `text` | 2.7 mm（14 px）より小さいフォント。ある言語で部品に収まらない文字（タグの `min` / `max` の値を出したときの数字も） |
+
+- 基準は mm で持ち、`display.dpi`（既定 130。上の数字）で px に直します。実際の大きさで測るには、`display.dpi` をパネルの値にしてください（3.5 インチ 480 x 320 なら約 165）。
+- project.json の `"usability"` で変えられます: `touch_mm`、`touch_text_mm`、`gap_mm`、`danger_mm`、`font_mm`、`contrast`、`gloves`（`true`: 11 x 18.8 mm、130 dpi で 56 x 96 px）、`skip`（使わない規則: `["contrast"]`）。
+- 部品では: `"usability": { "skip": ["small"] }`（わざと小さいアイコン）、`"danger": true`（文字によらず危ない）、`false`（危なくない）。
+- 見えないもの: 色と一緒に変わる、別のタグの文字（`pump_run` のランプの隣の `pump_state_text`）。ランプに `"skip": ["colour"]` を付けてください。`min` / `max` のない数値のタグは、今の値で確かめます。
+- 安全の点検ではありません。`"danger": true` は点検のための印で、インターロックではありません。
+
 ### プロジェクトの設備（`equipment`）
 
 project.json の `equipment` には、どのタグと画面がどの設備（ポンプ、モーター、コンベア）のものかを書きます。すでにあるものの名前を挙げるだけです。

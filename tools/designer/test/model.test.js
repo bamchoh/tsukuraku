@@ -2054,6 +2054,26 @@ test('M findings: an alarm value written as a text for a number tag ("true" is f
   for (const t of probs.concat(adv)) assert.notEqual(I18N.t(t), t, t);
 });
 
+test('M problems: "usability" of the project and of a widget - keys, values, rule names (as --check; #368)', () => {
+  const { M } = load();
+  M.newProject('T', 480, 320);
+  M.st.project.usability = { touch_mm: 200, gloves: 'yes', skip: ['contrast', 'colours'] };
+  M.st.screens[0].data.children = [
+    { type: 'button', on_click: { action: 'back' }, usability: { danger: 'yes', skip: ['small', 'tiny'], dangerous: true } },
+    { type: 'button', on_click: { action: 'back' }, usability: { danger: true, skip: ['small'] } }];
+  const all = M.findings().map(p => p.text);
+  for (const t of ['usability: gloves: true or false', 'usability: skip: "colours" is not a rule (small, close, danger, colour, contrast, text)',
+                   'usability: "danger" is true or false', 'usability: skip: "tiny" is not a rule (small, close, danger, colour, contrast, text)',
+                   'usability: unknown key "dangerous" (ignored by the runtime)'])
+    assert.ok(all.includes(t), t + '\n' + all.join('\n'));
+  assert.ok(all.some(t => /^usability: touch_mm/.test(t)), all.join('\n'));
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  for (const t of all.filter(t => /^usability: (gloves|skip|"danger"|unknown)/.test(t))) assert.notEqual(I18N.t(t), t, t);
+});
+
 test('M advice: "local_port" of SLMP / FINS - for UDP only; SLMP with it needs 4E (as --check; #715)', () => {
   const { M } = load();
   M.newProject('T', 480, 320);

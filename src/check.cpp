@@ -756,6 +756,7 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
     check_section_values(c, root);
     check_recipes(c, root);
     check_screen_saver(c, root);
+    check_usability(c, root);
     check_mqtt_tls(c, root);
     check_start_screen(c, root);
     check_locale(c, root);

@@ -1623,3 +1623,13 @@ Object.assign(I18N.KEYS_JA, { shape: '形', rx: '角の丸み (横)', ry: '角�
   stroke_dasharray: '破線 (線, 間)', stroke_linecap: '線の端', stroke_linejoin: '線の角', marker_start: '始点の印', marker_end: '終点の印' });
 Object.assign(I18N.VALUES_JA, { rect: '四角', ellipse: '楕円', polygon: '多角形', butt: '平ら', round: '丸', square: '四角', miter: '尖らせる', bevel: '面取り', arrow: '矢印' });
 Object.assign(I18N.KEYS_JA, { write_on: '書くとき' });
+// the usability check's settings (#368; model_problems.js usabilityProblems, as --check)
+I18N.PATTERNS_JA.push(
+  [/^usability: unknown key "(.*)" \(ignored by the runtime\)$/, '使いやすさの点検: 不明なキー「$1」（ランタイムは無視します）'],
+  [/^usability: gloves: true or false$/, '使いやすさの点検: gloves は true か false です'],
+  [/^usability: "danger" is true or false$/, '使いやすさの点検: "danger" は true か false です'],
+  [/^usability: "skip" is a list of rules: small, close, danger, colour, contrast, text$/, '使いやすさの点検: "skip" は規則の一覧です: small, close, danger, colour, contrast, text'],
+  [/^usability: skip: (.*) is not a rule \(small, close, danger, colour, contrast, text\)$/, '使いやすさの点検: skip: $1 は規則ではありません（small, close, danger, colour, contrast, text）'],
+  [/^usability: an object \{ "touch_mm": \.\.\., "skip": \[\.\.\.\] \}$/, '使いやすさの点検: { "touch_mm": ..., "skip": [...] } の形のオブジェクトにしてください'],
+  [/^usability: \{ "danger": true, "skip": \["small"\] \}$/, '使いやすさの点検: { "danger": true, "skip": ["small"] } の形にしてください'],
+);
