@@ -439,6 +439,19 @@ button.arr { width: 34px; height: 28px; padding: 0; font-size: 16px; line-height
 #trial .row > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
 #trial .row > input[type=number], #trial .row > input[type=text] { width: 90px; flex: none; }
 #b-trial.on { background: var(--accent-strong); color: #fff; }
+/* the usability check (#368): its switch, and its marks on the canvas - orange: not the red of a problem, the blue of
+   the selection or the magenta of the runtime's "stale" mark */
+#b-usability.on { background: #ef6c00; color: #fff; }
+#b-usability.on.old { background: #a1887f; }
+.us-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 40; }
+.us-layer.us-old { opacity: .45; }
+.us-mark { position: absolute; box-sizing: border-box; border: calc(2px * var(--iz, 1)) dashed #ff9800; pointer-events: none; }
+.us-mark.us-danger { border-color: #ff5722; }
+.us-num { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%) scale(var(--iz, 1)); min-width: 16px; height: 16px; padding: 0 3px;
+  border-radius: 8px; background: #ef6c00; color: #fff; font: bold 11px/16px sans-serif; text-align: center; pointer-events: auto; cursor: help; }
+.us-mark.us-danger .us-num { background: #d84315; }
+.us-line { position: absolute; height: 0; border-top: calc(2px * var(--iz, 1)) dotted #ff9800; transform-origin: 0 0; pointer-events: none; }
+.prob-list .usab-head { margin: 10px 0 4px; font-weight: bold; }
 #toolbar > #sel-grid { flex: none; }
 .lv.hd-drop { outline: 2px dashed #4fc3f7 !important; outline-offset: 2px; }
 #canvas.hd-drop { outline: none !important; }

@@ -158,10 +158,74 @@ Object.assign(App, {
     } }] });
   },
 
+  // ---- the usability check (#368): hml_runtime --check --usability on the saved project ------------------------
+  // usab.on: the switch (kept per project on this PC); items: the last answer; at: when it was asked; error: why none.
+  usab: { on: false, items: [], at: null, error: '', busy: false, seq: 0, project: null },
+  usabilityKey() { return 'hml.usability:' + (M.st.dir || ''); },
+  usabilityItems() { const u = this.usab; return u.on && u.project === M.st.dir ? u.items : []; },
+  usabilityToggle(on) {
+    const u = this.usab;
+    u.on = on === undefined ? !u.on : !!on;
+    try { localStorage.setItem(this.usabilityKey(), u.on ? '1' : ''); } catch (e) { /* (a PC without storage: not kept) */ }
+    if (u.on) this.usabilityRun(); else { u.items = []; u.error = ''; this.usabilityShow(); Canvas.render(); }
+  },
+  // A project was opened: the switch as it was left for it.
+  usabilityOpened() {
+    let on = false;
+    try { on = localStorage.getItem(this.usabilityKey()) === '1'; } catch (e) { on = false; }
+    this.usab.items = []; this.usab.project = M.st.dir; this.usab.error = '';
+    this.usab.on = on && !!this.info.runtime;
+    if (this.usab.on) this.usabilityRun(); else this.usabilityShow();
+  },
+  async usabilityRun() {
+    const u = this.usab;
+    if (!u.on) return;
+    const p = M.runPath();
+    if (!p || !M.st.path) { u.items = []; u.error = 'Save the project first: the check reads the saved files'; this.usabilityShow(); Canvas.render(); return; }
+    const seq = ++u.seq;
+    u.busy = true;
+    this.usabilityShow();
+    const r = await host.usability(p);
+    if (seq !== u.seq || !u.on) return;                         // (a newer run, or switched off meanwhile)
+    u.busy = false;
+    if (r && r.stale) return;
+    if (!r || !r.ok) {
+      u.items = []; u.error = (r && r.error) || 'no answer';
+      this.toast(I18N.t('Usability check') + ': ' + I18N.t(u.error), 4000);
+      this.usabilityToggle(false);
+      return;
+    }
+    u.items = Array.isArray(r.items) ? r.items : []; u.error = ''; u.at = new Date(); u.project = M.st.dir; u.limits = r.limits || null;
+    this.usabilityShow();
+    Canvas.render();
+  },
+  // The switch: on / off, how many found, as of when (and "not up to date" while there are unsaved changes).
+  usabilityShow() {
+    const b = document.getElementById('b-usability'), u = this.usab;
+    if (!b) return;
+    b.classList.toggle('on', u.on);
+    b.classList.toggle('old', u.on && !!M.st.dirty);
+    const n = this.usabilityItems().length;
+    b.textContent = u.on ? (u.busy ? I18N.t('Checking…') : I18N.f('Usability: {0}', n)) : I18N.t('Check usability');
+    const at = u.at ? u.at.toLocaleTimeString() : '';
+    if (!this.info.runtime) return;                               // (the title says why it cannot be pressed: toolbar())
+    b.title = !u.on ? I18N.t('Check usability: mark where the screens are hard to press or to read (hml_runtime checks the saved project)')
+      : M.st.dirty ? I18N.f('Not up to date: as of the last Save ({0}) - Save to check again. Click: off', at)
+      : I18N.f('{0} found, as of {1}. The list: the problems at the bottom. Click: off', n, at);
+  },
+  // The items of the check as entries of the problem list: screen (index) and path (array) for gotoProblem.
+  usabilityEntries() {
+    return this.usabilityItems().map(it => {
+      const i = M.st.screens.findIndex(s => s.data.name === it.screen);
+      const path = String(it.path || '').split('/children/').filter(x => x !== '').map(Number);
+      return { text: it.text, usability: true, rule: it.rule, widget: it.widget, screen: i >= 0 ? i : undefined, path: path.length ? path : null, lang: it.lang };
+    });
+  },
+
   // ---- problems: what will not work on the device (App.problems: app.js) ------
   problemsDialog() {
-    const problems = this.problems, list = problems.concat(this.advice);
-    if (!list.length) return;
+    const problems = this.problems, list = problems.concat(this.advice), usab = this.usabilityEntries();
+    if (!list.length && !usab.length) return;
     const body = U.el('div', { class: 'prob-list' });
     let close = null;
     for (const pr of list) {
@@ -172,8 +236,15 @@ Object.assign(App, {
       body.append(U.el('div', { class: 'item' + (pr.advice ? ' advice' : ''), onclick: () => { close(); this.gotoProblem(pr); } },
         U.el('div', null, pr.advice ? I18N.t('Advice') + ': ' : null, I18N.t(pr.text)), U.el('div', { class: 'where' }, where, add ? ' ' : null, add)));
     }
+    // (the usability check, while it is on: by widget, dangerous ones first - the order of the runtime)
+    if (usab.length) {
+      body.append(U.el('div', { class: 'usab-head' }, I18N.f('Usability ({0})', usab.length)));
+      for (const pr of usab)
+        body.append(U.el('div', { class: 'item advice usab', onclick: () => { close(); this.gotoProblem(pr); } },
+          U.el('div', null, I18N.t(pr.text)), U.el('div', { class: 'where' }, (pr.screen !== undefined ? M.st.screens[pr.screen].data.name + ': ' : '') + I18N.t(pr.widget))));
+    }
     // (advice: it works on the device, and may not be what was meant - after the problems)
-    close = this.modal({ title: problems.length ? I18N.f('Problems ({0})', problems.length) : I18N.f('Advice ({0})', list.length), body, buttons: [{ label: 'Close' }] });
+    close = this.modal({ title: problems.length ? I18N.f('Problems ({0})', problems.length) : list.length ? I18N.f('Advice ({0})', list.length) : I18N.f('Usability ({0})', usab.length), body, buttons: [{ label: 'Close' }] });
   },
   gotoProblem(pr) {
     if (pr.screen !== undefined) {

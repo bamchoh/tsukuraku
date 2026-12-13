@@ -282,6 +282,23 @@ void Host::preview_async(const std::string& id, const std::string& project, cons
     }).detach();
 }
 
+// The usability check (#368): the runtime builds and lays out every screen of the saved project, in every language, and
+// says where it is hard to press or to read. 30 s at most (a big project takes a second or two).
+json Host::usability(const std::string& project, unsigned gen)
+{
+    if(runtime.empty()) return err("hml_runtime not found");
+    const fs::path proj = upath(project);
+    ProcResult pr = run_capture(runtime, { ustr(proj), "--check", "--usability", "--json" }, {}, proj.parent_path(), 30000);
+    if(gen != usability_gen.load()) return json{ { "ok", false }, { "stale", true } };
+    if(!pr.error.empty()) return err(pr.error);
+    json j = json::parse(pr.output, nullptr, false, true);
+    if(!j.is_object()) return err("hml_runtime gave no answer (" + std::to_string(pr.code) + ")");
+    if(!j.contains("usability") || !j["usability"].is_object()) return err("this hml_runtime has no usability check (it is older than the designer)");
+    json out = j["usability"];
+    out["ok"] = true;
+    return out;
+}
+
 // What a project can do beyond drawing screens (hml_runtime --capabilities-json): asked
 // before a project that came from somewhere else is run on this PC.
 json Host::capabilities(const std::string& project)

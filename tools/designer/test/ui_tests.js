@@ -3412,6 +3412,45 @@
     }
   });
 
+  await test('the usability check: the switch runs hml_runtime on the saved project, marks on the canvas, a group in the list that goes to the widget (#368)', async () => {
+    const b = document.getElementById('b-usability');
+    const until = async (f, ms) => { const end = performance.now() + (ms || 3000); while (!f() && performance.now() < end) await new Promise(r => setTimeout(r, 50)); return f(); };
+    try {
+      ok(!b.disabled, 'the switch is there (the runtime is next to the designer)');
+      b.click();
+      ok(App.usab.on && b.classList.contains('on'), 'on');
+      ok(await until(() => !App.usab.busy && App.usab.items.length > 0, 30000), 'the runtime answered with findings (' + App.usab.error + ')');
+      const it = App.usab.items.find(x => x.rule === 'small') || App.usab.items[0];
+      ok(it.box && it.box.length === 4 && typeof it.path === 'string', 'an item has its box and its place');
+      ok(/^Usability: |^使いやすさ: /.test(b.textContent), 'the switch says how many: ' + b.textContent);
+      // its screen on the canvas: a mark on the widget
+      M.st.cur = M.st.screens.findIndex(x => x.data.name === it.screen); App.doRefresh(); await frame();
+      ok(Canvas.root.querySelectorAll('.us-layer .us-mark').length > 0, 'marks on the canvas');
+      // the list: a group of its own; a click selects the widget on its screen
+      M.st.cur = 0; App.doRefresh();
+      App.problemsDialog(); await frame();
+      ok(document.querySelector('#modal .usab-head'), 'a "Usability" group in the problem list');
+      const row = [...document.querySelectorAll('#modal .item.usab')].find(r => r.textContent.includes(I18N.t(it.text)));
+      ok(row, 'the item is listed');
+      row.click(); await frame();
+      eq(M.screen().name, it.screen, 'its screen is shown');
+      eq(M.st.sel, it.path.split('/children/').filter(x => x !== '').map(Number), 'its widget is selected');
+      // a change not saved: the marks are of the last Save
+      M.st.dirty = true; App.doRefresh(); await frame();
+      ok(b.classList.contains('old'), 'not up to date while there are changes');
+      M.st.dirty = false;
+      // off: no marks
+      b.click(); await frame();
+      ok(!App.usab.on && !b.classList.contains('on'), 'off');
+      eq(Canvas.root.querySelectorAll('.us-layer').length, 0, 'no marks when off');
+      // without the runtime: the switch cannot be pressed, the rest works
+      const rt = App.info.runtime;
+      try { App.info.runtime = ''; App.toolbar(); ok(b.disabled, 'no runtime: the switch is greyed'); }
+      finally { App.info.runtime = rt; App.toolbar(); }
+      ok(!b.disabled, 'with the runtime again');
+    } finally { if (App.usab.on) App.usabilityToggle(false); closeModal(); M.st.dirty = false; }
+  });
+
   reset();
   App.zoom(zoom0.z, zoom0.fitted);
   M.st.dirty = false; App.autosave(true);

@@ -260,6 +260,10 @@ struct Host {
     json run_stop();
     void preview_async(const std::string& id, const std::string& project, const std::string& screen);
     json capabilities(const std::string& project);
+    // The usability check of the saved project (hml_runtime --check --usability --json; #368): its "usability" object.
+    // A run that a newer one overtook answers { "stale": true } (only the newest is drawn).
+    json usability(const std::string& project, unsigned gen);
+    std::atomic<unsigned> usability_gen{ 0 };
 
     // ---- deploy_ssh.cpp
     // Where a deploy goes, from the options of the Deploy dialog (validated: every part that
@@ -317,6 +321,7 @@ struct Host {
     void check_async(const std::string& id, const json& opts);
     void compare_async(const std::string& id, const json& opts);
     void capabilities_async(const std::string& id, const std::string& project);
+    void usability_async(const std::string& id, const std::string& project);
     void direct_async(const std::string& id, const json& opts, bool info_only);
     void deploy_async(const std::string& id, const json& opts);
     void bind_all();
