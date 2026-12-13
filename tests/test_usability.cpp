@@ -236,3 +236,14 @@ TEST_CASE("usability: --check --json form - box, other, rule, language")
     CHECK(lines[1] == "  screens/s.json: \"Start\" (button, /children/0):");
     CHECK(lines[2] == "    - 36 px (7.0 mm) high - 48 px (9.4 mm) to press with a finger");
 }
+
+TEST_CASE("usability: the example text of an empty field is the field's text colour, a third lighter - readable (#730)")
+{
+    Runtime rt;
+    json scr = json::parse(R"j({ "name": "ph", "children": [ { "type": "textarea", "placeholder": "type here", "x": 10, "y": 10, "w": 160, "h": 40 } ] })j");
+    lv_obj_t* s = ui().build_screen(scr, "");
+    REQUIRE(s != nullptr);
+    lv_obj_t* ta = lv_obj_get_child(s, 0);
+    CHECK(lv_color_eq(lv_obj_get_style_text_color(ta, LV_PART_TEXTAREA_PLACEHOLDER), lv_obj_get_style_text_color(ta, LV_PART_MAIN)));
+    CHECK(lv_obj_get_style_text_opa(ta, LV_PART_TEXTAREA_PLACEHOLDER) == 166);
+}

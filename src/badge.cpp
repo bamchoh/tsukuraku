@@ -28,7 +28,12 @@ void render();
 
 lv_color_t colour(BadgeSource from)
 {
-    return from == BadgeSource::Comm ? lv_palette_main(LV_PALETTE_RED) : lv_palette_darken(LV_PALETTE_ORANGE, 3);
+    // (#730: white on the red is 5.0 : 1 - it was 3.7 on the lighter red; the orange keeps its colour and gets dark text)
+    return from == BadgeSource::Comm ? lv_palette_darken(LV_PALETTE_RED, 2) : lv_palette_darken(LV_PALETTE_ORANGE, 3);
+}
+lv_color_t text_colour(BadgeSource from)
+{
+    return from == BadgeSource::Comm ? lv_color_white() : lv_color_hex(0x101010);       // (6.2 : 1 on the orange; white was 3.1)
 }
 
 void on_lines_tap(lv_event_t*)
@@ -117,6 +122,7 @@ void set_symbol(lv_obj_t* o, size_t problems, bool red)
     const std::string text = problems > 1 ? vformat(LV_SYMBOL_WARNING " %d", static_cast<int>(problems)) : std::string(LV_SYMBOL_WARNING);
     if(text != lv_label_get_text(l)) lv_label_set_text(l, text.c_str());
     lv_obj_set_style_bg_color(l, colour(red ? BadgeSource::Comm : BadgeSource::Write), 0);
+    lv_obj_set_style_text_color(l, text_colour(red ? BadgeSource::Comm : BadgeSource::Write), 0);
 }
 
 // The place of the screen that is shown (one of the runtime's own), or nullptr.
@@ -198,6 +204,7 @@ void render()
         lv_label_set_long_mode(l, w > most ? LV_LABEL_LONG_MODE_DOTS : LV_LABEL_LONG_MODE_CLIP);
         lv_obj_set_size(l, std::min(w, most), (w > most ? 2 * line + lv_obj_get_style_text_line_space(l, LV_PART_MAIN) : line) + 2 * 4);
         lv_obj_set_style_bg_color(l, colour(shown[i].from), 0);
+        lv_obj_set_style_text_color(l, text_colour(shown[i].from), 0);
         lv_label_set_text(l, shown[i].text.c_str());
     }
     // (a finger: 40 px at least - what a line lacks is taken around it; between two lines the nearer one takes the tap)

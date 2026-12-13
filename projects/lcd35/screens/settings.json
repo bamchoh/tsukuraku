@@ -533,7 +533,7 @@
       "type": "keyboard",
       "align": "bottom_mid",
       "w": "100%",
-      "h": 190,
+      "h": 212,
       "style": {
         "pad": 4,
         "pad_gap": 4
