@@ -402,6 +402,15 @@ void Checker::check_widget(const json& w, const std::string& path, bool screen)
             if(!plc.empty())
                 advise(where, "textarea on \"" + plc + "\", a tag of a PLC: use a data display with \"input\": true: a textarea writes the tag at every change");
         }
+    // "usability" of a widget (#368, usability.cpp): { "danger": true / false, "skip": [rules] }
+    if(const json* u = jget(w, "usability")) {
+        if(!u->is_object()) add(where, "usability: { \"danger\": true, \"skip\": [\"small\"] }");
+        else {
+            unknown_keys(where, *u, "widget_usability", "usability");
+            if(const json* d = jget(*u, "danger"); d && !d->is_boolean()) add(where, "usability: \"danger\" is true or false");
+            usability_skip(*this, where, *u);
+        }
+    }
     // "held_feedback" of a held button (held_feedback.hpp): a tag, or { "tag", "after_ms", "enabled" }; false = off
     if(const json* hf = jget(w, "held_feedback"); hf && !(hf->is_boolean() && !hf->get<bool>())) {
         // a tag that the screen on the template gives ("${...}"): the runtime does not check it (held_feedback.hpp)

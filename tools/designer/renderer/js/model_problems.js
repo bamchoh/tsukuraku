@@ -402,6 +402,7 @@ Object.assign(M, {
         if (U.num(w.level, 0) > 0 && !usersOn) out.push(Object.assign({ text: 'a level is set, but user management is off (Users tab)' }, at));
         for (const t of this.animateProblems(w, tags)) out.push(Object.assign({ text: 'animate: ' + t }, at));
         for (const t of this.heldFeedbackProblems(w)) out.push(Object.assign({ text: t }, at));
+        for (const t of this.usabilityProblems(w, false)) out.push(Object.assign({ text: t }, at));
         if (path.length) for (const v of this.pivotProblems(w)) out.push(Object.assign(v, at));
         for (const t of this.unknownKeys(w, !path.length)) out.push(Object.assign({ text: t }, at));
         // the range and the values of its own keys (the table: as --check)
@@ -420,7 +421,8 @@ Object.assign(M, {
       if (p.data_log && typeof p.data_log === 'object') list(p.data_log.groups, 'data_log.groups', 'logs', 'data log group');
       if (p.recipes && typeof p.recipes === 'object') sec('recipes', p.recipes, 'recipes');
       list(p.scripts, 'scripts', 'scripts', 'script');
-      for (const s of ['screen_saver', 'locale', 'remote', 'mail', 'scanner', 'sound', 'key_management']) if (p[s] && typeof p[s] === 'object') sec(s, p[s], 'project');
+      for (const s of ['screen_saver', 'locale', 'remote', 'mail', 'scanner', 'sound', 'key_management', 'usability']) if (p[s] && typeof p[s] === 'object') sec(s, p[s], 'project');
+      if (p.usability !== undefined) for (const t of this.usabilityProblems(p.usability, true)) out.push({ text: (t.startsWith('an object') ? 'usability: ' : '') + t, view: 'project' });
       if (p.mail && typeof p.mail === 'object' && p.mail.alarms && typeof p.mail.alarms === 'object') sec('mail.alarms', p.mail.alarms, 'project', 'mail: alarms');
       list(p.uploads, 'uploads', 'project', 'upload');
       list(p.schedules, 'schedules', 'project', 'schedule');
@@ -810,6 +812,23 @@ Object.assign(M, {
     return out;
   },
 
+  // What is wrong in "usability" (#368): of the project (its limits, the rules left out) or of a widget ("danger",
+  // "skip") - as --check (check_sections.cpp check_usability, check_screens.cpp). The values' ranges: the table.
+  usabilityProblems(w, project) {
+    const out = [], u = project ? w : w.usability;
+    if (u === undefined) return out;
+    if (!u || typeof u !== 'object' || Array.isArray(u)) return [project ? 'an object { "touch_mm": ..., "skip": [...] }' : 'usability: { "danger": true, "skip": ["small"] }'];
+    const keys = SCHEMA.projectKeys[project ? 'usability' : 'widget_usability'];
+    if (!project) for (const k of Object.keys(u)) if (k[0] !== '_' && !keys.includes(k)) out.push('usability: unknown key "' + k + '" (ignored by the runtime)');
+    if (project && u.gloves !== undefined && typeof u.gloves !== 'boolean') out.push('usability: gloves: true or false');
+    if (!project && u.danger !== undefined && typeof u.danger !== 'boolean') out.push('usability: "danger" is true or false');
+    const rules = ['small', 'close', 'danger', 'colour', 'contrast', 'text'];
+    if (u.skip !== undefined) {
+      if (!Array.isArray(u.skip)) out.push('usability: "skip" is a list of rules: small, close, danger, colour, contrast, text');
+      else for (const r of u.skip) if (!rules.includes(r)) out.push('usability: skip: ' + JSON.stringify(r) + ' is not a rule (small, close, danger, colour, contrast, text)');
+    }
+    return out;
+  },
   // What is wrong in a widget's "held_feedback" (the PLC's "jog active" of a held button; as --check). An unknown tag
   // is said with the other unknown tags (eachTagRef).
   heldFeedbackProblems(w) {

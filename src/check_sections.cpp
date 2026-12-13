@@ -193,6 +193,32 @@ void check_screen_saver(Checker& c, const json& root)
     }
 }
 
+// ---- the usability check (#368): its limits (mm) and the rules left out - read by --check --usability and the designer
+const std::set<std::string>& usability_rules()
+{
+    static const std::set<std::string> rules{ "small", "close", "danger", "colour", "contrast", "text" };
+    return rules;
+}
+void usability_skip(Checker& c, const std::string& where, const json& o)
+{
+    const json* s = jget(o, "skip");
+    if(!s) return;
+    if(!s->is_array()) { c.add(where, "usability: \"skip\" is a list of rules: small, close, danger, colour, contrast, text"); return; }
+    for(const json& r : *s)
+        if(!r.is_string() || !usability_rules().count(r.get<std::string>()))
+            c.add(where, "usability: skip: " + json_text(r) + " is not a rule (small, close, danger, colour, contrast, text)");
+}
+void check_usability(Checker& c, const json& root)
+{
+    const json* u = jget(root, "usability");
+    if(!u) return;
+    if(!u->is_object()) { c.add("usability", "an object { \"touch_mm\": ..., \"skip\": [...] }"); return; }
+    c.unknown_keys("usability", *u, "usability");
+    if(const json* g = jget(*u, "gloves"); g && !g->is_boolean()) c.add("usability", "gloves: true or false");
+    c.check_values("usability", *u, "usability");
+    usability_skip(c, "usability", *u);
+}
+
 // the screen the project starts with: one that exists, not a popup
 void check_start_screen(Checker& c, const json& root)
 {

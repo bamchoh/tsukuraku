@@ -203,7 +203,7 @@ const SCHEMA = {
   // takes these keys, a screen file those of screenKeys; typeExtraKeys: what a type takes that is edited only as
   // JSON. A key that is none of them is ignored by the runtime: the designer's problems list and `hml_runtime --check`
   // (src/check_schema.inc, made from this file) say so.
-  widgetKeys: ['type', 'name', 'children', 'bind', 'labels', 'checked', 'checkable', 'animate', 'held_feedback'],
+  widgetKeys: ['type', 'name', 'children', 'bind', 'labels', 'checked', 'checkable', 'animate', 'held_feedback', 'usability'],
   screenKeys: ['name', 'children', 'popup', 'dim', 'template', 'template_args'],
   typeExtraKeys: { alarm_list: ['colors'], alarm_banner: ['colors'] },
   // ---- Every key the runtime reads in project.json, place by place: THE table of `hml_runtime --check` for misspelled
@@ -254,6 +254,10 @@ const SCHEMA = {
     sound: ['output', 'device', 'gpio', 'gpio_active_low', 'gpio_chip', 'volume', 'mute', 'touch', 'alarm', 'alarm_every_s'],
     schedules: ['name', 'at', 'days', 'do', 'enabled', 'catch_up'],
     equipment: ['id', 'name', 'screens', 'tags'],     // (names only: --check and the designer read it, the runtime does not)
+    // the usability check (#368; hml_runtime --check --usability, the designer's "Check usability"): its limits in mm
+    // (turned into px by display.dpi) and the rules this project leaves out; on a widget: dangerous or not, rules left out
+    usability: ['touch_mm', 'touch_text_mm', 'gap_mm', 'danger_mm', 'font_mm', 'contrast', 'gloves', 'skip'],
+    widget_usability: ['danger', 'skip'],
     // objects inside a widget
     bind: ['tag', 'format', 'scale', 'offset', 'invert', 'map', 'part', 'two_way'],
     'chart.series': ['tag', 'color', 'scale'],
@@ -305,6 +309,9 @@ const SCHEMA = {
     key_management: { enabled: { d: true, dPC: false, dNote: 'true on the device (fbdev / drm), false on a PC (SDL)' }, port: { d: 4855, min: 1, max: 65535, whole: true },
                       file: { dNote: '~/.ssh/authorized_keys' } },
     screen_saver: { after_s: { d: 0, min: 0, unit: 's', out: 'problem' }, wake_on_alarm: { d: true }, logout: { d: false } },
+    usability: { touch_mm: { d: 9.4, min: 1, max: 50, unit: 'mm', out: 'advice' }, touch_text_mm: { d: 15.6, min: 1, max: 100, unit: 'mm', out: 'advice' },
+                 gap_mm: { d: 1.5, min: 0, max: 50, unit: 'mm', out: 'advice' }, danger_mm: { d: 4.7, min: 0, max: 100, unit: 'mm', out: 'advice' },
+                 font_mm: { d: 2.7, min: 0.5, max: 50, unit: 'mm', out: 'advice' }, contrast: { d: 4.5, min: 1, max: 21, out: 'advice' }, gloves: { d: false } },
     locale: { date: { d: 'ymd', o: ['ymd', 'dmy', 'mdy'], out: 'problem' }, decimal: { d: '.', o: ['.', ','], out: 'problem' } },
     remote: { port: { d: 5900, min: 0, max: 65535, out: 'problem' }, view_only: { d: false } },
     mail: { security: { d: 'starttls', o: ['starttls', 'tls', 'none'] }, port: { dNote: '587 (starttls), 465 (tls), 25 (none)', min: 1, max: 65535, whole: true },

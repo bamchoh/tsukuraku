@@ -288,6 +288,14 @@ bool set_stale(lv_obj_t* obj, bool stale);   // true: it changed
 lv_obj_t* stale_widget(lv_obj_t* obj);
 // The widgets built with a "name" (ui_widget.cpp; Ui::named_widgets): taken out when they are deleted
 std::unordered_map<lv_obj_t*, std::string>& widget_names();
+// #368 (--check --usability): while remember_built() is on, every widget built is kept here with its JSON (without its
+// children), where it is in its screen's JSON ("/children/2/children/0") and whether it came from the screen's
+// template; taken out when it is deleted. build_path / building_template: where build_children is now.
+struct BuiltWidget { json w; std::string path; bool from_template = false; };
+bool& remember_built();
+std::unordered_map<lv_obj_t*, BuiltWidget>& built_widgets();
+std::vector<std::string>& build_path();
+bool& building_template();
 // A colour of obj was changed by a binding: the texts of the stale widgets around it are looked at again (review 5, Z4).
 void stale_colours_changed(lv_obj_t* obj);
 // The texts of a stale widget read 4.5 : 1 against what is behind them, as they are drawn (ui_binding.cpp). afresh:

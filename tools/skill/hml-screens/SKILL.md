@@ -181,8 +181,10 @@ Use the runtime's `--check`. **Without showing a window, without connecting to e
 renders the screens to pictures. There is no need to copy the project.
 
 ```powershell
-& "<designer folder>\hml_runtime.exe" "<project>\project.json" --check --render overview,"<place for pictures>\overview.png"
+& "<designer folder>\hml_runtime.exe" "<project>\project.json" --check --usability --render overview,"<place for pictures>\overview.png"
 ```
+
+**Always add `--usability`**: after the errors it lists where the screens are hard to press or to read (advice, under `usability (N found ...)`).
 
 Example of the output:
 
@@ -207,7 +209,16 @@ rendered: overview -> C:\...\overview.png
      then looks the same in every render, and two renders can be compared).
    - `--set temp=34.5 --set run=true`: render with tag values changed. Use it for screens whose look changes with values.
      An alarm appears when the values make the condition in `alarms` true (example: `temp` greater than `temp_hi`).
-4. Leave the final pictures in a place where they can be shown to the user (unless told otherwise, the `out` folder **next to** the project folder.
+4. **Fix the `usability` lines of the screens you made** (same file and place): make the button bigger, move it apart, add a
+   text beside a lamp, change a colour, give the text room. The rules: `small` (a finger: 48 x 80 px with a text, 48 x 48 a symbol only,
+   at 130 dpi - the line gives the number), `close` (8 px between widgets to press), `danger` (24 px around a Stop / Reset / Delete),
+   `colour` (a state told by colour alone), `contrast` (4.5 : 1), `text` (14 px; cut in a language).
+   - **Mark what is dangerous yourself**: a button that stops a machine, resets a counter or deletes gets `"usability": { "danger": true }`
+     (a word in its text is only a guess). A confirm popup (`popup` action) or a long press (`on_long_press` only) is a guard.
+   - Something you mean (a small icon on purpose): `"usability": { "skip": ["small"] }` on the widget, and say why in your report.
+   - Set `display.dpi` to the panel's when the user names the panel (a 3.5" 480 x 320: about 165): the sizes are millimetres.
+   - Advice only: it never makes `--check` fail. When the screen cannot hold the sizes (six tabs on 480 px), say so rather than hide it.
+5. Leave the final pictures in a place where they can be shown to the user (unless told otherwise, the `out` folder **next to** the project folder.
    Do not put them inside the project: they would get into the deployment and the project file).
 
 Things to know:

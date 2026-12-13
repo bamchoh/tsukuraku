@@ -761,6 +761,39 @@ project.json: drivers[0] (plc): map: unknown tag "pressur"
 - The list of widgets and keys, and what each key takes, is `src/check_schema.inc`, generated from the designer's `schema.js` (`node tools/skill/gen_reference.js`.
   A test fails if they drift apart). Missing translations, and long translations that may not fit, are shown in the designer's problem list.
 
+### Hard to press, hard to read (`--check --usability`)
+
+```
+hml_runtime project.json --check --usability
+```
+
+With `--usability`, `--check` also says where a screen is hard to press or to read (#368). It builds each screen and popup as the device
+does (after `align`, `flex`, percentages and templates), with the fonts it draws in, and looks at the texts in every language of the project.
+**It is advice: the exit code does not change.** `--json` gives the findings as `usability.items` (with `rule`, `path`, `box`, `lang`).
+
+```
+usability (3 found; dpi 130 (assumed: set display.dpi to the panel's): press 48 x 80 px (9.4 x 15.6 mm), gap 8, ...):
+  screens/main.json: "Stop" (button, /children/4):
+    - 14 px (2.7 mm) from "Start" - 24 px (4.7 mm) next to an action that stops, resets or deletes
+  screens/main.json: "Start" (button, /children/3):
+    - 36 px (7.0 mm) high - 48 px (9.4 mm) to press with a finger
+```
+
+| Rule | What it finds |
+| --- | --- |
+| `small` | A widget to press smaller than a finger: 9.4 x 15.6 mm (48 x 80 px at 130 dpi) with a text, 9.4 x 9.4 mm with a symbol or a picture only; a `switch`, `checkbox`, `slider`, `arc`, `roller` by its short side |
+| `close` | Two widgets to press less than 1.5 mm (8 px) apart. Two that one tag never shows together (a Start and a Stop in one place, shown by `visible` / `hidden` on the same tag) are not compared |
+| `danger` | A widget that stops, resets or deletes, less than 4.7 mm (24 px) from another widget to press. Dangerous: `"usability": { "danger": true }` on the widget; else `exit` / `restart`; else a word (stop, reset, delete, clear, 停止, リセット, 削除 ...) with an action that writes a tag. Not when it opens a popup to confirm or acts on a long press only |
+| `colour` | A widget whose colour follows a tag (a lamp, a `bg_color` map) while nothing else on it, in it, over it or beside it (a label in the same panel within 2 mm) shows that tag |
+| `contrast` | A text against what is behind it under 4.5 : 1 (3 : 1 from 24 px) - the WCAG ratio, with each colour of a `map`, a checked button, half-transparent panels as they look. Not a disabled widget. A picture or a gradient behind: "not checked" |
+| `text` | A font under 2.7 mm (14 px); a text that does not fit its widget in a language (a bound number at its tag's `min` / `max` too) |
+
+- The limits are millimetres, turned into px by `display.dpi` (default 130: the numbers above). Set `display.dpi` to the panel's (a 3.5" 480 x 320 panel: about 165) for real sizes.
+- `"usability"` in project.json changes them: `touch_mm`, `touch_text_mm`, `gap_mm`, `danger_mm`, `font_mm`, `contrast`, `gloves` (`true`: 11 x 18.8 mm, 56 x 96 px at 130 dpi) and `skip` (rules left out: `["contrast"]`).
+- On a widget: `"usability": { "skip": ["small"] }` (a small icon on purpose), `"danger": true` (dangerous, whatever its text says) or `false` (not dangerous).
+- What it cannot see: a text bound to another tag that changes with the colour (`pump_state_text` beside a lamp on `pump_run`) - give the lamp `"skip": ["colour"]`; a number tag without `min` / `max` is checked with the value it has.
+- It is not a safety check: `"danger": true` marks a widget for the check, it is no interlock.
+
 ### The equipment of a project (`equipment`)
 
 `equipment` in project.json says which tags and screens belong to which machine (a pump, a motor, a conveyor). It only names what is already there:

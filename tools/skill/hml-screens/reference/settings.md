@@ -120,6 +120,13 @@ the other names some values have (they are accepted, but write the ones listed).
 | `schedules` | `days` | `daily` / `weekdays` / `weekend` / `sun` / `mon` / `tue` / `wed` / `thu` / `fri` / `sat` |
 | `schedules` | `enabled` | default on |
 | `schedules` | `catch_up` | default off |
+| `usability` | `touch_mm` | default 9.4 mm · 1 .. 50 mm |
+| `usability` | `touch_text_mm` | default 15.6 mm · 1 .. 100 mm |
+| `usability` | `gap_mm` | default 1.5 mm · 0 .. 50 mm |
+| `usability` | `danger_mm` | default 4.7 mm · 0 .. 100 mm |
+| `usability` | `font_mm` | default 2.7 mm · 0.5 .. 50 mm |
+| `usability` | `contrast` | default 4.5 · 1 .. 21 |
+| `usability` | `gloves` | default off |
 | `bind` | `scale` | default 1 |
 | `bind` | `offset` | default 0 |
 | `bind` | `part` | default main |

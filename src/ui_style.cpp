@@ -233,6 +233,20 @@ const lv_font_t* font_of_size(int size)
     return nullptr;
 }
 
+int font_size_of(const lv_font_t* f)
+{
+    if(!f) return 0;
+#if LV_USE_TINY_TTF
+    for(const auto& [size, t] : s_ttf) if(&t->use == f || t->ttf == f) return size;
+#endif
+    static const std::pair<const lv_font_t*, int> built_in[] = {
+        { &lv_font_montserrat_12, 12 }, { &lv_font_montserrat_14, 14 }, { &lv_font_montserrat_16, 16 }, { &lv_font_montserrat_18, 18 },
+        { &lv_font_montserrat_20, 20 }, { &lv_font_montserrat_24, 24 }, { &lv_font_montserrat_28, 28 }, { &lv_font_montserrat_32, 32 },
+        { &lv_font_montserrat_40, 40 }, { &lv_font_montserrat_48, 48 } };
+    for(const auto& [font, size] : built_in) if(font == f) return size;
+    return 0;
+}
+
 const lv_font_t* font_from_json(const json* v)
 {
     int size = 0;

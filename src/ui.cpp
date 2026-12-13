@@ -433,7 +433,9 @@ void Ui::Impl::ensure_built(Screen& scr)
             }
             json filled = json::object();
             if(const json* ch = jget(layer, "children")) filled["children"] = template_fill(*ch, args);
+            building_template() = true;
             build_children(scr.obj, filled);
+            building_template() = false;
         }
     }
     if(!scr.popup) {

@@ -1,0 +1,216 @@
+// The usability check (#368; src/usability.cpp): each rule on a small screen - found where it should be, not found
+// where the design says it is fine (a stacked Start / Stop, a confirm popup, a long press, a label beside a lamp ...).
+#include <doctest.h>
+#include "lvgl_fixture.hpp"
+#include "tag.hpp"
+#include "ui.hpp"
+#include "usability.hpp"
+#include <algorithm>
+#include <string>
+#include <vector>
+
+using namespace hml;
+using hmltest::Runtime;
+
+namespace {
+
+// The findings of one screen (built from this JSON) at 130 dpi, the default limits.
+std::vector<UsabilityFinding> look_at(const char* screen_json, UsabilityLimits lim = {})
+{
+    UsabilityPass::start();
+    json scr = json::parse(screen_json);
+    lv_obj_t* s = ui().build_screen(scr, "");
+    REQUIRE(s != nullptr);
+    REQUIRE(ui().show_screen(jstr(scr, "name", ""), "none"));
+    UsabilityPass pass(lim);
+    pass.look(jstr(scr, "name", ""), "screens/s.json", "", false);
+    UsabilityPass::stop();
+    return pass.findings();
+}
+// The finding of this rule on the widget at this place ("" = none)
+std::string text_of(const std::vector<UsabilityFinding>& fs, const std::string& path, const std::string& rule)
+{
+    for(const UsabilityFinding& f : fs) if(f.path == path && f.rule == rule) return f.text.empty() ? "?" : f.text;
+    return "";
+}
+size_t count_rule(const std::vector<UsabilityFinding>& fs, const std::string& rule)
+{
+    return static_cast<size_t>(std::count_if(fs.begin(), fs.end(), [&](const UsabilityFinding& f) { return f.rule == rule; }));
+}
+
+} // namespace
+
+TEST_CASE("usability: limits in mm through display.dpi - 48 x 80 px at 130 dpi, 61 x 101 at 165, gloves 56 x 96")
+{
+    UsabilityLimits a = UsabilityLimits::from(json::object());
+    CHECK(a.px(a.touch_mm) == 48);
+    CHECK(a.px(a.touch_text_mm) == 80);
+    CHECK(a.px(a.gap_mm) == 8);
+    CHECK(a.px(a.danger_mm) == 24);
+    CHECK(a.px(a.font_mm) == 14);
+    CHECK_FALSE(a.dpi_set);
+    CHECK(a.text().find("assumed") != std::string::npos);
+    UsabilityLimits b = UsabilityLimits::from(json::parse(R"({ "display": { "dpi": 165 } })"));
+    CHECK(b.px(b.touch_mm) == 61);
+    CHECK(b.px(b.touch_text_mm) == 101);
+    CHECK(b.dpi_set);
+    UsabilityLimits g = UsabilityLimits::from(json::parse(R"({ "usability": { "gloves": true, "skip": ["contrast"] } })"));
+    CHECK(g.px(g.touch_mm) == 56);
+    CHECK(g.px(g.touch_text_mm) == 96);
+    CHECK(g.skip.count("contrast") == 1);
+    UsabilityLimits own = UsabilityLimits::from(json::parse(R"({ "usability": { "gloves": true, "touch_mm": 9.4 } })"));
+    CHECK(own.px(own.touch_mm) == 48);                          // (a limit set stays as set)
+}
+
+TEST_CASE("usability: small - by its kind: a text button 48 x 80, a symbol-only one 48 x 48, a switch by its short side")
+{
+    Runtime rt;
+    const auto fs = look_at(R"j({ "name": "s", "scrollable": false, "children": [
+        { "type": "button", "x": 10, "y": 10, "w": 100, "h": 36, "text": "Start", "on_click": { "action": "goto", "screen": "s" } },
+        { "type": "button", "x": 10, "y": 80, "w": 80, "h": 48, "text": "Start" },
+        { "type": "button", "x": 10, "y": 150, "w": 48, "h": 48, "text": "" },
+        { "type": "button", "x": 10, "y": 220, "w": 60, "h": 48, "text": "Menu" },
+        { "type": "switch", "x": 200, "y": 10, "w": 80, "h": 40 },
+        { "type": "slider", "x": 200, "y": 80, "w": 200, "h": 50 },
+        { "type": "button", "x": 200, "y": 150, "w": 20, "h": 20, "usability": { "skip": ["small"] } } ] })j");
+    CHECK(text_of(fs, "/children/0", "small") == "36 px (7.0 mm) high - 48 px (9.4 mm) to press with a finger");
+    CHECK(text_of(fs, "/children/1", "small") == "");
+    CHECK(text_of(fs, "/children/2", "small") == "");             // (a symbol only: 48 x 48)
+    CHECK(text_of(fs, "/children/3", "small") == "60 px (11.7 mm) wide - 80 px (15.6 mm) for a widget with a text");
+    CHECK(text_of(fs, "/children/4", "small") == "40 px (7.8 mm) high - 48 px (9.4 mm) to press with a finger");
+    CHECK(text_of(fs, "/children/5", "small") == "");             // (long and thin on purpose: its short side is 50)
+    CHECK(text_of(fs, "/children/6", "small") == "");             // (left out by the widget)
+}
+
+TEST_CASE("usability: close - two widgets to press under 8 px apart; one of a Start / Stop stacked and shown by turns is not compared")
+{
+    Runtime rt;
+    rt.tag("run", TagType::Bool, 0);
+    const auto fs = look_at(R"j({ "name": "s", "scrollable": false, "children": [
+        { "type": "button", "x": 10, "y": 10, "w": 100, "h": 60, "text": "A" },
+        { "type": "button", "x": 114, "y": 10, "w": 100, "h": 60, "text": "B" },
+        { "type": "button", "x": 10, "y": 100, "w": 100, "h": 60, "text": "C" },
+        { "type": "button", "x": 118, "y": 100, "w": 100, "h": 60, "text": "D" },
+        { "type": "button", "x": 300, "y": 10, "w": 100, "h": 60, "text": "Go", "bind": { "visible": { "tag": "run", "eq": 0 } } },
+        { "type": "button", "x": 300, "y": 10, "w": 100, "h": 60, "text": "Halt", "bind": { "visible": { "tag": "run", "eq": 1 } } },
+        { "type": "button", "x": 300, "y": 100, "w": 100, "h": 60, "text": "On", "bind": { "visible": "run" } },
+        { "type": "button", "x": 300, "y": 100, "w": 100, "h": 60, "text": "Off", "bind": { "hidden": "run" } } ] })j");
+    CHECK(text_of(fs, "/children/0", "close") == "4 px (0.8 mm) from \"B\" - 8 px (1.6 mm) between two widgets to press");
+    CHECK(text_of(fs, "/children/2", "close") == "");             // (8 px: enough)
+    CHECK(text_of(fs, "/children/4", "close") == "");             // (never shown together)
+    CHECK(text_of(fs, "/children/6", "close") == "");
+    CHECK(count_rule(fs, "close") == 1);
+}
+
+TEST_CASE("usability: danger - Stop beside Start; not a goto named Reset, not behind a confirm or a long press; the widget's own mark")
+{
+    Runtime rt;
+    rt.tag("run", TagType::Bool, 0);
+    const auto fs = look_at(R"j({ "name": "s", "scrollable": false, "children": [
+        { "type": "button", "x": 10, "y": 10, "w": 100, "h": 60, "text": "Start", "on_click": { "action": "set", "tag": "run", "value": 1 } },
+        { "type": "button", "x": 124, "y": 10, "w": 100, "h": 60, "text": "Stop", "on_click": { "action": "set", "tag": "run", "value": 0 } },
+        { "type": "button", "x": 10, "y": 100, "w": 100, "h": 60, "text": "Main", "on_click": { "action": "goto", "screen": "s" } },
+        { "type": "button", "x": 124, "y": 100, "w": 100, "h": 60, "text": "Reset view", "on_click": { "action": "goto", "screen": "s" } },
+        { "type": "button", "x": 10, "y": 190, "w": 100, "h": 60, "text": "Main" },
+        { "type": "button", "x": 124, "y": 190, "w": 100, "h": 60, "text": "Delete", "on_click": [ { "action": "popup", "screen": "confirm" } ] },
+        { "type": "button", "x": 300, "y": 10, "w": 100, "h": 60, "text": "Main" },
+        { "type": "button", "x": 414, "y": 10, "w": 100, "h": 60, "text": "Reset", "on_long_press": { "action": "set", "tag": "run", "value": 0 } },
+        { "type": "button", "x": 300, "y": 100, "w": 100, "h": 60, "text": "Main" },
+        { "type": "button", "x": 414, "y": 100, "w": 100, "h": 60, "text": "Purge", "usability": { "danger": true } },
+        { "type": "button", "x": 300, "y": 190, "w": 100, "h": 60, "text": "Main" },
+        { "type": "button", "x": 414, "y": 190, "w": 100, "h": 60, "text": "Clear", "on_click": { "action": "set", "tag": "run", "value": 0 }, "usability": { "danger": false } } ] })j");
+    const UsabilityFinding* stop = nullptr;
+    for(const UsabilityFinding& f : fs) if(f.path == "/children/1" && f.rule == "danger") stop = &f;
+    REQUIRE(stop != nullptr);
+    CHECK(stop->text == "14 px (2.7 mm) from \"Start\" - 24 px (4.7 mm) next to an action that stops, resets or deletes");
+    CHECK(stop->danger);
+    CHECK(stop->has_other);
+    CHECK(stop->other_path == "/children/0");
+    CHECK(fs.front().rule == "danger");                          // (dangerous ones first)
+    CHECK(text_of(fs, "/children/3", "danger") == "");            // (only goes to a screen)
+    CHECK(text_of(fs, "/children/5", "danger") == "");            // (a popup to confirm)
+    CHECK(text_of(fs, "/children/7", "danger") == "");            // (a long press only)
+    CHECK(text_of(fs, "/children/9", "danger") != "");            // (the widget says so)
+    CHECK(text_of(fs, "/children/11", "danger") == "");           // (the widget says it is not)
+    CHECK(count_rule(fs, "danger") == 2);
+    CHECK(count_rule(fs, "close") == 0);
+}
+
+TEST_CASE("usability: colour alone - a lamp on a tag, nothing else on it; not when a label beside it tells the same tag")
+{
+    Runtime rt;
+    rt.tag("pump", TagType::Bool, 0);
+    rt.tag("fan", TagType::Bool, 0);
+    const auto fs = look_at(R"j({ "name": "s", "scrollable": false, "children": [
+        { "type": "led", "x": 10, "y": 10, "w": 20, "h": 20, "bind": { "on": "pump" } },
+        { "type": "led", "x": 10, "y": 60, "w": 20, "h": 20, "bind": { "on": "fan" } },
+        { "type": "label", "x": 36, "y": 60, "bind": { "text": { "tag": "fan", "map": { "0": "Stopped", "1": "Running" } } } },
+        { "type": "panel", "x": 100, "y": 10, "w": 60, "h": 60, "bind": { "bg_color": { "tag": "pump", "map": { "0": "#808080", "1": "#00c853" } } },
+          "usability": { "skip": ["colour"] } } ] })j");
+    CHECK(text_of(fs, "/children/0", "colour") == "only its colour follows \"pump\" - add a text or a symbol that changes with it");
+    CHECK(text_of(fs, "/children/1", "colour") == "");
+    CHECK(text_of(fs, "/children/3", "colour") == "");
+}
+
+TEST_CASE("usability: contrast - grey on grey, a half-transparent panel counted as it looks, a disabled widget left out")
+{
+    Runtime rt;
+    const auto fs = look_at(R"j({ "name": "s", "scrollable": false, "style": { "bg_color": "#ffffff" }, "children": [
+        { "type": "panel", "x": 10, "y": 10, "w": 200, "h": 50, "style": { "bg_color": "#e0e0e0", "border_width": 0 }, "children": [
+            { "type": "label", "text": "Temp", "style": { "text_color": "#9e9e9e" } } ] },
+        { "type": "panel", "x": 10, "y": 80, "w": 200, "h": 50, "style": { "bg_color": "#e0e0e0", "border_width": 0 }, "children": [
+            { "type": "label", "text": "Temp", "style": { "text_color": "#000000" } } ] },
+        { "type": "panel", "x": 10, "y": 150, "w": 200, "h": 50, "style": { "bg_color": "#000000", "bg_opa": 50, "border_width": 0 }, "children": [
+            { "type": "label", "text": "Half", "style": { "text_color": "#ffffff" } } ] },
+        { "type": "button", "x": 220, "y": 10, "w": 90, "h": 50, "text": "Dim", "disabled": true, "style": { "text_color": "#c0c0c0" } } ] })j");
+    CHECK(text_of(fs, "/children/0/children/0", "contrast").rfind("contrast 2.0 : 1 (#9e9e9e on #e0e0e0) - 4.5 or more", 0) == 0);
+    CHECK(text_of(fs, "/children/1/children/0", "contrast") == "");
+    CHECK(text_of(fs, "/children/2/children/0", "contrast").rfind("contrast ", 0) == 0);   // (white on the grey the half-black panel makes)
+    CHECK(text_of(fs, "/children/3", "contrast") == "");          // (disabled: dim on purpose)
+    CHECK(text_of(fs, "/children/3", "text") == "");
+}
+
+TEST_CASE("usability: text - a small font; a text that does not fit its button; a bound value at its tag's max")
+{
+    Runtime rt;
+    rt.tag("count", TagType::Int, 0, 0, 1000000);
+    const auto fs = look_at(R"j({ "name": "s", "scrollable": false, "children": [
+        { "type": "label", "x": 10, "y": 10, "text": "small", "style": { "font": 12 } },
+        { "type": "button", "x": 10, "y": 60, "w": 80, "h": 50, "text": "A rather long text" },
+        { "type": "label", "x": 10, "y": 140, "w": 40, "long_mode": "clip", "bind": { "text": { "tag": "count", "format": "%d" } } },
+        { "type": "label", "x": 10, "y": 200, "text": "fine", "style": { "font": 16 } } ] })j");
+    CHECK(text_of(fs, "/children/0", "text") == "font 12 px (2.3 mm) - 14 px (2.7 mm) or more");
+    CHECK(text_of(fs, "/children/1", "text").rfind("cut: \"A rather long text\" needs ", 0) == 0);
+    CHECK(text_of(fs, "/children/2", "text").rfind("cut: \"1000000\" needs ", 0) == 0);
+    CHECK(text_of(fs, "/children/3", "text") == "");
+    CHECK(tags().find("count")->get().num == 0);                                    // (the tag's value is shown again after the samples)
+}
+
+TEST_CASE("usability: --check --json form - box, other, rule, language")
+{
+    Runtime rt;
+    UsabilityPass::start();
+    json scr = json::parse(R"j({ "name": "s", "scrollable": false, "children": [
+        { "type": "button", "x": 10, "y": 10, "w": 100, "h": 36, "text": "Start" } ] })j");
+    REQUIRE(ui().build_screen(scr, "") != nullptr);
+    REQUIRE(ui().show_screen("s", "none"));
+    UsabilityLimits lim;
+    lim.skip.insert("contrast");                                 // (white on the theme's blue: 3.1 : 1 - another test)
+    UsabilityPass pass(lim);
+    pass.look("s", "screens/s.json", "", false);
+    UsabilityPass::stop();
+    const json j = usability_json(pass);
+    REQUIRE(j["items"].size() == 1);
+    const json& it = j["items"][0];
+    CHECK(it["rule"] == "small");
+    CHECK(it["path"] == "/children/0");
+    CHECK(it["box"] == json::array({ 10, 10, 100, 36 }));
+    CHECK(it["lang"].is_null());
+    CHECK(it["template"].is_null());
+    CHECK(j["limits"]["touch_px"] == 48);
+    const std::vector<std::string> lines = usability_lines(pass);
+    REQUIRE(lines.size() == 3);
+    CHECK(lines[0].rfind("usability (1 found; dpi 130 (assumed", 0) == 0);
+    CHECK(lines[1] == "  screens/s.json: \"Start\" (button, /children/0):");
+    CHECK(lines[2] == "    - 36 px (7.0 mm) high - 48 px (9.4 mm) to press with a finger");
+}
