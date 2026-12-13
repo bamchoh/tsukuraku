@@ -169,13 +169,23 @@ std::vector<json> login_screens(int width, int height)
     const int header_h = compact ? 52 : large ? 68 : 56;
     const int button_h = std::max(48, header_h - 6);
     const int font = large ? 16 : 14;
-    const int pad = compact ? 6 : 8, gap = compact ? 5 : 8;
+    const int pad = compact ? 6 : 8, gap = compact ? 4 : 8;
     const int col_w = std::min(width, large ? 1040 : 880), col_x = (width - col_w) / 2;
     const int body_y = header_h + pad, body_h = height - header_h - 2 * pad;
     const int list_w = (col_w - 3 * pad) * 38 / 100, pad_w = col_w - 3 * pad - list_w;
-    const int texts_h = compact ? 24 + 34 + 2 * 3 : 0;     // the user and PIN line, two lines of message, their gaps
+    // (#730: the keys were 41 px high at 480x320 - two lines of message took them 17 px. Now the message is one line that
+    // scrolls when it is longer, and the pad keeps 2 px above and below: 48 px)
+    const int pad_ver = compact ? 2 : pad, row_gap = compact ? 2 : 6;
+    // (the lines as high as the fonts make them: the project's font file is taller than the built-in one)
+    auto line_h = [](int size, int dflt) {
+        const json f = size;
+        const lv_font_t* lf = lv_is_initialized() ? font_from_json(&f) : nullptr;
+        return lf ? static_cast<int>(lv_font_get_line_height(lf)) : dflt;
+    };
+    const int msg_h = line_h(font, 17), user_h = line_h(16, 18);       // (the PIN's stars 16 px too: a Japanese font is taller)
+    const int texts_h = compact ? user_h + msg_h + 2 * row_gap : 0;     // the user and PIN line, one line of message, their gaps
     const int key_w = (pad_w - 2 * pad - 2 * gap) / 3,
-              key_h = compact ? std::clamp((body_h - 2 * pad - texts_h - 3 * gap) / 4, 34, 50) : large ? 64 : 50;
+              key_h = compact ? std::clamp((body_h - 2 * pad_ver - texts_h - 3 * gap) / 4, 34, 50) : large ? 64 : 50;
     const char* bg = "#141a22";
     const char* card = "#1b2430";
     auto call = [](const char* fn, const std::string& arg = "") { return json{ { "action", "call" }, { "fn", fn }, { "arg", arg } }; };
@@ -224,15 +234,15 @@ std::vector<json> login_screens(int width, int height)
                   { "style", { { "bg_color", card }, { "radius", 8 }, { "border_width", 0 }, { "pad", 6 }, { "pad_row", gap } } }, { "children", names } },
             json{ { "type", "panel" }, { "x", col_x + 2 * pad + list_w }, { "y", body_y }, { "w", pad_w }, { "h", body_h }, { "flex", "column" }, { "flex_cross", "center" },
                   { "flex_main", compact ? "start" : "center" },
-                  { "scrollable", false }, { "style", { { "bg_color", card }, { "radius", 8 }, { "border_width", 0 }, { "pad", pad }, { "pad_row", compact ? 3 : 6 } } },
+                  { "scrollable", false }, { "style", { { "bg_color", card }, { "radius", 8 }, { "border_width", 0 }, { "pad_left", pad }, { "pad_right", pad }, { "pad_top", pad_ver }, { "pad_bottom", pad_ver }, { "pad_row", row_gap } } },
                   { "children", compact ? json::array({
                       json{ { "type", "panel" }, { "w", "100%" }, { "h", "content" }, { "flex", "row" }, { "flex_main", "center" }, { "flex_cross", "center" }, { "scrollable", false },
                             { "style", { { "bg_opa", 0 }, { "border_width", 0 }, { "pad", 0 }, { "pad_column", 12 } } },
                             { "children", json::array({
                                 json{ { "type", "label" }, { "bind", { { "text", "sys.login.user" } } }, { "style", { { "font", 16 }, { "text_color", "#ffffff" } } } },
-                                json{ { "type", "label" }, { "bind", { { "text", "sys.login.pin" } } }, { "style", { { "font", 20 }, { "text_color", "#90caf9" } } } },
+                                json{ { "type", "label" }, { "bind", { { "text", "sys.login.pin" } } }, { "style", { { "font", 16 }, { "text_color", "#90caf9" } } } },
                             }) } },
-                      json{ { "type", "label" }, { "w", "100%" }, { "long_mode", "wrap" }, { "bind", { { "text", "sys.login.message" } } },
+                      json{ { "type", "label" }, { "w", "100%" }, { "h", msg_h }, { "long_mode", "scroll" }, { "bind", { { "text", "sys.login.message" } } },
                             { "style", { { "font", font }, { "text_color", "#ffc107" }, { "text_align", "center" } } } },
                       json{ { "type", "panel" }, { "w", "100%" }, { "h", "content" }, { "flex", "row_wrap" }, { "scrollable", false },
                             { "style", { { "bg_opa", 0 }, { "border_width", 0 }, { "pad", 0 }, { "pad_column", gap }, { "pad_row", gap } } }, { "children", keys } },
