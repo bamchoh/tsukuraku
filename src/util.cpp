@@ -18,6 +18,15 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
 
 namespace hml {
 
@@ -262,6 +271,30 @@ std::string vformat(const char* fmt, ...)
     return s;
 }
 
+// The bytes of a file on the disk itself, not only in the cache of the OS (#725). Without it a power cut right after the
+// rename could leave the new name with no data in it: an empty project.local.json, the settings made on the device gone.
+// what: a file, or (Linux) the folder whose entry the rename changed. False when it could not be done (said by the caller).
+static bool flush_to_disk(const std::filesystem::path& what, bool folder)
+{
+#ifdef _WIN32
+    if(folder) return true;                      // (NTFS keeps its folders in its journal)
+    HANDLE h = CreateFileW(what.wstring().c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if(h == INVALID_HANDLE_VALUE) return false;
+    const bool ok = FlushFileBuffers(h) != 0;
+    CloseHandle(h);
+    return ok;
+#elif defined(__linux__)
+    const int fd = ::open(what.c_str(), (folder ? O_RDONLY | O_DIRECTORY : O_WRONLY) | O_CLOEXEC);
+    if(fd < 0) return false;
+    const bool ok = ::fsync(fd) == 0;
+    ::close(fd);
+    return ok;
+#else
+    (void)what; (void)folder;
+    return true;
+#endif
+}
+
 bool write_file_atomic(const std::string& path, const std::string& data, std::string* err, bool owner_only)
 {
     namespace fs = std::filesystem;
@@ -281,8 +314,12 @@ bool write_file_atomic(const std::string& path, const std::string& data, std::st
     // (before it takes the place of the old file: on Windows the new file had the rights of its folder - keys/ next to
     // the program, which other users of the PC may be allowed to write)
     if(owner_only && !deploy_owner_only(tmp.u8string())) HML_WARN("'%s': its access rights could not be set to its owner alone", path.c_str());
+    // (on the disk before it takes the old file's name: a power cut leaves the old file or the new one, never an empty one)
+    if(!flush_to_disk(tmp, false)) HML_WARN("'%s': could not be written through to the disk (a power cut now could lose it)", path.c_str());
     fs::rename(tmp, p, ec);                      // replaces the old file in one step
     if(ec) { if(err) *err = "cannot replace '" + path + "': " + ec.message(); fs::remove(tmp, ec); return false; }
+    // (the new name itself on the disk; else after a power cut the folder may still name the old file)
+    flush_to_disk(p.has_parent_path() ? p.parent_path() : fs::path("."), true);
     return true;
 }
 
