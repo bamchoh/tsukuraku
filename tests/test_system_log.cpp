@@ -10,6 +10,7 @@
 #include <fstream>
 #include <sstream>
 #include <thread>
+#include <thread>
 
 using namespace hml;
 namespace fs = std::filesystem;
@@ -156,7 +157,9 @@ TEST_CASE("system_log: rows survive a reopen, max_rows drops the oldest")
     SystemLogConfig c = t.config();
     c.max_rows = 5;
     REQUIRE(t.store.open(c));
+    // (pruned by the writer thread, just after the open - #750)
     auto rows = t.store.query();
+    for(int i = 0; i < 200 && rows.size() != 5; i++) { std::this_thread::sleep_for(std::chrono::milliseconds(5)); rows = t.store.query(); }
     REQUIRE(rows.size() == 5);
     CHECK(rows[0].message == "row 15");
     CHECK(rows[4].message == "row 19");
