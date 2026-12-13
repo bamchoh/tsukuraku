@@ -113,6 +113,14 @@ gh attestation verify tsukuraku-0.1.1-windows-x64.zip --repo bamchoh/tsukuraku
 
 如果从中国访问 GitHub 下载较慢，目前还没有国内的镜像。
 
+## 0.16.0 的变化（升级前请看）
+
+- **远程画面（VNC）必须加密**：来自网络的 VNC 查看器必须使用 VeNCrypt（X509Vnc，如 TigerVNC Viewer）。RealVNC Viewer 和许多手机应用只能在设备本机或通过 SSH 隧道使用。系统 > 远程 显示证书的 pin-sha256，可与查看器核对。
+- **屏幕键盘改版**：键盘内侧有一条显示栏，显示字段名、正在输入的值和范围；超出范围等被拒绝的值不会关闭键盘，并用红字说明原因。键盘高度增加约 64 px。
+- **新功能**：SLMP 和 FINS 支持 UDP（`"transport": "udp"`）；`bind` 的 `x`、`y`、`rotation` 让部件随标签移动和旋转；`image` 支持 SVG；`shape` 支持扇形和 `fill_from`；设计器中可用点击绘制和编辑折线、多边形。
+- **OPC UA 服务器**：SourceTimestamp 为从 PLC 读取该值的时间。
+- 每个版本附带 SBOM（CycloneDX）。完整列表见 [CHANGELOG.md](CHANGELOG.md)（英文）。
+
 ## 0.15.0 的变化（升级前请看）
 
 - **新的 `shape` 部件**：绘制矩形（可圆角）、椭圆和多边形，可按标签显示液位（罐）。`line` 支持任意角度的虚线和箭头。两者都由 ThorVG 绘制。
