@@ -3337,6 +3337,81 @@
     } finally { Canvas.endDraw(false); while (M.st.undo.length) M.undo(); App.doRefresh(); }
   });
 
+  await test('the Deploy box: what it sends, the fingerprint question, what it remembers per project (#739)', async () => {
+    const s = stubs();
+    const keep = { settings: host.settings, capabilities: host.capabilities, save: App.save, path: M.st.path };
+    let saved = {};
+    const calls = [];
+    host.settings = v => { if (v) saved = JSON.parse(JSON.stringify(Object.assign(saved, v))); return Promise.resolve(JSON.parse(JSON.stringify(saved))); };
+    host.capabilities = () => Promise.resolve({});
+    App.save = () => Promise.resolve(true);
+    M.st.path = 'C:/t/deploy_a/project.json';
+    let known = false;
+    host.directInfo = v => { calls.push(['info', v.host, v.directPort]); return Promise.resolve({ ok: true, mine: 'SHA256:mine', device: 'SHA256:dev', known, changed: false }); };
+    host.directDeploy = v => { calls.push(['direct', v.host, v.directPort, v.trust, v.runtime, v.clearLocal, v.project]); return Promise.resolve({ ok: true }); };
+    host.deploy = v => { calls.push(['ssh', v.user + '@' + v.host, v.port, v.remoteDir, v.activate, v.restart, v.clearLocal]); return Promise.resolve({ ok: false, error: 'no route' }); };
+    host.deployCheck = () => Promise.resolve({ ok: false, error: 'test' });
+    const fld = sel => document.querySelector('#modal .deploy ' + sel);
+    const setv = (el, v) => { if (el.type === 'checkbox') el.checked = v; else el.value = v; el.dispatchEvent(new Event('input')); };
+    const outText = () => document.querySelector('#modal .deploy').textContent;
+    const until = async f => { for (let i = 0; i < 150 && !f(); i++) await pause(20); return f(); };
+    try {
+      await App.deployDialog(); await shownTitle('Deploy to target');
+      // Direct, no host: nothing is asked or sent
+      press('Deploy'); await settle();
+      eq(calls.length, 0, 'no host: nothing sent');
+      ok(outText().includes(I18N.t('Enter the target (host) first.')), 'it says to enter the host');
+      // a target seen for the first time: its fingerprint is asked about; Cancel sends nothing
+      setv(fld('.deploy-host input'), '192.0.2.7');
+      press('Deploy');
+      const confirmBtn = () => [...document.querySelectorAll('#modal .deploy button.mini')].find(b => b.textContent === I18N.t('The target shows the same fingerprint: deploy'));
+      ok(await until(confirmBtn), 'the question about the fingerprint');
+      ok(outText().includes('SHA256: dev'), 'the fingerprint of the target, in groups');
+      [...document.querySelectorAll('#modal .deploy button.mini')].find(b => b.textContent === I18N.t('Cancel')).click(); await settle(); await settle();
+      eq(calls.map(c => c[0]), ['info'], 'Cancel: nothing deployed');
+      // confirmed: deployed with that fingerprint to trust, the project as saved, no runtime, and the box stays open
+      press('Deploy');
+      ok(await until(confirmBtn), 'asked again');
+      confirmBtn().click();
+      ok(await until(() => calls.some(c => c[0] === 'direct')), 'deployed');
+      eq(calls.find(c => c[0] === 'direct'), ['direct', '192.0.2.7', 4856, 'SHA256:dev', '', false, M.runPath()]);
+      ok(await until(() => outText().includes(I18N.t('Deployed.'))), 'it says so');
+      eq(openTitle(), I18N.t('Deploy to target'), 'the box stays open');
+      eq([saved.deploy[M.st.path].method, saved.deploy[M.st.path].host], ['direct', '192.0.2.7'], 'remembered for this project');
+      // a target confirmed before: no question
+      known = true; calls.length = 0;
+      press('Deploy');
+      ok(await until(() => calls.some(c => c[0] === 'direct')), 'deployed again');
+      eq(calls.find(c => c[0] === 'direct')[3], '', 'nothing new to trust');
+      await realKey('Escape'); await gone();
+      // SSH: the user is needed; what is sent; a failure is shown
+      await App.deployDialog(); await shownTitle('Deploy to target');
+      eq(fld('.deploy-host input').value, '192.0.2.7', 'the host remembered');
+      const sel = document.querySelector('#modal .deploy select');
+      setv(sel, 'ssh'); calls.length = 0;
+      press('Deploy'); await settle();
+      eq(calls.length, 0, 'no user: nothing sent');
+      ok(outText().includes(I18N.t('Enter the target (host) and the user.')), 'it says what is missing');
+      const rowInput = label => [...document.querySelectorAll('#modal .deploy .row')].find(r => r.querySelector('label') && r.querySelector('label').textContent === I18N.t(label)).querySelector('input');
+      setv(rowInput('user'), 'pi'); setv(rowInput('remote folder'), 'hml2'); setv(rowInput('local settings'), true);
+      press('Deploy');
+      ok(await until(() => calls.some(c => c[0] === 'ssh')), 'sent over SSH');
+      eq(calls.find(c => c[0] === 'ssh'), ['ssh', 'pi@192.0.2.7', 22, 'hml2', true, true, true]);
+      ok(await until(() => outText().includes('no route')), 'the failure is shown');
+      ok(rowInput('local settings').checked, 'a failed deploy keeps "remove the local settings" ticked');
+      await realKey('Escape'); await gone();
+      eq(saved.deploy[M.st.path].method, 'ssh', 'SSH remembered for this project');
+      // another project: the host and the user carry over, the method does not
+      M.st.path = 'C:/t/deploy_b/project.json';
+      await App.deployDialog(); await shownTitle('Deploy to target');
+      eq([document.querySelector('#modal .deploy select').value, fld('.deploy-host input').value], ['direct', '192.0.2.7'], 'another project: Direct, the last host');
+      await realKey('Escape'); await gone();
+    } finally {
+      host.settings = keep.settings; host.capabilities = keep.capabilities; App.save = keep.save; M.st.path = keep.path;
+      s.restore();
+    }
+  });
+
   reset();
   App.zoom(zoom0.z, zoom0.fitted);
   M.st.dirty = false; App.autosave(true);
