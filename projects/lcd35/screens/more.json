@@ -1,0 +1,98 @@
+{
+  "name": "more",
+  "popup": true,
+  "w": 320,
+  "h": 176,
+  "dim": true,
+  "style": {
+    "bg_color": "#1f2a38",
+    "radius": 8,
+    "pad": 12
+  },
+  "children": [
+    {
+      "type": "label",
+      "text": "More",
+      "style": {
+        "font": 16,
+        "text_color": "#ffffff"
+      }
+    },
+    {
+      "type": "button",
+      "text": "Widgets",
+      "x": 0,
+      "y": 32,
+      "w": 88,
+      "h": 56,
+      "style": {
+        "radius": 6,
+        "pad": 0,
+        "bg_color": "#37474f"
+      },
+      "on_click": {
+        "action": "goto",
+        "screen": "widgets",
+        "anim": "none"
+      }
+    },
+    {
+      "type": "button",
+      "text": "Setup",
+      "x": 100,
+      "y": 32,
+      "w": 88,
+      "h": 56,
+      "style": {
+        "radius": 6,
+        "pad": 0,
+        "bg_color": "#37474f"
+      },
+      "on_click": {
+        "action": "goto",
+        "screen": "settings",
+        "anim": "none"
+      }
+    },
+    {
+      "type": "button",
+      "x": 200,
+      "y": 32,
+      "w": 88,
+      "h": 56,
+      "style": {
+        "radius": 6,
+        "pad": 4,
+        "bg_color": "#37474f"
+      },
+      "on_click": {
+        "action": "login"
+      },
+      "bind": {
+        "text": {
+          "tag": "sys.user.name",
+          "format": "%s",
+          "map": {
+            "": "Login"
+          }
+        }
+      }
+    },
+    {
+      "type": "button",
+      "text": "Close",
+      "x": 200,
+      "y": 100,
+      "w": 88,
+      "h": 48,
+      "style": {
+        "radius": 6,
+        "pad": 0,
+        "bg_color": "#263238"
+      },
+      "on_click": {
+        "action": "close"
+      }
+    }
+  ]
+}
