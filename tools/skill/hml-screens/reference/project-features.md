@@ -237,7 +237,7 @@ In Lua: calculate tags, switch screens and so on. Call one with `{ "action": "sc
 | `enabled` | `false`: not used |
 
 Available in Lua: `tag.name` (read and write. `sys.` tags are `tag["sys.alarm.active"]`), `goto_screen("name")`, `back()`,
-`current_screen()`, `run("script")`, `call("fn", "arg")` (the same as the `call` action), `log(...)` / `warn(...)`, `millis()`,
+`current_screen()`, `run("script")`, `call("fn", "arg")` (the same as the `call` action), `log(...)` / `warn(...)`, `millis()`, `tag_ok("name")` (the value is current: connected, read, not old),
 `os.time()` / `os.time{ year=, month=, day=, hour=, min=, sec= }` / `os.date(format [, time])` (`"!..."` for UTC, `"*t"` for a table; a conversion
 that C does not have, `%Q`, is an error of the script) / `os.difftime(a, b)` / `os.clock()`, `event.trigger` / `event.tag` / `event.value` / `event.screen`.
 The libraries are `string` `table` `math` `utf8` `coroutine` (files and processes cannot be used). A run that exceeds 500 ms is stopped (`pcall` does not catch that; no `__gc`; a search takes a text of up to 1 MB). A script cannot write the tags of the system settings pages (`sys.<page>.<key>`: `sys.remote.*`, `sys.network.*`, `sys.driver_<name>.*`, `sys.mail.to`, `sys.<page>.status` ...) nor call `user.key`.
@@ -264,6 +264,10 @@ Memory is up to 32 MB for all scripts together (the script that exceeds it fails
   old one. Leave it out when the script only decides with the PLC's tag (`if tag.auto then tag.sp = 50 end`: 50 is right without the PLC).
   `--check` advises it for a tag a script writes after reading a device's tag. An alarm on a tag a script wrote from a value the PLC has not
   given yet (at the start) waits for that value, with or without `"from"`.
+- **A tag of a device that a script computes from another device's tag gets `"from"` too** (a setpoint from another PLC's
+  value: `{ "name": "sp2", "from": ["temp1"] }`). Then the script's value is not written while `temp1` is not current (no connection,
+  not read yet, no value, old): the PLC keeps the last one. `tag_ok("temp1")` in Lua says whether a tag's value is current, for a
+  decision of the script's own.
 - Scripts run in `--check --render` too (periodic ones run a few times before rendering).
 
 ## Date and time

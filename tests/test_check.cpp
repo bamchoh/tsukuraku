@@ -1575,10 +1575,12 @@ TEST_CASE("check: \"from\" of a tag - a name that is no tag, the tag itself, a r
     Proj p;
     p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ],
       "tags": [ { "name": "flow" }, { "name": "mode", "type": "bool" }, { "name": "total" }, { "name": "rate" }, { "name": "ok", "from": [ "flow" ] },
-                { "name": "bad", "from": [ "ghost", "bad" ] }, { "name": "r1", "from": [ "r2" ] }, { "name": "r2", "from": [ "r1" ] }, { "name": "one", "from": "flow" } ],
+                { "name": "bad", "from": [ "ghost", "bad" ] }, { "name": "r1", "from": [ "r2" ] }, { "name": "r2", "from": [ "r1" ] }, { "name": "one", "from": "flow" }, { "name": "level" } ],
       "scripts": [ { "name": "sum", "trigger": "interval", "code": "tag.total = tag.flow * 60\ntag.ok = tag.flow\nif tag[\"mode\"] then tag.rate = 1 end" },
-                   { "name": "own", "code": "tag.rate = tag.rate + 1" } ],
-      "drivers": [ { "type": "modbus_tcp", "host": "10.0.0.2", "map": [ { "tag": "flow", "area": "holding", "addr": 1 }, { "tag": "mode", "area": "coil", "addr": 1 } ] } ] })json");
+                   { "name": "own", "code": "tag.rate = tag.rate + 1" },
+                   { "name": "sp", "code": "tag.mode = tag.level > 3" }, { "name": "inc", "code": "tag.flow = tag.flow + 1" } ],
+      "drivers": [ { "type": "modbus_tcp", "host": "10.0.0.2", "map": [ { "tag": "flow", "area": "holding", "addr": 1 }, { "tag": "mode", "area": "coil", "addr": 1 },
+                                                                         { "tag": "level", "area": "input", "addr": 1 } ] } ] })json");
     p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
     std::vector<CheckProblem> advice;
     std::vector<std::string> lines, a;
@@ -1593,6 +1595,9 @@ TEST_CASE("check: \"from\" of a tag - a name that is no tag, the tag itself, a r
     CHECK(has(a, "tags[2] (total): the script \"sum\" writes it and reads flow, mode of a device: if its value is made from them, add \"from\": [\"flow\", \"mode\"]"));
     CHECK(has(a, "tags[3] (rate):"));
     CHECK_FALSE(has(a, "tags[4] (ok)"));
+    // a tag of the PLC a script writes from another one of a device (#749): "from" holds the write; not from itself
+    CHECK(has(a, "tags[1] (mode): the script \"sp\" writes it to its device and reads level of a device: if its value is made from them, add \"from\": [\"level\"] - then it is not written"));
+    CHECK_FALSE(has(a, "tags[0] (flow)"));
 }
 
 TEST_CASE("check: an alarm value written as a text for a bool / number tag - \"x80\" is read as 0 (\"true\" is 1); enabled / ack not true or false (#720)")

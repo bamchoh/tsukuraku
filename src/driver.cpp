@@ -868,6 +868,7 @@ const char* write_problem_text(WriteProblem why)
         case WriteProblem::NotWritable: return "not writable";
         case WriteProblem::BadValue: return "invalid value";
         case WriteProblem::NotReadYet: return "not read yet";
+        case WriteProblem::SourcesOld: return "made from values that are not current";
         default: return "no connection";
     }
 }

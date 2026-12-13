@@ -300,6 +300,10 @@ void comm_watch_poll(uint32_t now)
 
 bool tag_no_value(const Tag& t) { return in_or_from(s_no_value, t); }
 bool tag_values_old(const Tag& t) { return old_tag(t); }
+bool tag_current(const Tag& t)
+{
+    return !t.waiting_for_device() && !tag_device_offline(t) && !in_or_from(s_no_value, t) && !old_tag(t);
+}
 
 void comm_watch_start()
 {
