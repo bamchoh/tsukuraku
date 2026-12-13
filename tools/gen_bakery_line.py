@@ -24,6 +24,8 @@ OX, OY = 200, 150                       # the screen position of the grid point 
 GW, GD = 21.6, 5.0                      # the floor
 BY0, BY1 = 3.0, 3.6                     # the conveyor runs along gx between these gy
 BC = (BY0 + BY1) / 2
+EXIT_Y0, EXIT_Y1 = BY0 - 0.04, BY1 + 0.04   # the hole in the +gx wall of a tunnel machine where the products come out
+EXIT_Z0, EXIT_Z1 = 10, 34
 BELT_Z = 16
 STATIONS = [1.4, 3.8, 6.2, 8.6, 11.4, 14.2, 16.6, 19.1]
 CYCLE = 3000                            # ms for a product from one station to the next
@@ -164,13 +166,16 @@ def draw_floor():
     c.shadow(0.6, 20.4, BY0, BY1, 55)
     for gx in range(1, 21):
         c.box(gx + 0.42, gx + 0.56, BY0 + 0.06, BY1 - 0.06, 0, 10, hexc('#2c3a50'), edge=False)
-    c.box(0.6, 20.4, BY0 - 0.06, BY1 + 0.06, 10, BELT_Z, hexc('#4a5b75'))
     return c.save('floor.png')
 
 
 def draw_belt(frame, frames):
+    # The frame and the belt: one picture, drawn after the tunnel machines' bodies. Past a machine's exit the belt is
+    # in front of its +gx wall, and it lands on the same pixels for about half a cell: under the body it looked cut
+    # off from the hole. Inside the machine the front pictures (f_*.png) cover it again.
     z = BELT_Z + 0.5
-    c = Canvas(bbox([pt(0.6, BY1, z), pt(20.4, BY0, z), pt(0.6, BY0, z), pt(20.4, BY1, z)]))
+    c = Canvas(bbox([pt(0.6, BY1 + 0.06, 10), pt(20.4, BY0 - 0.06, z), pt(0.6, BY0 - 0.06, z), pt(20.4, BY1 + 0.06, 10)]))
+    c.box(0.6, 20.4, BY0 - 0.06, BY1 + 0.06, 10, BELT_Z, hexc('#4a5b75'))
     c.top(0.65, 20.35, BY0, BY1, z, hexc('#141c28'))
     step = 0.5
     gx = 0.65 + step * frame / frames
@@ -248,17 +253,26 @@ def draw_body(i):
     c.shadow(x0, x1, y0, y1)
     c.box(x0, x1, y0, y1, 0, h, STEEL)
     if kind == 'tunnel':
-        c.right(x1, BY0 - 0.04, BY1 + 0.04, 10, 34, hexc('#0d1420'))         # where the products come out
+        c.right(x1, EXIT_Y0, EXIT_Y1, EXIT_Z0, EXIT_Z1, hexc('#0d1420'))     # where the products come out
     decorate(c, i, front=False)
     return c.save('m_%s.png' % key)
 
 
 def draw_front(i):
-    """The front wall and the roof of a tunnel machine: over the products inside it."""
+    """The front wall, the +gx wall and the roof of a tunnel machine: over the products inside it.
+
+    The +gx wall is L-shaped: the hole and what lies towards -gy and below it (gy <= EXIT_Y1, z <= EXIT_Z1) are left
+    open. A product inside the machine overlaps that wall up and to the right of the hole, so the wall hides it and it
+    shows only through the hole; one that has come out overlaps it down and to the left, through the open part, so it
+    is drawn in front. The products stay one picture each and live.json keeps its order."""
     key, _, b, _, _ = MACHINES[i]
     x0, x1, y0, y1, h = b
     c = machine_canvas(b, 70)
     ol = shade(STEEL, 0.45)
+    wall = [(y0, h), (y1, h), (y1, 0), (EXIT_Y1, 0), (EXIT_Y1, EXIT_Z1), (y0, EXIT_Z1)]     # (gy, z) on gx = x1
+    c.poly([pt(x1, gy, z) for gy, z in wall], shade(STEEL, 0.62))
+    for a, b2 in ((wall[5], wall[0]), (wall[0], wall[1]), (wall[1], wall[2]), (wall[2], wall[3])):   # its outer edges only
+        c.line([pt(x1, *a), pt(x1, *b2)], ol)
     c.left(x0, x1, y1, 0, h, shade(STEEL, 0.8), ol)
     c.top(x0, x1, y0, y1, h, STEEL, ol)
     decorate(c, i, front=True)
@@ -490,10 +504,10 @@ def build():
     for i in range(8):                                   # behind the conveyor
         if MACHINES[i][3] == 'back':
             kids.append(image(bodies[i]))
-    kids.append(image(belts[0], animate={'prop': 'frames', 'files': [b['src'] for b in belts], 'time': 400, 'when': moving}))
-    for i in range(8):                                   # the tunnels, behind what goes through them
+    for i in range(8):                                   # the tunnels, behind the conveyor and what goes through them
         if MACHINES[i][3] == 'tunnel':
             kids.append(image(bodies[i]))
+    kids.append(image(belts[0], animate={'prop': 'frames', 'files': [b['src'] for b in belts], 'time': 400, 'when': moving}))
     # the products: one between each two stations; all move at once to the next station and start
     # again. At a station the one that arrives is replaced by the one that leaves: dough, pieces,
     # risen in the tin, baked, out of the tin, sliced.
