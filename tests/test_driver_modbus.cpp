@@ -2100,3 +2100,23 @@ TEST_CASE("modbus_tcp: \"send_wait_ms\" - the wait from an answer to the next re
     CHECK(least_gap(-1) < 60);                                // (none: the second request of a round follows at once)
 }
 
+TEST_CASE("modbus_tcp: a driver stopped during its \"send_wait_ms\" sends no read after it, without the wait (#779)")
+{
+    Runtime rt;
+    FakeModbusServer srv;
+    rt.tag("a", TagType::Int, 0);
+    rt.tag("b", TagType::Int, 0);
+    { auto g = srv.lock(); srv.holding[0] = 1; srv.holding[1] = 2; }
+    json cfg = modbus_cfg(srv, json::parse(R"([ { "tag": "a", "area": "holding", "addr": 0 }, { "tag": "b", "area": "holding", "addr": 1 } ])"), 20);
+    cfg["send_wait_ms"] = 1000;                               // (the driver is in the wait almost all the time)
+    REQUIRE(start_modbus(rt, cfg) == 1);
+    REQUIRE(wait_for([] { return tagv("a") == 1; }));
+    sleep_ms(300);
+    size_t before = 0;
+    { auto g = srv.lock(); before = srv.asked_at.size(); }
+    rt.drivers.stop_all();
+    sleep_ms(100);
+    auto g = srv.lock();
+    CHECK(srv.asked_at.size() == before);                     // (0.16: one more read at once - CI saw two 0.75 ms apart)
+}
+
