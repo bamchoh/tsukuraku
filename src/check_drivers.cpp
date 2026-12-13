@@ -157,7 +157,7 @@ void check_driver_settings(Checker& c, const json& root)
             //  - a time, a count: advice - the runtime uses the nearest allowed value, as every release did (a project
             //    that ran with "poll_ms": 5 or "qos": 2 is still installed); 0 or less for poll_ms / timeout_ms was a
             //    problem before and stays one
-            static const std::set<std::string> nearest_used{ "poll_ms", "timeout_ms", "reconnect_ms", "publish_ms", "keepalive_s", "heartbeat_ms" };
+            static const std::set<std::string> nearest_used{ "poll_ms", "timeout_ms", "reconnect_ms", "publish_ms", "keepalive_s", "heartbeat_ms", "send_wait_ms" };
             auto number_problem = [&](const std::string& at, const std::string& key, const json& v, const DriverNumberRange& r) {
                 if(v.is_number() && r.has(v.get<double>())) return;
                 // an address written otherwise is read as 0.9.1 read it - the driver starts (driver_address_problem): advice
@@ -302,7 +302,8 @@ static void modbus_serial_round(Checker& c, const json& d, const json& map, cons
         chars += rtu ? 8 + 5 + 2 * regs + 7 : 17 + 11 + 4 * regs;
         rows++;
     }
-    const double ms = chars * bits * 1000.0 / baud;
+    // (and the wait the driver keeps before each request: #579)
+    const double ms = chars * bits * 1000.0 / baud + rows * std::clamp(jnum(d, "send_wait_ms", 0), 0.0, 1000.0);
     const double poll = jnum(d, "poll_ms", 200);
     const double limit = std::max(5 * poll, 2000.0);
     if(rows == 0 || ms <= limit) return;

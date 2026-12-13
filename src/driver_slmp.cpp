@@ -189,6 +189,7 @@ SlmpDriver::SlmpDriver(const json& cfg)
     fc.poll_ms = static_cast<uint32_t>(driver_number(cfg, "slmp", "poll_ms", 200));
     fc.timeout_ms = timeout_ms_ = static_cast<uint32_t>(driver_number(cfg, "slmp", "timeout_ms", 1000));
     fc.reconnect_ms = static_cast<uint32_t>(driver_number(cfg, "slmp", "reconnect_ms", 500));       // (doubled up to 5 s)
+    fc.send_wait_ms = static_cast<uint32_t>(driver_number(cfg, "slmp", "send_wait_ms", 0));         // (#579: 0 = none)
     fc.reconnect_max_ms = 5000;
     flow_config(fc);
     if(auto st = jstr_opt(cfg, "status_tag"); st && !st->empty()) {

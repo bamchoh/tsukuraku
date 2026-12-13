@@ -108,6 +108,7 @@ public:
         uint32_t reconnect_ms = 500, reconnect_max_ms = 5000;     // the back-off: from reconnect_ms, doubled up to the cap
         bool     shared_line = false;                              // serial units on one line: a write NoAnswer is the unit's (T10)
         uint32_t old_min_ms = kValuesOldMinMs;                     // T14: values are old after max(5 x poll_ms, this)
+        uint32_t send_wait_ms = 0;                                 // #579: the least time from an answer to the next request
     };
     // T14: the least time after which values count as old, whatever poll_ms is - more than a request that takes the
     // whole default timeout_ms (1 s) and still answers, plus a round and the wait of the default poll_ms (200 ms), and
@@ -195,6 +196,10 @@ private:
     Step round();                                      // one round of reading (or of pumping), writes between
     Step serve_writes_and_devices(bool device_too);    // what waits before the next request
     Step do_write();
+    // #579 "send_wait_ms": before a request, the rest of the wait since the last answer (ended at once by a stop); after
+    // it, the time of its answer. (The driver's thread.)
+    void pace();
+    void answered();
     Answer read_modify(const Write& w, Value& out);     // the read and the write of an inc / dec / toggle
     Step keepalive_due();
     void lost(const Answer& a, const char* what);      // T5
@@ -223,6 +228,8 @@ private:
 
     mutable std::mutex qlock_;
     std::condition_variable wake_;
+    std::chrono::steady_clock::time_point answered_at_{};   // (#579: the end of the last request - the driver's thread)
+    bool answered_once_ = false;
     std::deque<Write> queue_;
     std::map<const Tag*, int> pending_;                // writes of the tag waiting or on the wire
     bool taking_ = false;                              // the queue takes writes: from read done (T4) to the loss (T5) or the stop (T9)

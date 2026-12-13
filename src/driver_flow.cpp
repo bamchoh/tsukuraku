@@ -304,9 +304,11 @@ FlowDriver::Step FlowDriver::round()
         if((s = keepalive_due()) != Step::Go) return s;
         const int unit = read_unit(i);
         if(skip.count(unit) || resting.count(unit)) { all_answered = false; continue; }
+        pace();
         const uint32_t sent = millis();
         wire_ = (static_cast<uint64_t>(sent) << 32) | static_cast<uint32_t>(unit + 2);
         const Answer a = read(i);
+        answered();
         if(a.kind == Outcome::NoAnswer && units.size() > 1) {            // T14u: not counted against the other units
             const uint32_t ms = millis() - sent;
             lost_here += ms;
@@ -389,7 +391,9 @@ FlowDriver::Step FlowDriver::serve_writes_and_devices(bool device_too)
             DeviceRequest rq;
             if(!device_next(id, rq)) return Step::Go;
             DeviceResult rs;
+            pace();
             const Answer a = device(rq, rs);
+            answered();
             if(a.lost() && rs.error.empty()) rs.error = "no answer";
             device_done(id, std::move(rs));
             if(!running_) return Step::Stopped;
@@ -414,7 +418,9 @@ FlowDriver::Step FlowDriver::do_write()
     }
     Tag& tag = write_row_tag(w.row);
     Value v = w.v;
+    pace();
     const Answer a = w.rmw ? read_modify(w, v) : write(w.row, w.v);
+    answered();
     write_done(tag, v, write_result(a.kind), a.kind == Outcome::NotSent ? a.why : std::string());      // (T6w; T5: NoAnswer)
     {
         std::lock_guard<std::mutex> lock(qlock_);
@@ -440,6 +446,7 @@ Answer FlowDriver::read_modify(const Write& w, Value& out)
     if(unit >= 0 && unanswered_.count(unit)) return Answer::no_answer(vformat("unit %d does not answer", unit), unit);
     double now = 0;
     const Answer a = read_row(w.row, now);
+    answered();
     if(a.kind != Outcome::Ok) {
         // (a gateway: the unit behind it does not answer - as a write that gets that: "no answer", no re-init)
         if(a.kind == Outcome::Refused && a.unit >= 0) { unanswered_.insert(a.unit); return Answer::no_answer(a.why, a.unit); }
@@ -465,7 +472,24 @@ Answer FlowDriver::read_modify(const Write& w, Value& out)
     if(!w.op.toggle && tag.limits(lo, hi) && (tag.type() == TagType::Int || tag.type() == TagType::Float)) n = std::min(std::max(n, lo), hi);
     out = tag.coerced(Value::number(n));
     if(std::string why = misfit(w.row, out); !why.empty()) return Answer::not_sent(why);
+    pace();
     return write(w.row, out);
+}
+
+// #579: a device (an RS-485 converter that turns round slowly, an old unit or gateway) that misses a request sent right
+// after its answer gets "send_wait_ms" between them. 0 (the default): none, as always.
+void FlowDriver::pace()
+{
+    if(!cfg_.send_wait_ms || !answered_once_) return;
+    const auto until = answered_at_ + std::chrono::milliseconds(cfg_.send_wait_ms);
+    std::unique_lock<std::mutex> lock(qlock_);
+    // (until it is really over: a wait of the condition may end a little early - 142 of 150 ms on Windows)
+    while(running_.load() && std::chrono::steady_clock::now() < until) wake_.wait_until(lock, until);
+}
+void FlowDriver::answered()
+{
+    answered_at_ = std::chrono::steady_clock::now();
+    answered_once_ = true;
 }
 
 // T5: the connection is given up - what waited is said, nothing is kept for the next one (a reconnect is a start).
