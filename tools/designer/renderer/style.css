@@ -61,7 +61,7 @@ h4 { margin: 8px 0 4px; font-size: 14px; color: var(--dim); }
   #toolbar > button { padding-left: 8px; padding-right: 8px; }
   #toolbar > .sep { margin: 0 2px; }
   .narrow-only { display: block; }
-  #center-tabs button, #left-tabs button { padding-left: 8px; padding-right: 8px; }
+  #left-tabs button { padding-left: 8px; padding-right: 8px; }
 }
 /* narrower still (1024 px with the Japanese words): the zoom percentage goes (Ctrl+wheel and Fit remain),
    the screen and grid lists get narrower - the ... menu stays on the screen */
@@ -70,8 +70,6 @@ h4 { margin: 8px 0 4px; font-size: 14px; color: var(--dim); }
   #sel-screen { max-width: 92px; }
   #toolbar > #sel-grid { max-width: 76px; }
 }
-/* the tabs of the pages scroll sideways when they do not fit */
-#center-tabs { overflow-x: auto; scrollbar-width: thin; }
 #toolbar label { display: inline-flex; align-items: center; gap: 4px; }
 #zoom-label { min-width: 42px; text-align: center; }
 
@@ -85,8 +83,17 @@ h4 { margin: 8px 0 4px; font-size: 14px; color: var(--dim); }
 .splitter::after { content: ''; position: absolute; top: 0; bottom: 0; left: 2px; width: 1px; background: transparent; }
 .splitter:hover::after, .splitter.dragging::after { background: var(--sel); }
 #right[hidden] + .splitter, .splitter:has(+ #right[hidden]) { display: none; }
-#center-tabs { background: var(--bg2); }
-#center-tabs button { flex: none; padding: 7px 18px; }
+/* The pages: a bar down the left side, an icon over each page's name (the one shown: a line on its left). It
+   scrolls when the window is too low for all of them. */
+#activity { width: 72px; flex: none; display: flex; flex-direction: column; background: var(--bg2); border-right: 1px solid var(--line);
+  overflow-y: auto; scrollbar-width: none; }
+#center-tabs { display: flex; flex-direction: column; padding-top: 4px; }
+#center-tabs button { flex: none; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 9px 2px 7px; border: none;
+  border-radius: 0; border-left: 2px solid transparent; background: none; color: var(--dim); font-size: 10.5px; line-height: 1.15;
+  text-align: center; white-space: nowrap; }
+#center-tabs button:hover { color: var(--fg); }
+#center-tabs button.active { color: var(--fg); border-left-color: var(--accent); background: rgba(255, 255, 255, .04); }
+#center-tabs svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .view { flex: 1; min-height: 0; }
 .view[hidden] { display: none; }
 /* The screen in the middle of the view; bigger than the view, it scrolls (margin: auto in a flex box
@@ -110,8 +117,7 @@ h4 { margin: 8px 0 4px; font-size: 14px; color: var(--dim); }
 .palette { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 /* (after the rules they change) A narrow window (a laptop): the side panels give room to the canvas. The palette goes to one column of names. */
 @media (max-width: 1360px) { #left { width: 230px; } #right { width: 290px; } }
-@media (max-width: 1120px) { #left { width: 190px; } #right { width: 260px; } .palette { grid-template-columns: 1fr; }
-  #center-tabs button { padding-left: 5px !important; padding-right: 5px !important; } }
+@media (max-width: 1120px) { #left { width: 190px; } #right { width: 260px; } .palette { grid-template-columns: 1fr; } }
 .pal-title { margin: 12px 0 6px; font-size: 12px; color: var(--dim); font-weight: 600; }
 button.pal { display: flex; align-items: center; gap: 8px; padding: 0 8px; height: 34px; text-align: left; overflow: hidden; }
 button.pal > .pal-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

@@ -19,8 +19,10 @@ Nothing is installed: delete the folder to remove it.
 
 ![The designer with the demo project](images/quickstart_designer.png)
 
-- Left: the widgets to place, the list of screens, the settings of the project.
-- Middle: the screen. The tabs above it are the rest of the project: tags, drivers (the connection to PLCs), scripts, logs, users, recipes, texts.
+- Far left: a bar with the pages of the project: the screen, tags, drivers (the connection to PLCs), scripts, logs, users, recipes, texts, the
+  project's settings.
+- Left: the widgets to place and the list of screens (on the screen's page).
+- Middle: the screen.
 - Right: the widgets of the screen as a tree, and the properties of the one that is selected.
 
 Press **Run**: the runtime (`hml_runtime.exe`) starts with the project in a window, as it would on a touch panel. The demo needs no PLC - a
