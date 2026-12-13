@@ -192,6 +192,36 @@ Object.assign(M, {
       if (a && typeof a === 'object' && !a.name) out.push({ text: 'alarm ' + (i + 1) + ' has no name (the runtime skips it)', view: 'logs' });
       // (as --check, from the table: a delay or a deadband below 0 is no setting, a delay above an hour is an hour)
       for (const v of SCHEMA.valueProblems('alarms.items', a)) out.push({ text: 'alarm "' + (a.name || i + 1) + '": ' + v.text, view: 'logs', advice: v.advice });
+      // (as --check, #720: a value written as a text for a tag that is no text is read as its number - "true", as the
+      // value field takes it, is 0: the alarm turned round; "enabled" / "ack" that are not true / false)
+      if (a && typeof a === 'object') {
+        const who = 'alarm "' + (a.name || i + 1) + '": ';
+        const textValue = (key, tag) => {
+          const v = a[key], def = tagDefs.get(tag);
+          if (typeof v !== 'string' || !def) return;
+          const type = String(def.type || 'float').toLowerCase();
+          if (type === 'string' || type === 'text') return;
+          const w = v.toLowerCase();
+          if (['true', 'false', 'on', 'off', 'yes', 'no'].includes(w)) {
+            const on = ['true', 'on', 'yes'].includes(w);
+            out.push({ text: who + key + ' "' + v + '" is a text: it is read as the number 0, not as ' + (on ? 'true' : 'false')
+              + (on && (type === 'bool' || type === 'boolean') ? (key === 'value' ? ' - the alarm is turned round' : ' - the suppression is turned round') : '') + '. Write ' + (on ? 'true' : 'false') + ' without quotes', view: 'logs' });
+            return;
+          }
+          if (/^\s*[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?\s*$/.test(v)) return;
+          const n = parseFloat(v);
+          out.push({ text: who + key + ' "' + v + '" is not a number: the tag "' + tag + '" is ' + (def.type || 'float') + ', and it is read as '
+            + (Number.isFinite(n) ? String(n) : '0') + ' - write the number without quotes (half-width digits)', view: 'logs' });
+        };
+        textValue('value', a.tag);
+        if (a.suppress_tag !== undefined) textValue('suppress_value', a.suppress_tag);
+        for (const k of ['enabled', 'ack'])
+          if (a[k] !== undefined && typeof a[k] !== 'boolean') {
+            const taken = typeof a[k] === 'number' ? a[k] !== 0 : typeof a[k] === 'string' ? a[k].toLowerCase() === 'true' : true;
+            out.push({ text: who + '"' + k + '": ' + JSON.stringify(a[k]) + ' is not true or false: it is taken as ' + taken, view: 'logs' });
+          }
+        if (a.enabled === false) out.push({ text: who + '"enabled": false - the alarm is switched off: it is never raised', view: 'logs', advice: true });
+      }
       // (as --check: a procedure without steps is none; a step needs a text or a picture)
       const pr = a && typeof a === 'object' ? a.procedure : null;
       if (pr && typeof pr === 'object') {

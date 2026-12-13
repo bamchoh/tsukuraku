@@ -2029,6 +2029,33 @@ test('M findings: "from" of a tag - no tag, itself, a ring, not a list; a script
   for (const t of probs.concat(adv.map(p => p.text))) assert.notEqual(I18N.t(t), t, t);
 });
 
+test('M findings: an alarm value written as a text for a bool / number tag; enabled / ack not true or false (as --check; #720)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.tags = [{ name: 'run', type: 'bool' }, { name: 'temp' }, { name: 'name', type: 'string' }];
+  M.st.project.alarms = { items: [
+    { name: 't1', tag: 'run', condition: 'eq', value: 'true' }, { name: 't2', tag: 'temp', condition: 'gt', value: 'x80' },
+    { name: 't4', tag: 'temp', condition: 'gt', value: '80x' }, { name: 'ok1', tag: 'temp', condition: 'gt', value: '80' },
+    { name: 'ok2', tag: 'run', condition: 'eq', value: true }, { name: 'ok3', tag: 'name', condition: 'eq', value: 'true' },
+    { name: 's1', tag: 'temp', condition: 'gt', value: 80, suppress_tag: 'run', suppress_condition: 'eq', suppress_value: 'on' },
+    { name: 'e1', tag: 'run', enabled: 'yes', ack: 1 }, { name: 'e2', tag: 'run', enabled: false }] };
+  const probs = M.problems().filter(p => /^alarm "/.test(p.text)).map(p => p.text);
+  deq(probs, [
+    'alarm "t1": value "true" is a text: it is read as the number 0, not as true - the alarm is turned round. Write true without quotes',
+    'alarm "t2": value "x80" is not a number: the tag "temp" is float, and it is read as 0 - write the number without quotes (half-width digits)',
+    'alarm "t4": value "80x" is not a number: the tag "temp" is float, and it is read as 80 - write the number without quotes (half-width digits)',
+    'alarm "s1": suppress_value "on" is a text: it is read as the number 0, not as true - the suppression is turned round. Write true without quotes',
+    'alarm "e1": "enabled": "yes" is not true or false: it is taken as false',
+    'alarm "e1": "ack": 1 is not true or false: it is taken as true']);
+  const adv = M.advice().filter(p => /^alarm "/.test(p.text)).map(p => p.text);
+  deq(adv, ['alarm "e2": "enabled": false - the alarm is switched off: it is never raised']);
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  for (const t of probs.concat(adv)) assert.notEqual(I18N.t(t), t, t);
+});
+
 test('M advice: a tag set twice in one action list is no pulse (as --check; #452 P8)', () => {
   const { M } = load();
   M.newProject('T', 800, 480);
