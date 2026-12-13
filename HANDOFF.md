@@ -121,6 +121,8 @@
    front (show_maximized no SW_HIDE + AttachThreadInput), #707 OPC UA SourceTimestamp = time of the value (Tag::get(int64_t*)),
    #708 SLMP transport udp (UdpStream in modbus_link), #710 FINS/UDP (node = IP last byte), #709 Project settings a centre
    page (Ctrl+9; left column only with the canvas). #620 closed, its long-term rest -> #711. Later (user): #619, #632, #63.
+   0.16.0 (2026-12-13, user: release): #716 compare with v0.15.0 (52 scenarios same), changelog + zh-CN note, tag v0.16.0.
+   Issues opened: #713 OPC UA status codes for untrusted values, #715 SLMP/FINS UDP local_port (README note #714 done).
    Note: the user runs build\bin\hml_runtime.exe at times (D:/Downloads/usecases): the runtime link fails then;
    build only hml_tests (job tmp bt.cmd: vcvars + cmake --build build --target hml_tests). Do not kill it.
 

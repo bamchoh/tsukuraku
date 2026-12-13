@@ -13,6 +13,95 @@ Each release lists, where there is something to say:
 
 Nothing yet: the entries wait in changelog.d/ until the release.
 
+## 0.16.0 - 2026-12-13
+
+The on-screen keyboard is reworked: a band with the field's name, the value and the range, and a refused value keeps it
+open with the reason. Shapes can be pies and fill from any side, a `line` or polygon is drawn and edited by clicks in the
+designer, widgets move and turn with a tag (`bind` `x`, `y`, `rotation`), and `image` takes SVG. SLMP and FINS work over
+UDP. Every release now has an SBOM. **Read "Changed" before you update**: a VNC viewer from the network must encrypt
+(VeNCrypt, as TigerVNC Viewer does); RealVNC Viewer and many phone apps now work only through an SSH tunnel or on the
+device itself.
+
+**Changed**
+
+- Remote display (VNC): a viewer from the network must encrypt (VeNCrypt X509Vnc: TLS with the device's certificate, the
+  VNC password inside it), as TigerVNC Viewer does. Viewers without it (RealVNC Viewer, many phone apps) now work only on
+  the device itself or through an SSH tunnel. System > Remote shows the certificate's pin-sha256 to compare with the viewer.
+- For contributors: the job "Compare with the previous release" compares with 0.15.0 (`tools/compare/BASELINE`), not
+  0.14.0. The lists of `tools/compare/expected/` name only what changed since 0.15.0.
+- Designer: the project settings are a page of the centre tabs ("Project", Ctrl+9), next to Tags, Drivers and the others.
+  The left column (Widgets, Screens) belongs to the screen editor: it no longer stays or disappears depending on the tab chosen there.
+- Keyboard: every on-screen keyboard has a band on its inner side with the name of the field, the value being typed and a
+  ✕ that discards it; the range ("Range 20 - 120") is shown there too, no longer under the field. The Close key and the
+  echo bar are gone, the number pad's OK is two rows high, and the letter keyboard's bottom row is `◀ space ▶ OK`.
+  The keyboard no longer moves to the other edge to avoid the field. The band adds about 64 px (more with a large field font) to the keyboard's height.
+- Keyboard: a value refused at OK (outside the range, not a number, a fraction for an `int`) keeps the keyboard open
+  with the value selected (the next key replaces it), does not run the field's `on_ready` actions, and says why in red in the band. ⇧ gives one capital letter, a double tap locks capitals. The corner
+  badge is hidden while a keyboard is open.
+- Keyboard: on a number field, Clear (or ⌫ down to nothing) and then OK closed the keyboard and kept the old value
+  without a word. The keyboard now stays open and the band says in red to type a value; ✕ still closes it unchanged.
+- Keyboard: the box in the band shows the number alone; the `unit` of a `numeric_display` stands beside the box. With
+  "80 L/min" in the box it looked as if the unit had to be typed too (#650).
+- OPC UA server: SourceTimestamp is when the value was read from the PLC (or last changed on the HMI side), not when the
+  client reads. A client that wrote a node can tell that a value read back before the next PLC read is older than its write.
+
+**Added**
+
+- `bind` kinds `x`, `y` and `rotation`: a widget moves or turns with a tag value (tag × `scale` + `offset`, px or degrees,
+  round `pivot_x` / `pivot_y`). A valve that opens 0 to 100 % turns 0 to 90° with `"scale": 0.9`. The designer shows it with a
+  tried value.
+- Designer: the points of a `line` and a `polygon` shape are edited on the canvas. Select it and drag the round handle of a point;
+  Ctrl + click on a side adds a point, on a point deletes it (also in the right-click menu). The widget's box follows the points.
+- `hml_runtime --check --json`: the findings of `--check` as one JSON object (`ok`, `problems`, `items` with `level`,
+  `source`, `file`, `where`, `text`, `line`, and `rendered`), for a program or an AI that reads them and fixes the project.
+  The exit code is the same as without it.
+- Designer: a line or a polygon is drawn by clicks. "Line" / "Polygon" in the palette, a click per point, double click or
+  Enter to end (a polygon also on its first corner), Esc to drop.
+- FINS driver: `"transport": "udp"` (FINS/UDP). Node addresses default to the last byte of the IP addresses, as OMRON's
+  automatic address conversion expects; a late answer is let go.
+- `sys.health.fps`: the frames drawn per second, every 5 s like the other `sys.health.*` tags (0 while nothing on the
+  screen changes). A screen can show how fast the device draws; before, only `--stats` and the system log said it.
+- `sys.idle_s`: the seconds since the screen was last touched (or a key pressed), 0 again at a touch. A script can stop an
+  automatic demo at a touch, or go back to the first screen after a time without input. The designer offers it in tag fields.
+- `image`: an SVG file can be the `src`. It is drawn as vectors (sharp at any `zoom` and `rotation`), at the size of its
+  `<svg>` tag. `--check` says when LVGL would not show it (a comment or a byte order mark before `<svg`, the tag past the
+  first 512 bytes, `.SVG` in capitals). The designer's file chooser takes SVG too.
+- Every release has an SBOM, `tsukuraku-<version>-sbom.cdx.json` (CycloneDX 1.5): the components linked into the programs,
+  with their versions, licences, addresses and SHA-256, attested and in `SHA256SUMS.txt` like the packages. It is made by
+  `node tools/sbom.js` from the build files; CI checks it against `NOTICE`.
+- `shape`: `fill_from` (`bottom`, `top`, `left`, `right`) is the side a fill level rises from: a horizontal tank or a
+  progress shape fills from the left. The designer draws it the same.
+- `shape`: `"shape": "pie"`, a slice of the ellipse from `start_angle` to `end_angle` (degrees, 0 at the right, clockwise;
+  the same angle is the whole). Its fill level is a share of the slice: bound to a tag, it shows a share as a pie.
+- Demo project `projects/showcase35` for a 3.5" 480x320 touch screen (Raspberry Pi): a water plant drawn with shapes,
+  120 numbers updated every 100 ms, 120 animated objects, meters and a chart, recipes and settings, alarms, and an
+  auto demo that walks the screens (a touch stops it). All values are simulated.
+- SLMP driver: `"transport": "udp"` for a MELSEC port set to UDP (one request per datagram).
+
+**Security**
+
+- SECURITY.md says what to expect after a report: a first answer within 14 days, a fix as soon as it can be made, the
+  advisory (and a CVE through GitHub) once the fix is released. While the version is 0.x there are no releases with security
+  fixes alone; the support period of releases is decided at 1.0.
+
+**Fixed**
+
+- `--check --render ... --set sys.recipe.<book>.written=...`: the value was not drawn (the recipes put the tag back when
+  they started). A value given to a `sys.` tag with `--set` is now drawn.
+- Demo projects (demo, lcd35): the line on the Widgets screen was too dark to see on the dark background. It is lighter now.
+- Designer: started from Explorer, it opened behind the Explorer window. It now comes to the front.
+- System settings, Driver page: Apply saved whole-number settings (port, unit, poll interval) as decimals in
+  project.local.json (`48272.0`). They are saved as whole numbers now (`48272`). The runtime read both the same.
+- Run and deploy confirmation: a project written with other names (`ethernet_ip`, `hr`, `sawtooth` ...) asked again after
+  a Save in the designer, which only writes them in their official spelling. The two are now the same project. A project
+  that uses such names is asked about once more after this update.
+- Japanese: the list of what a project runs by itself (the designer's dialog before a run, System > Deploy on the device)
+  left the interval of a script, the days of a schedule and what it does in English (`08:00 (weekdays): writes auto_mode`).
+  They are in Japanese now (`平日 08:00`, `auto_mode に書き込む`).
+- Keyboard: after a value was typed and the keyboard closed (OK, the band's close, a press beside it), the caret
+  stayed in the field, which looked as if it were still being typed into. It goes with the keyboard now (#652).
+- Screen keyboard: the new-line key of a one-line input field now works as OK (#646).
+
 ## 0.15.0 - 2026-12-12
 
 Shapes, and a check of how the parts of a project fit together. A new `shape` widget draws rectangles, ellipses and
