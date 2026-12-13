@@ -1421,7 +1421,7 @@ How to use it:
 {
   "title": "Pump Station",
   "display": { "width": 800, "height": 480, "zoom": 1.0 },
-  "theme":   { "dark": true, "primary": "#2196f3", "secondary": "#ff9800", "font": 16 },
+  "theme":   { "dark": true, "primary": "#1976d2", "secondary": "#ff9800", "font": 16 },
   "start_screen": "main",
   "tags": [
     { "name": "temp",  "type": "float", "init": 20.0 },
