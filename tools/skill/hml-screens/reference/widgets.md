@@ -16,9 +16,9 @@ How to use bindings, actions, popups and the special widgets (alarm list, trend,
 | `button` | Button | `text` (text), `checkable` (true / false) | `{"text":"Button"}` |
 | `switch` | Switch | `checked` (true / false) | - |
 | `checkbox` | Checkbox | `text` (text), `checked` (true / false) | `{"text":"Check"}` |
-| `slider` | Slider | `min` (number — default 0), `max` (number — default 100), `value` (number — default 0) | `{"w":200,"min":0,"max":100}` |
+| `slider` | Slider | `min` (number — default 0), `max` (number — default 100), `value` (number — default 0), `write_on` (`release` / `change` — default release) | `{"w":200,"min":0,"max":100}` |
 | `bar` | Bar | `min` (number — default 0), `max` (number — default 100), `value` (number — default 0) | `{"w":200,"h":10,"min":0,"max":100}` |
-| `arc` | Arc | `min` (number — default 0), `max` (number — default 100), `value` (number — default 0), `start_angle` (number — default 135), `end_angle` (number — default 45), `rotation` (number — default 0), `adjustable` (true / false) | `{"w":130,"h":130,"min":0,"max":100}` |
+| `arc` | Arc | `min` (number — default 0), `max` (number — default 100), `value` (number — default 0), `start_angle` (number — default 135), `end_angle` (number — default 45), `rotation` (number — default 0), `adjustable` (true / false), `write_on` (`release` / `change` — default release) | `{"w":130,"h":130,"min":0,"max":100}` |
 | `led` | LED | `color` (color), `on` (true / false) | `{"w":26,"h":26,"color":"#4caf50"}` |
 | `dropdown` | Dropdown | `options` (array of texts), `selected` (number) | `{"w":160,"options":["Option 1","Option 2","Option 3"]}` |
 | `roller` | Roller | `options` (array of texts), `selected` (number — default 0), `visible_rows` (number — default 3), `infinite` (true / false) | `{"w":120,"options":["One","Two","Three"],"visible_rows":3}` |

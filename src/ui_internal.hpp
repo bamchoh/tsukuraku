@@ -216,6 +216,12 @@ struct Binding {
     // the tag (Tag::show_again), or at once when nothing was written (release()).
     bool        held_back = false;
     void        release();
+    // A slider / an arc wrote every value it passed while it was dragged - a tap on an arc wrote 4, 8, 12, 16 (#721):
+    // the PLC got values nobody chose. With write_on_release ("write_on": "release", the default) a value moved by the
+    // finger waits (pending_write) and the one it is let go at is written, at RELEASED / PRESS_LOST. Keys and an
+    // encoder have no release: each step is written. A widget deleted while held (another screen) writes nothing.
+    bool        write_on_release = false;
+    bool        pending_write = false;
     std::optional<double> vmin, vmax;     // numeric_display "min"/"max": clamp what the operator typed
     bool        commit_on_ready = false;  // data displays: write on READY (OK / Enter) only; CANCEL and DEFOCUSED show the tag again
     // A dropdown / a roller whose tag holds a value that is none of its options: it shows "? (7)", not an option
@@ -295,6 +301,7 @@ struct BindOpts {
     BindKind    natural = BindKind::Text;
     bool        natural_two_way = false;  // also used for the "text" / "value" keys of the object form
     bool        commit_on_ready = false;
+    bool        write_on_release = false; // slider / arc: written when the finger is lifted (#721)
     std::string format;                   // default "format" when the bind spec has none
     std::optional<double> vmin, vmax;
     AnimSpec*   anim = nullptr;           // add_binding(BindKind::Anim): whose "when" it is
