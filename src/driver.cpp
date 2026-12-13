@@ -869,15 +869,18 @@ const char* write_problem_text(WriteProblem why)
     }
 }
 
-bool tag_device_offline(const Tag& t)
+static bool device_offline(const Tag& t, int depth)
 {
     // (connected but not read on that connection yet: its values are the ones from before - as greyed as without one)
     const std::string name = t.device_driver();
-    if(name.empty()) return false;
-    for(Driver* d : drivers().all())
-        if(d->name() == name) return d->link_state() == 0 || (d->link_state() == 1 && !d->link_read());
+    if(!name.empty())
+        for(Driver* d : drivers().all())
+            if(d->name() == name && (d->link_state() == 0 || (d->link_state() == 1 && !d->link_read()))) return true;
+    // (a tag made from others - "from": as they are)
+    if(depth < 8) for(const Tag* s : t.sources()) if(device_offline(*s, depth + 1)) return true;
     return false;
 }
+bool tag_device_offline(const Tag& t) { return device_offline(t, 0); }
 
 std::string map_access(const json& row, const char* dflt, const char* driver, const std::string& tag)
 {

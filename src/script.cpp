@@ -113,6 +113,9 @@ struct ScriptEngine::Impl {
     // Keyed by the Tag (the store's one object per name). A tag of the HMI, a "wo" row, an MQTT subscribe are set by
     // the write: the tag shows it already, nothing is kept here.
     std::map<const Tag*, Value> run_writes;
+    // This run read a value its device has not given yet (Tag::waiting_for_device: an initial value): a tag of the HMI it
+    // writes is computed from it - its alarms wait (Tag::set_from_initial, #718). Emptied with run_writes.
+    bool        read_initial = false;
     int         lists = 0;                      // action lists open (begin_list): run_writes last until the outermost ends
     int         errors = 0;
     std::string last_error;
@@ -138,7 +141,8 @@ struct ScriptEngine::Impl {
     static int l_tag_get(lua_State* L)
     {
         const Tag* t = check_tag(L);
-        const Impl* m = self(L);
+        Impl* m = self(L);
+        if(t->waiting_for_device()) m->read_initial = true;
         const auto w = m->run_writes.find(t);
         push_value(L, w != m->run_writes.end() ? w->second : t->get());
         return 1;
@@ -178,6 +182,7 @@ struct ScriptEngine::Impl {
             // handed to the device without changing the tag (write_tag says: commanded): kept for this run's reads.
             // Set (a tag of the HMI, "wo"): the tag holds it. Not handed on (nobody took it): nothing.
             if(r.commanded) m->run_writes[t] = r.value;
+            else if(!t->fed()) t->set_from_initial(m->read_initial);      // (a tag of the HMI, set: what it was made from)
             return 0;
         }
         m->refused_said[t->name()] = r.why;
@@ -586,8 +591,8 @@ struct ScriptEngine::Impl {
         // the run's writes (run_writes) end with the outermost call - returned, failed, timed out
         struct RunWrites {
             Impl* m;
-            explicit RunWrites(Impl* x) : m(x) { if(m) m->run_writes.clear(); }
-            ~RunWrites() { if(m) m->run_writes.clear(); }
+            explicit RunWrites(Impl* x) : m(x) { if(m) { m->run_writes.clear(); m->read_initial = false; } }
+            ~RunWrites() { if(m) { m->run_writes.clear(); m->read_initial = false; } }
         } run_writes_end(depth == 0 && lists == 0 ? this : nullptr);
         if(depth == 0) {
             t_start = millis();
@@ -684,6 +689,7 @@ void ScriptEngine::clear()
     m.last_error.clear();
     m.refused_said.clear();
     m.run_writes.clear();
+    m.read_initial = false;
 }
 
 int ScriptEngine::load(const json* list, const std::string& base_dir)
@@ -817,13 +823,13 @@ bool ScriptEngine::running() const { return impl_->depth > 0; }
 void ScriptEngine::begin_list()
 {
     Impl& m = *impl_;
-    if(m.lists++ == 0 && m.depth == 0) m.run_writes.clear();
+    if(m.lists++ == 0 && m.depth == 0) { m.run_writes.clear(); m.read_initial = false; }
 }
 
 void ScriptEngine::end_list()
 {
     Impl& m = *impl_;
-    if(m.lists > 0 && --m.lists == 0 && m.depth == 0) m.run_writes.clear();
+    if(m.lists > 0 && --m.lists == 0 && m.depth == 0) { m.run_writes.clear(); m.read_initial = false; }
 }
 
 void ScriptEngine::note_write(const Tag& tag, const WriteResult& r)

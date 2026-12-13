@@ -31,8 +31,16 @@ std::set<std::string> s_old_advised;                     // ... whose slow round
 // not answer: "No connection" to the end of the episode, not a line that changes at every try)
 std::map<std::string, uint64_t> s_reading;
 
+// The tag, or one it is made from ("from", Tag::sources: #718), is in the set
+bool in_or_from(const std::set<const Tag*>& set, const Tag& t, int depth = 0)
+{
+    if(set.count(&t)) return true;
+    if(depth < 8) for(const Tag* s : t.sources()) if(in_or_from(set, *s, depth + 1)) return true;
+    return false;
+}
+
 // The tag is read by a driver (by a unit of it) whose values are old now.
-bool old_tag(const Tag& t) { return s_old_tags.count(&t) > 0; }
+bool old_tag(const Tag& t) { return in_or_from(s_old_tags, t); }
 
 // "'line'" / "'line' unit 2" / "'line' units 1, 2, 4" - for the log (one line a driver)
 std::string old_part(const std::string& driver, const std::vector<int>& units)
@@ -97,11 +105,14 @@ void comm_watch_configure(const json* comm_warning, const json* reopen_min)
     s_text.clear();
 }
 
-std::string comm_device_down(const Tag& t, const std::vector<std::string>& down)
+static std::string device_down(const Tag& t, const std::vector<std::string>& down, int depth)
 {
     const std::string d = t.device_driver();
-    return !d.empty() && std::find(down.begin(), down.end(), d) != down.end() ? d : std::string();
+    if(!d.empty() && std::find(down.begin(), down.end(), d) != down.end()) return d;
+    if(depth < 8) for(const Tag* s : t.sources()) if(std::string n = device_down(*s, down, depth + 1); !n.empty()) return n;
+    return std::string();
 }
+std::string comm_device_down(const Tag& t, const std::vector<std::string>& down) { return device_down(t, down, 0); }
 
 void comm_watch_poll(uint32_t now)
 {
@@ -223,7 +234,7 @@ void comm_watch_poll(uint32_t now)
     set_tag("sys.comm.no_value", Value::number(static_cast<double>(s_no_value.size()), TagType::Int));
     set_tag("sys.comm.no_value_tags", Value::string(none_names));
     // (the tag's device is away - for longer than the grace time: a short drop does not un-suppress an alarm)
-    const size_t unchecked = alarms().watch_unchecked([](const Tag& t) { return s_no_value.count(&t) > 0; }, [&](const Tag& t) {
+    const size_t unchecked = alarms().watch_unchecked([](const Tag& t) { return in_or_from(s_no_value, t); }, [&](const Tag& t) {
         return !comm_device_down(t, down_names).empty();
     }, [](const Tag& t) { return old_tag(t); });
 
@@ -284,10 +295,10 @@ void comm_watch_poll(uint32_t now)
     for(const BadgeLine& l : lines) s_text += (s_text.empty() ? "" : "\n") + l.text;
     if(!s_badge_on) { lines.clear(); problems.clear(); }
     badge_set(BadgeSource::Comm, std::move(lines), problems, now);
-    ui().show_stale([](const Tag& t) { return tag_device_offline(t) || s_no_value.count(&t) > 0 || old_tag(t); });
+    ui().show_stale([](const Tag& t) { return tag_device_offline(t) || in_or_from(s_no_value, t) || old_tag(t); });
 }
 
-bool tag_no_value(const Tag& t) { return s_no_value.count(&t) > 0; }
+bool tag_no_value(const Tag& t) { return in_or_from(s_no_value, t); }
 bool tag_values_old(const Tag& t) { return old_tag(t); }
 
 void comm_watch_start()

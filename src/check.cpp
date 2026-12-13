@@ -678,6 +678,7 @@ std::vector<CheckProblem> check_project(const std::string& path, std::vector<std
     check_tag_devices(c, root);
     check_simulation(c, root, from_device);
     check_script_writes(c, root, from_device);
+    check_tag_from(c, root, from_device);
 
     // the screens are read first (their names are needed for goto / popup), and looked at last
     std::vector<Screen> screens;

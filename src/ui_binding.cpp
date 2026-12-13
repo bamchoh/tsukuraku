@@ -620,7 +620,7 @@ void Ui::Impl::parse_animate(lv_obj_t* obj, Widget wk, const json& w)
 inline namespace ui_detail {
 bool binding_shows_stale(const Binding& b)
 {
-    return (b.tag && b.tag->fed()) || (b.cmp_tag && b.cmp_tag->fed());
+    return (b.tag && b.tag->follows_device()) || (b.cmp_tag && b.cmp_tag->follows_device());
 }
 // ---- the stale look
 // Greyed, not translucent: every colour of the widget and of what is in it goes some of the way to grey. With an

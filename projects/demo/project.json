@@ -57,6 +57,11 @@
     },
     {
       "name": "state_text",
+      "from": [
+        "run",
+        "speed_pv",
+        "speed_sp"
+      ],
       "type": "string",
       "init": "Idle"
     },
@@ -110,6 +115,11 @@
     },
     {
       "name": "pump_state",
+      "from": [
+        "run",
+        "speed_pv",
+        "speed_sp"
+      ],
       "type": "int",
       "init": 0,
       "min": 0,

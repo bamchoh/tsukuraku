@@ -1402,6 +1402,13 @@ How to use it:
   When a value outside the range is read, a warning goes to the log once per tag. A `string` tag holds 4096 bytes (UTF-8) at most, whoever writes it: a longer text is cut at a whole character (a warning once per tag).
 - `screens` takes file paths (relative to project.json), or screen objects written in place.
 - **One tag, one device.** A tag is in the table of one driver, once: one row of one PLC driver's `map` (Modbus, SLMP, FINS, S7, EtherNet/IP, the OPC UA client) or one MQTT `subscribe`. That driver is the tag's device: a write of the tag goes to it (an MQTT `subscribe` takes none: the value written stays in the HMI), and its value is greyed while it is away. A tag read by two drivers, read by one and written by another, subscribed from MQTT and in a PLC's `map`, or in two rows of one table is a `--check` problem (and one of the designer's problem list) - the switched-off drivers count too, since System > Driver switches them on. An MQTT `publish` of a PLC tag and the OPC UA server are fine: they pass the tag on. To get a value from one device to another, give each its own tag and copy it with a `transfers` entry or a script.
+- **A tag made from others (`from`).** A tag of the HMI that a script computes from tags a device reads names them: `{ "name": "flow_total", "from": ["flow"] }`
+  for `tag.flow_total = tag.flow * 60`. It counts as they do: greyed while one of them is (no connection, no value, old values), its alarms not checked then
+  ("Alarms not checked"), and its alarms wait for their first values at a start. A chain (`a` from `b` from `c`) is followed. Without `from` the tag stayed
+  bright on a value made from an old one. Leave it out when the script only decides with the device's tag (`if tag.auto then tag.sp = 50 end`). `--check` and
+  the designer advise `from` for a tag a script writes after reading a device's tag, and say a name that is no tag or a ring. An alarm on a tag a script wrote
+  in a run that read a value its device has not given yet (an initial value, at the start) waits as an alarm on a PLC's tag does, with or without `from`,
+  until a run that read only the machine's values writes it again (0.16.0 and before raised it from the initial values at every start).
 
 ### Simulation (`simulation`)
 

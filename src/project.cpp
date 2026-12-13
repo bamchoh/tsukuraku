@@ -464,6 +464,20 @@ bool Project::load(const std::string& path)
             if(tags().create(*name, type, &init, has_limits, min, max)) n++;
         }
         HML_INFO("%d tags created", n);
+        // "from": the tags each is made from (Tag::sources, #718) - once all are there
+        for(const json& tj : *tag_list) {
+            const json* from = jget(tj, "from");
+            Tag* made = tags().find(jstr(tj, "name", ""));
+            if(!made) continue;
+            std::vector<const Tag*> sources;
+            if(!from) { made->set_sources({}); continue; }
+            for(const json& f : from->is_array() ? *from : json::array({ *from })) {
+                const Tag* s = f.is_string() ? tags().find(f.get<std::string>()) : nullptr;
+                if(s && s != made) sources.push_back(s);
+                else HML_WARN("tag '%s': \"from\" %s is not another tag (left out)", made->name().c_str(), json_text(f).c_str());
+            }
+            made->set_sources(std::move(sources));
+        }
     }
     // sys.date / sys.time / sys.datetime (clock_tags.hpp)
     poll_clock_tags();

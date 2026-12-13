@@ -258,6 +258,12 @@ Memory is up to 32 MB for all scripts together (the script that exceeds it fails
   To know the PLC took it, read it in a later run. A tag of the HMI or a `"wo"` row changes at once. When the equipment cannot take it now (no connection, not read yet
   since the start, a row with `"access": "ro"` or outside `write_ranges`), the write is not made and it is no error: the tag keeps its value
   (read it back to know), the script goes on, the log says it once per tag and the screen shows "Not sent" (not at the start). **Do not write values that the equipment owns (the actual temperature and the like) from a script** ("Moving values without equipment" below is a different matter).
+- **A tag of the HMI that a script computes from tags a device reads gets `"from"`** (the tags it is made from):
+  `{ "name": "flow_total", "type": "float", "from": ["flow"] }` for `tag.flow_total = tag.flow * 60`. Then it is greyed while `flow` is
+  (no connection, no value, old values), and its alarms are not checked then. Without it, `flow_total` stays bright on a value made from an
+  old one. Leave it out when the script only decides with the PLC's tag (`if tag.auto then tag.sp = 50 end`: 50 is right without the PLC).
+  `--check` advises it for a tag a script writes after reading a device's tag. An alarm on a tag a script wrote from a value the PLC has not
+  given yet (at the start) waits for that value, with or without `"from"`.
 - Scripts run in `--check --render` too (periodic ones run a few times before rendering).
 
 ## Date and time

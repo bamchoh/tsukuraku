@@ -66,6 +66,7 @@ struct Alarm {
     std::string acked_by, value;
     bool        held = false;               // active at the last stop, not by the tag's first value: kept (see start)
     bool        settling = false;           // raised by the initial value of a tag no driver reads: waits kSettleMs (start)
+    bool        waited = false;             // held while its tags waited (Impl::waiting): looked at as soon as they do not
     // the alarm of a held button's "held_feedback" (held_feedback.hpp): its tag is ON while nobody holds the button
     bool        held_watch = false;
     bool        pressed = false;            // ... a widget that names its tag is held now (Alarms::set_held)
@@ -325,8 +326,11 @@ struct Alarms::Impl {
 
     void update(Alarm& a)
     {
-        if(waiting(a)) { a.held = true; return; }   // (a write of the HMI side, an initial value: not the machine's)
+        // (a write of the HMI side, an initial value: not the machine's. A tag a script wrote from initial values (#718)
+        // may be written again with the same value once they came - no change is told: watch_unchecked looks)
+        if(waiting(a)) { a.held = true; a.waited = true; return; }
         a.held = false;                         // (a value came: the alarm follows it from now on)
+        a.waited = false;
         a.settling = false;
         if(a.not_a_number()) {
             a.pending = false;
@@ -487,7 +491,7 @@ struct Alarms::Impl {
     {
         // read from a PLC that has not answered yet: as it was at the last stop until it does (an active alarm was
         // recorded "cleared" 10 s after a start with the PLC away; an alarm true on the initial value was "raised")
-        if(waiting(a)) { a.held = true; return; }
+        if(waiting(a)) { a.held = true; a.waited = !device_read(a); return; }
         const bool now = a.evaluate() && !a.blocked();
         if(now == a.active) return;
         if(a.active && !now) { a.held = true; return; }
@@ -498,6 +502,27 @@ struct Alarms::Impl {
         update(a);
     }
     static constexpr uint32_t kSettleMs = 1500;
+
+    // The hold timer: looks at the held alarms until none is (started by load)
+    void watch_held()
+    {
+        if(hold_timer || std::none_of(items.begin(), items.end(), [](const auto& a) { return a->held; })) return;
+        hold_timer = lv_timer_create([](lv_timer_t* t) {
+            Impl* mp = static_cast<Impl*>(lv_timer_get_user_data(t));
+            bool still = false;
+            Impl::Batch all_at_once(*mp);
+            for(auto& a : mp->items) {
+                if(!a->held) continue;
+                if(Impl::waiting(*a)) { still = true; continue; }                  // the PLC: as long as it takes
+                // a value came from the PLC (also one equal to the initial value: no change was told), the tags it waited
+                // for came (a script's result, "from": #718), or, for a tag that no driver reads, kHoldMs passed without
+                // a value: what the tag says now
+                if(a->waited || Impl::device_read(*a) || lv_tick_elaps(mp->hold_since) >= (a->settling ? Impl::kSettleMs : Impl::kHoldMs)) { a->settling = false; mp->update(*a); }
+                else still = true;
+            }
+            if(!still) { mp->hold_timer = nullptr; lv_timer_delete(t); }
+        }, 250, this);
+    }
 
     // A shelving never ends later than its own length from now. With the clock set back (a dead battery and then
     // NTP, a hand in the settings, a restore on another day) "until" lay as far ahead as the clock went back: an
@@ -732,23 +757,8 @@ int Alarms::load(const json* section, const std::string& base_dir, bool read_onl
             mp->watch_links();
             for(auto& a : mp->items) if(a->pending && !a->held) mp->update(*a);
         }, 200, &m);
-    if(std::any_of(m.items.begin(), m.items.end(), [](const auto& a) { return a->held; })) {
-        m.hold_since = lv_tick_get();
-        m.hold_timer = lv_timer_create([](lv_timer_t* t) {
-            Impl* mp = static_cast<Impl*>(lv_timer_get_user_data(t));
-            bool still = false;
-            Impl::Batch all_at_once(*mp);
-            for(auto& a : mp->items) {
-                if(!a->held) continue;
-                if(Impl::waiting(*a)) { still = true; continue; }                  // the PLC: as long as it takes
-                // a value came from the PLC (also one equal to the initial value: no change was told), or, for a tag
-                // that no driver reads, kHoldMs passed without a value: what the tag says now
-                if(Impl::device_read(*a) || lv_tick_elaps(mp->hold_since) >= (a->settling ? Impl::kSettleMs : Impl::kHoldMs)) { a->settling = false; mp->update(*a); }
-                else still = true;
-            }
-            if(!still) { mp->hold_timer = nullptr; lv_timer_delete(t); }
-        }, 250, &m);
-    }
+    m.hold_since = lv_tick_get();
+    m.watch_held();
     m.changed();
     // (review 3 SAF-10: "recording to alarm.db" right after "not recorded")
     if(m.db.is_open()) HML_INFO("alarms: %d defined, recording to '%s'", static_cast<int>(m.items.size()), cfg.path.c_str());
@@ -923,7 +933,13 @@ void Alarms::set_clock(std::function<int64_t()> now_ms) { impl_->clock = std::mo
 int64_t Alarms::now_ms() const { return impl_->now(); }
 
 // The tag's device (the driver whose connection is away)
-static std::string away_name(const Tag& t) { return t.device_driver(); }
+// The tag's device (the driver whose connection is away) - of a tag it is made from ("from", #718) for one that has none
+static std::string away_name(const Tag& t, int depth = 0)
+{
+    if(std::string d = t.device_driver(); !d.empty()) return d;
+    if(depth < 8) for(const Tag* s : t.sources()) if(std::string d = away_name(*s, depth + 1); !d.empty()) return d;
+    return std::string();
+}
 
 size_t Alarms::watch_unchecked(const std::function<bool(const Tag&)>& no_value, const std::function<bool(const Tag&)>& away,
                                const std::function<bool(const Tag&)>& old)
@@ -939,6 +955,9 @@ size_t Alarms::watch_unchecked(const std::function<bool(const Tag&)>& no_value, 
         return nullptr;
     };
     for(auto& a : m.items) {
+        // held while its tags waited, after the hold timer of the start (a script wrote its tag from initial values,
+        // #718): looked at once they do not
+        if(a->held && a->waited && !Impl::waiting(*a)) m.update(*a);
         const Tag* none = first(*a, no_value);
         const Tag* gone = none ? nullptr : first(*a, away);
         const Tag* aged = none || gone ? nullptr : first(*a, old);

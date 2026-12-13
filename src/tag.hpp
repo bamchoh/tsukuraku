@@ -176,8 +176,10 @@ public:
 
     // Read from a PLC by a driver: until the first value comes (set_from_device), what the tag holds is its initial value,
     // not the machine's - alarms wait for it (an alarm raised or cleared on that value was false).
+    // Also a tag made from such tags ("from", below) while one of them waits, and a tag a script wrote in a run that read
+    // such a value (set_from_initial): its value is computed from initial values, not the machine's (#718).
     void set_device_fed(bool on) { device_fed_ = on; }
-    bool waiting_for_device() const { return device_fed_ && !device_seen_; }
+    bool waiting_for_device() const;
     bool device_fed() const { return device_fed_; }
     // The device refuses to give this tag's value (a Modbus exception, an address / a name the PLC does not have): what
     // the tag holds is not the machine's. Set by the driver at every refused read, taken back by the next value
@@ -228,6 +230,20 @@ public:
     // A tag one PLC driver reads and writes (the common case; "" = neither)
     void set_device_driver(const std::string& name) { set_device({ name, !name.empty(), !name.empty() }); }
 
+    // "from": the tags this one is made from - a script's result (flow_total = flow * 60), of tags a device reads (#718).
+    // It counts as they do: greyed while one of them is (no connection, no value, old values), its alarms not checked
+    // then, and waiting for their first values. A tag of the HMI had none of that: an alarm on flow_total was raised from
+    // the initial value of flow at every start, and the screen showed it bright while the PLC was away. Set at a load,
+    // before the drivers start; read on any thread after that. A chain (a from b from c) is followed 8 deep.
+    void set_sources(std::vector<const Tag*> s) { sources_ = std::move(s); }
+    const std::vector<const Tag*>& sources() const { return sources_; }
+    // what greys it: a device, or tags it is made from
+    bool follows_device() const { return fed() || !sources_.empty(); }
+    // A script wrote this tag (of the HMI) in a run that had read a value its device had not given yet (an initial
+    // value): the alarms on it wait as they wait for the device, until a run that read only values of the machine
+    // writes it again (script.cpp; #718). With or without "from".
+    void set_from_initial(bool on) { from_initial_ = on; }
+
 private:
     friend class TagStore;
     struct Subscriber { SubGroup group; Callback cb; bool commands = false; };
@@ -248,6 +264,9 @@ private:
     std::atomic<bool> range_reported_{ false };   // set_from_device: out-of-limits warning given
     std::atomic<bool> device_fed_{ false }, device_seen_{ false };   // see waiting_for_device()
     std::atomic<bool> device_refused_{ false };                      // see set_device_refused()
+    std::atomic<bool> from_initial_{ false };                        // see set_from_initial()
+    std::vector<const Tag*> sources_;                                // see set_sources()
+    bool waiting(int depth) const;
     std::atomic<bool> nan_reported_{ false };                        // set(): "not a number" said once
     mutable std::mutex device_lock_;                                 // (guards the pointer only: what it points at never changes)
     std::shared_ptr<const Device> device_ = std::make_shared<const Device>();

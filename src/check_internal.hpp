@@ -140,6 +140,7 @@ void check_driver_maps(Checker& c, const json& root, std::map<std::string, FromD
 void check_tag_devices(Checker& c, const json& root);
 void check_simulation(Checker& c, const json& root, const std::map<std::string, FromDevice>& from_device);
 void check_script_writes(Checker& c, const json& root, const std::map<std::string, FromDevice>& from_device);
+void check_tag_from(Checker& c, const json& root, const std::map<std::string, FromDevice>& from_device);
 // check_screens.cpp
 bool bind_writes(const json& w, const std::string& kind, const json& spec);       // does the widget write the tag of this binding
 void read_screens(Checker& c, const json& root, const std::string& pj, std::vector<Screen>& screens, std::vector<std::string>* screen_names);
