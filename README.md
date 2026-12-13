@@ -1201,6 +1201,9 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
 
   The private keys are not encrypted: anybody who can read these files can pose as that end. Deleting `device.*` or
   `designer.*` gives a new identity, which the other end has to accept again.
+  Only the access rights protect them (the owner alone: `0600` on Linux; on Windows the user who runs the program). Somebody who takes
+  the SD card out of a Raspberry Pi reads them, and the device key is also the certificate of the encrypted remote display (VNC).
+  Keep the device where it cannot be opened, and delete the keys of a device or a PC that is given away. Encrypting them: #629.
 - The project always becomes the one the target runs.
 - **Replacing the runtime itself** ("send runtime"; `--runtime <file>` on the command line): when it arrives the target shows it
   (who sent it, its size); **Install** puts it in place, **Reject** changes nothing. Nothing of it runs before Install is pressed.
