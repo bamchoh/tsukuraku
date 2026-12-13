@@ -167,21 +167,13 @@
    "type": "image",
    "x": 206,
    "y": 106,
-   "src": "assets/line/m_mixer.png",
-   "on_click": {
-    "action": "goto",
-    "screen": "equip_mixer"
-   }
+   "src": "assets/line/m_mixer.png"
   },
   {
    "type": "image",
    "x": 581,
    "y": 259,
-   "src": "assets/line/m_cooling.png",
-   "on_click": {
-    "action": "goto",
-    "screen": "equip_cooling"
-   }
+   "src": "assets/line/m_cooling.png"
   },
   {
    "type": "image",
@@ -204,61 +196,37 @@
    "type": "image",
    "x": 62,
    "y": 83,
-   "src": "assets/line/m_feeder.png",
-   "on_click": {
-    "action": "goto",
-    "screen": "equip_feeder"
-   }
+   "src": "assets/line/m_feeder.png"
   },
   {
    "type": "image",
    "x": 235,
    "y": 174,
-   "src": "assets/line/m_divider.png",
-   "on_click": {
-    "action": "goto",
-    "screen": "equip_divider"
-   }
+   "src": "assets/line/m_divider.png"
   },
   {
    "type": "image",
    "x": 307,
    "y": 178,
-   "src": "assets/line/m_proofing.png",
-   "on_click": {
-    "action": "goto",
-    "screen": "equip_proofing"
-   }
+   "src": "assets/line/m_proofing.png"
   },
   {
    "type": "image",
    "x": 401,
    "y": 254,
-   "src": "assets/line/m_oven.png",
-   "on_click": {
-    "action": "goto",
-    "screen": "equip_oven"
-   }
+   "src": "assets/line/m_oven.png"
   },
   {
    "type": "image",
    "x": 610,
    "y": 361,
-   "src": "assets/line/m_slicer.png",
-   "on_click": {
-    "action": "goto",
-    "screen": "equip_slicer"
-   }
+   "src": "assets/line/m_slicer.png"
   },
   {
    "type": "image",
    "x": 692,
    "y": 392,
-   "src": "assets/line/m_packaging.png",
-   "on_click": {
-    "action": "goto",
-    "screen": "equip_packaging"
-   }
+   "src": "assets/line/m_packaging.png"
   },
   {
    "type": "image",
@@ -450,11 +418,7 @@
    "type": "image",
    "x": 62,
    "y": 83,
-   "src": "assets/line/f_feeder.png",
-   "on_click": {
-    "action": "goto",
-    "screen": "equip_feeder"
-   }
+   "src": "assets/line/f_feeder.png"
   },
   {
    "type": "image",
@@ -466,31 +430,19 @@
    "type": "image",
    "x": 235,
    "y": 174,
-   "src": "assets/line/f_divider.png",
-   "on_click": {
-    "action": "goto",
-    "screen": "equip_divider"
-   }
+   "src": "assets/line/f_divider.png"
   },
   {
    "type": "image",
    "x": 307,
    "y": 178,
-   "src": "assets/line/f_proofing.png",
-   "on_click": {
-    "action": "goto",
-    "screen": "equip_proofing"
-   }
+   "src": "assets/line/f_proofing.png"
   },
   {
    "type": "image",
    "x": 401,
    "y": 254,
-   "src": "assets/line/f_oven.png",
-   "on_click": {
-    "action": "goto",
-    "screen": "equip_oven"
-   }
+   "src": "assets/line/f_oven.png"
   },
   {
    "type": "image",
@@ -502,21 +454,13 @@
    "type": "image",
    "x": 610,
    "y": 361,
-   "src": "assets/line/f_slicer.png",
-   "on_click": {
-    "action": "goto",
-    "screen": "equip_slicer"
-   }
+   "src": "assets/line/f_slicer.png"
   },
   {
    "type": "image",
    "x": 692,
    "y": 392,
-   "src": "assets/line/f_packaging.png",
-   "on_click": {
-    "action": "goto",
-    "screen": "equip_packaging"
-   }
+   "src": "assets/line/f_packaging.png"
   },
   {
    "type": "image",
@@ -783,9 +727,9 @@
   {
    "type": "panel",
    "x": 91,
-   "y": 116,
+   "y": 107,
    "w": 96,
-   "h": 30,
+   "h": 48,
    "scrollable": false,
    "style": {
     "bg_color": "#3b4a5e",
@@ -858,9 +802,9 @@
   {
    "type": "panel",
    "x": 235,
-   "y": 121,
+   "y": 112,
    "w": 96,
-   "h": 30,
+   "h": 48,
    "scrollable": false,
    "style": {
     "bg_color": "#3b4a5e",
@@ -932,10 +876,10 @@
   },
   {
    "type": "panel",
-   "x": 264,
-   "y": 213,
+   "x": 246,
+   "y": 204,
    "w": 96,
-   "h": 30,
+   "h": 48,
    "scrollable": false,
    "style": {
     "bg_color": "#3b4a5e",
@@ -1008,9 +952,9 @@
   {
    "type": "panel",
    "x": 350,
-   "y": 238,
+   "y": 229,
    "w": 96,
-   "h": 30,
+   "h": 48,
    "scrollable": false,
    "style": {
     "bg_color": "#3b4a5e",
@@ -1082,10 +1026,10 @@
   },
   {
    "type": "panel",
-   "x": 451,
-   "y": 288,
+   "x": 456,
+   "y": 279,
    "w": 96,
-   "h": 30,
+   "h": 48,
    "scrollable": false,
    "style": {
     "bg_color": "#3b4a5e",
@@ -1158,9 +1102,9 @@
   {
    "type": "panel",
    "x": 613,
-   "y": 312,
+   "y": 303,
    "w": 96,
-   "h": 30,
+   "h": 48,
    "scrollable": false,
    "style": {
     "bg_color": "#3b4a5e",
@@ -1233,9 +1177,9 @@
   {
    "type": "panel",
    "x": 638,
-   "y": 404,
+   "y": 395,
    "w": 96,
-   "h": 30,
+   "h": 48,
    "scrollable": false,
    "style": {
     "bg_color": "#3b4a5e",
@@ -1307,10 +1251,10 @@
   },
   {
    "type": "panel",
-   "x": 728,
-   "y": 439,
+   "x": 744,
+   "y": 430,
    "w": 96,
-   "h": 30,
+   "h": 48,
    "scrollable": false,
    "style": {
     "bg_color": "#3b4a5e",
@@ -1690,7 +1634,7 @@
       "font": 14,
       "text_color": "#91a0b4"
      },
-     "text": "Tap a machine for its details.",
+     "text": "Tap a name tag for its details.",
      "x": 0,
      "y": 496
     }

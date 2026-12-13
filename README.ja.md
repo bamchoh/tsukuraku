@@ -672,7 +672,7 @@ python tools\modbus_server.py --port 5020
 `renders/` に全画面の画像、`renders/demo.gif` に動いているところの録画があります。
 **Live** の画面は、`projects/factory` のようにラインを斜め上から見たものです。パンが工程ごとに形を変え（生地、分割、発酵、焼成、スライス）、
 ミキサーが回り、冷却機のファンが回り、ヒーターが入っている間はオーブンが光り、設備ごとのランプと名札が状態に合わせて変わります
-（触れると詳細が開きます）。絵と画面は `tools/gen_bakery_line.py`（Pillow）が描いています（factory の `tools/gen_factory_demo.py` と同じやり方）。
+（名札に触れると詳細が開きます）。絵と画面は `tools/gen_bakery_line.py`（Pillow）が描いています（factory の `tools/gen_factory_demo.py` と同じやり方）。
 
 ![BAKERY LINE: 画面を操作しているところ](projects/bakery/renders/demo.gif)
 
@@ -782,7 +782,7 @@ usability (3 found; dpi 130 (assumed: set display.dpi to the panel's): press 48 
 | 規則 | 見つけるもの |
 | --- | --- |
 | `small` | 指より小さい、押す部品。文字ありは 9.4 x 15.6 mm（130 dpi で 48 x 80 px）、記号や画像だけなら 9.4 x 9.4 mm。`switch`、`checkbox`、`slider`、`arc`、`roller` は短い辺で測る |
-| `close` | 1.5 mm（8 px）より近い、押す部品の 2 つ。1 つのタグで同時には出ない 2 つ（同じタグの `visible` / `hidden` で入れ替わる、同じ場所の Start と Stop）は比べない |
+| `close` | 1.5 mm（8 px）より近い、押す部品の 2 つ。1 つのタグで同時には出ない 2 つ（同じタグの `visible` / `hidden` で入れ替わる、同じ場所の Start と Stop）、押すと同じことをする 2 つ（`on_click` が同じ）、`visible` の連動で出て相手を丸ごと覆う層も比べない |
 | `danger` | 止める・リセットする・消す部品が、ほかの押す部品から 4.7 mm（24 px）より近い。危ない部品は、部品の `"usability": { "danger": true }`、なければ `exit` / `restart`、なければタグに書く操作と単語（stop、reset、delete、clear、停止、リセット、削除 …）で見分ける。確認のポップアップを開くもの、長押しだけで動くものは除く |
 | `colour` | 色だけがタグに従う部品（ランプ、`bg_color` の map）。そのタグを、部品自身、その中、上、隣（同じパネルの 2 mm 以内のラベル）のどれも、ほかの形で出していない |
 | `contrast` | 文字と背景の明暗の比が 4.5 : 1 未満（24 px 以上は 3 : 1）。WCAG の比で、`map` の色ごと、チェックした状態のボタン、半透明のパネルは見えるとおりに測る。無効の部品は除く。背景が画像やグラデーションなら「測っていない」と出す |

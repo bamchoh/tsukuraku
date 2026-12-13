@@ -672,7 +672,7 @@ the `simulation` section moves the values (the screens say SIMULATION), and stop
 `renders/` has a picture of every screen and `renders/demo.gif` a recording of it running.
 The **Live** screen shows the line from diagonally above, like `projects/factory`: the bread changes from station to station (dough, pieces, risen, baked,
 sliced), the mixer turns, the fans of the cooler spin, the oven glows while its heater is on, and each machine's lamp and name tag follow its state
-(tap one for its details). Its pictures and the screen are drawn by `tools/gen_bakery_line.py` (Pillow), as `tools/gen_factory_demo.py` does for the factory.
+(tap a name tag for the details). Its pictures and the screen are drawn by `tools/gen_bakery_line.py` (Pillow), as `tools/gen_factory_demo.py` does for the factory.
 
 ![BAKERY LINE: operating the screens](projects/bakery/renders/demo.gif)
 
@@ -782,7 +782,7 @@ usability (3 found; dpi 130 (assumed: set display.dpi to the panel's): press 48 
 | Rule | What it finds |
 | --- | --- |
 | `small` | A widget to press smaller than a finger: 9.4 x 15.6 mm (48 x 80 px at 130 dpi) with a text, 9.4 x 9.4 mm with a symbol or a picture only; a `switch`, `checkbox`, `slider`, `arc`, `roller` by its short side |
-| `close` | Two widgets to press less than 1.5 mm (8 px) apart. Two that one tag never shows together (a Start and a Stop in one place, shown by `visible` / `hidden` on the same tag) are not compared |
+| `close` | Two widgets to press less than 1.5 mm (8 px) apart. Two that one tag never shows together (a Start and a Stop in one place, shown by `visible` / `hidden` on the same tag) are not compared, nor two that do the same when pressed (same `on_click`), nor a layer shown by a `visible` bind over the whole of the other |
 | `danger` | A widget that stops, resets or deletes, less than 4.7 mm (24 px) from another widget to press. Dangerous: `"usability": { "danger": true }` on the widget; else `exit` / `restart`; else a word (stop, reset, delete, clear, 停止, リセット, 削除 ...) with an action that writes a tag. Not when it opens a popup to confirm or acts on a long press only |
 | `colour` | A widget whose colour follows a tag (a lamp, a `bg_color` map) while nothing else on it, in it, over it or beside it (a label in the same panel within 2 mm) shows that tag |
 | `contrast` | A text against what is behind it under 4.5 : 1 (3 : 1 from 24 px) - the WCAG ratio, with each colour of a `map`, a checked button, half-transparent panels as they look. Not a disabled widget. A picture or a gradient behind: "not checked" |

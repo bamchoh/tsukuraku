@@ -102,6 +102,28 @@ TEST_CASE("usability: close - two widgets to press under 8 px apart; one of a St
     CHECK(count_rule(fs, "close") == 1);
 }
 
+TEST_CASE("usability: close - not two widgets that do the same when pressed, nor a layer shown by a bind over the whole of one")
+{
+    Runtime rt;
+    rt.tag("demo", TagType::Bool, 0);
+    const auto fs = look_at(R"j({ "name": "s", "scrollable": false, "children": [
+        { "type": "button", "x": 10, "y": 10, "w": 100, "h": 60, "text": "P", "on_click": { "action": "goto", "screen": "a" } },
+        { "type": "button", "x": 10, "y": 10, "w": 100, "h": 60, "text": "Q", "on_click": { "action": "goto", "screen": "a" } },
+        { "type": "button", "x": 10, "y": 100, "w": 100, "h": 60, "text": "R", "on_click": { "action": "goto", "screen": "a" } },
+        { "type": "button", "x": 114, "y": 100, "w": 100, "h": 60, "text": "S", "on_click": { "action": "goto", "screen": "b" } },
+        { "type": "panel", "x": 0, "y": 0, "w": 320, "h": 240, "style": { "bg_opa": 0 },
+          "bind": { "visible": "demo" }, "on_click": { "action": "set", "tag": "demo", "value": false } } ] })j");
+    CHECK(text_of(fs, "/children/0", "close") == "");             // (both go to "a")
+    CHECK(text_of(fs, "/children/2", "close") == "4 px (0.8 mm) from \"S\" - 8 px (1.6 mm) between two widgets to press");
+    CHECK(count_rule(fs, "close") == 1);                          // (the layer over everything: not compared)
+
+    // the same layer without a bind: always on top of the buttons, said
+    const auto fs2 = look_at(R"j({ "name": "s2", "scrollable": false, "children": [
+        { "type": "button", "x": 10, "y": 10, "w": 100, "h": 60, "text": "P" },
+        { "type": "panel", "x": 0, "y": 0, "w": 320, "h": 240, "style": { "bg_opa": 0 }, "on_click": { "action": "goto", "screen": "a" } } ] })j");
+    CHECK(count_rule(fs2, "close") == 1);
+}
+
 TEST_CASE("usability: danger - Stop beside Start; not a goto named Reset, not behind a confirm or a long press; the widget's own mark")
 {
     Runtime rt;
