@@ -1813,7 +1813,8 @@ TEST_CASE("modbus_tcp: the flow's classification - an exception and 0x0B are ref
     CHECK(tagv("online") == 1);
     CHECK_FALSE(a->device_refused());
     srv.gateway_silent_unit = -1;
-    REQUIRE(wait_for([&] { return !b->device_refused(); }));
+    // (the driver gives the tag its value, then says it - the line comes a moment after the tag: wait for it, #585)
+    REQUIRE(wait_for([&] { return !b->device_refused() && log.count("unit 2 answers again") >= 1; }));
     CHECK(d->not_answering().empty());
     CHECK(log.count("unit 2 answers again") == 1);
     CHECK(srv.connections == 1);
@@ -1901,7 +1902,8 @@ TEST_CASE("modbus_tcp: a gateway's unit that does not answer is greyed and named
     CHECK(g.srv.connections == 1);
     // it answers again: its value comes back, the badge clears
     g.srv.silent_unit = -1;
-    REQUIRE(wait_for([&] { return !g.b->device_refused() && tagv("b") == 222; }));
+    // (the driver gives the tag its value, then says it - the line comes a moment after the tag: wait for it, #585)
+    REQUIRE(wait_for([&] { return !g.b->device_refused() && tagv("b") == 222 && g.log.count("unit 2 answers again") >= 1; }));
     CHECK(g.d->not_answering().empty());
     CHECK(g.log.count("unit 2 answers again") == 1);
     CHECK(g.srv.connections == 1);

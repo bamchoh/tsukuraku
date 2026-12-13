@@ -673,7 +673,8 @@ TEST_CASE("modbus_rtu / modbus_ascii: a unit that answers writes but not reads s
 
         // it answers reads again: said once, its value is read, it is written again
         t.line.s.unit2_reads_off = false;
-        REQUIRE(wait_for([&] { beat_on(); return !t.b->device_refused(); }));
+        // (the driver gives the tag its value, then says it: wait for the line too, #585)
+        REQUIRE(wait_for([&] { beat_on(); return !t.b->device_refused() && said(g_unit_again_said) >= 1; }));
         CHECK(said(g_unit_again_said) == 1);
         CHECK(said(g_unit_silent_said) == 1);
         CHECK(tagv("b") == 10);                               // (what it holds: the write above)
@@ -814,7 +815,9 @@ TEST_CASE("modbus_rtu / modbus_ascii: the flow's classification - a unit's timeo
             CHECK_FALSE(a->device_refused());
             line.s.unit2_off = false;
             line.s.spoil2 = 0;
-            REQUIRE(wait_for([&] { return !b->device_refused() && !b2->device_refused(); }));
+            const int again = cls_count("unit 2 answers again");
+            // (the driver gives the tags their values, then says it: wait for the line too, #585)
+            REQUIRE(wait_for([&] { return !b->device_refused() && !b2->device_refused() && cls_count("unit 2 answers again") > again; }));
             CHECK(d->not_answering().empty());
         }
         CHECK(cls_count("unit 2 answers again") == 4);
