@@ -1290,6 +1290,10 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
 - **Try values**: "Try values" in the toolbar lists the tags the screen is bound to; type a value and the canvas follows -
   what is shown or hidden, colours by a `map`, texts and numbers by their `map` / `format`, bars and meters, lamps, enabled.
   The values are not saved. Colour bindings are also drawn with the tags' initial values now.
+- **Check usability** (#368): the toolbar's "Check usability" has the runtime check the saved project (`--check --usability`: hard to press,
+  hard to read) and marks each widget it finds on the canvas - an orange dashed box with a number, the reasons on hover, a line to the
+  widget it is too close to. The problem list gets a "Usability" group; a click goes to the widget. It runs again after each Save; while
+  there are unsaved changes the marks are lighter and the button says they are not up to date. Kept on or off per project on this PC.
 - **Several widgets at once**: with several widgets selected, the properties show what they share - size, flags, access, the style,
   and the widget's own settings when all are of one type. A change goes to all of them (one undo); a field they differ in says so.
 - **Grid**: the toolbar's grid (5 - 20 px) is drawn on the canvas; moved, resized and added widgets snap to it (Alt: not).

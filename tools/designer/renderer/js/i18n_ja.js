@@ -1633,3 +1633,34 @@ I18N.PATTERNS_JA.push(
   [/^usability: an object \{ "touch_mm": \.\.\., "skip": \[\.\.\.\] \}$/, '使いやすさの点検: { "touch_mm": ..., "skip": [...] } の形のオブジェクトにしてください'],
   [/^usability: \{ "danger": true, "skip": \["small"\] \}$/, '使いやすさの点検: { "danger": true, "skip": ["small"] } の形にしてください'],
 );
+// the usability check in the designer (#368; app_tools.js, canvas.js)
+Object.assign(I18N.TEXT_JA, {
+  'Check usability': '使いやすさの点検',
+  'Check usability: mark where the screens are hard to press or to read (hml_runtime checks the saved project)': '使いやすさの点検: 画面の押しにくい所・見にくい所に印を付けます（保存したプロジェクトを hml_runtime が点検します）',
+  'Checking…': '点検中…',
+  'Usability: {0}': '使いやすさ: {0}',
+  'Usability ({0})': '使いやすさ（{0}）',
+  'Usability check': '使いやすさの点検',
+  'Not up to date: as of the last Save ({0}) - Save to check again. Click: off': '古い結果です: 最後に保存したとき（{0}）のもの - 保存すると点検し直します。クリック: オフ',
+  '{0} found, as of {1}. The list: the problems at the bottom. Click: off': '{0} 件（{1} の時点）。一覧は下の問題から開きます。クリック: オフ',
+  'Save the project first: the check reads the saved files': '先にプロジェクトを保存してください: 点検は保存したファイルを読みます',
+  'this hml_runtime has no usability check (it is older than the designer)': 'この hml_runtime には使いやすさの点検がありません（デザイナーより古い版です）',
+});
+// the words of the check itself (src/usability.cpp, as the runtime says them)
+I18N.PATTERNS_JA.push(
+  [/^(\d+) px \(([\d.]+) mm\) high - (\d+) px \(([\d.]+) mm\) to press with a finger$/, '高さ $1 px（$2 mm） - 指で押すには $3 px（$4 mm）'],
+  [/^(\d+) px \(([\d.]+) mm\) wide - (\d+) px \(([\d.]+) mm\) to press with a finger$/, '幅 $1 px（$2 mm） - 指で押すには $3 px（$4 mm）'],
+  [/^(\d+) px \(([\d.]+) mm\) high - (\d+) px \(([\d.]+) mm\) to press with a finger; (\d+) px \(([\d.]+) mm\) wide - (\d+) px \(([\d.]+) mm\)( for a widget with a text)?$/,
+    '高さ $1 px（$2 mm） - 指で押すには $3 px（$4 mm）。幅 $5 px（$6 mm） - $7 px（$8 mm）'],
+  [/^(\d+) px \(([\d.]+) mm\) wide - (\d+) px \(([\d.]+) mm\) for a widget with a text$/, '幅 $1 px（$2 mm） - 文字のある部品は $3 px（$4 mm）'],
+  [/^(\d+) px \(([\d.]+) mm\) from (.*) - (\d+) px \(([\d.]+) mm\) between two widgets to press$/, '$3 から $1 px（$2 mm） - 押す部品の間は $4 px（$5 mm）'],
+  [/^on top of (.*) - (\d+) px \(([\d.]+) mm\) between two widgets to press$/, '$1 と重なっています - 押す部品の間は $2 px（$3 mm）'],
+  [/^(\d+) px \(([\d.]+) mm\) from (.*) - (\d+) px \(([\d.]+) mm\) next to an action that stops, resets or deletes$/, '$3 から $1 px（$2 mm） - 止める・リセットする・消す操作の隣は $4 px（$5 mm）'],
+  [/^only its colour follows "(.*)" - add a text or a symbol that changes with it$/, '「$1」に従うのは色だけです - 一緒に変わる文字か記号を足してください'],
+  [/^contrast ([\d.]+) : 1 \((#[0-9a-f]+) on (#[0-9a-f]+)\)(.*) - ([\d.]+) or more$/, '明暗の比 $1 : 1（$3 の上の $2）$4 - $5 以上に'],
+  [/^contrast not checked: a picture behind the text$/, '明暗の比は測っていません: 文字の後ろに画像があります'],
+  [/^contrast not checked: a gradient behind the text$/, '明暗の比は測っていません: 文字の後ろにグラデーションがあります'],
+  [/^font (\d+) px \(([\d.]+) mm\) - (\d+) px \(([\d.]+) mm\) or more$/, '文字 $1 px（$2 mm） - $3 px（$4 mm）以上に'],
+  [/^cut in ([\w-]+): "(.*)" needs (\d+) px( high)?, (?:it|the .*) has (\d+)$/, '$1 で切れます: 「$2」には $3 px 要ります。あるのは $5 px'],
+  [/^cut: "(.*)" needs (\d+) px( high)?, (?:it|the .*) has (\d+)$/, '切れます: 「$1」には $2 px 要ります。あるのは $4 px'],
+);

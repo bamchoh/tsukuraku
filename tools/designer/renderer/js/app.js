@@ -37,6 +37,7 @@ const host = {
   runStop: () => host.call('hml_runStop'),
   deploy: o => host.call('hml_deploy', o),
   capabilities: p => host.call('hml_capabilities', p),
+  usability: p => host.call('hml_usability', p),
   directInfo: o => host.call('hml_directInfo', o),
   directDeploy: o => host.call('hml_directDeploy', o),
   deployCheck: o => host.call('hml_deployCheck', o),
@@ -130,6 +131,7 @@ const App = {
     gridOptions(); this.gridOptions = gridOptions;
     gsel.onchange = () => { Canvas.grid = Number(gsel.value) || 0; try { localStorage.setItem('hml.grid', String(Canvas.grid)); } catch (_) {} Canvas.render(); };
     q('b-trial').onclick = () => this.trialPanel();
+    q('b-usability').onclick = () => this.usabilityToggle();
     q('b-zoom-in').onclick = () => this.zoom(M.st.zoom * 1.25);
     q('b-zoom-out').onclick = () => this.zoom(M.st.zoom / 1.25);
     q('b-zoom-fit').onclick = () => this.zoomFit();
@@ -324,7 +326,8 @@ const App = {
     const noRt = !this.info.runtime;
     document.getElementById('b-preview').disabled = noRt; document.getElementById('b-run').disabled = noRt;
     // (greyed with only a toast at the start: the reason, and what to do, stay on the buttons)
-    if (noRt) for (const id of ['b-preview', 'b-run']) document.getElementById(id).title = I18N.t('Not available: hml_runtime is not next to hml_designer. Keep the designer and the runtime together, as in the release package.');
+    document.getElementById('b-usability').disabled = noRt;
+    if (noRt) for (const id of ['b-preview', 'b-run', 'b-usability']) document.getElementById(id).title = I18N.t('Not available: hml_runtime is not next to hml_designer. Keep the designer and the runtime together, as in the release package.');
   },
   status(msg) {
     const el = document.getElementById('status-text');
@@ -335,6 +338,7 @@ const App = {
     prob.textContent = n ? '⚠ ' + I18N.f('{0} problem(s)', n) : adv ? I18N.f('no problems, {0} advice', adv) : I18N.t('no problems');
     prob.className = n ? '' : adv ? 'none advice' : 'none';
     prob.title = n ? I18N.t('Show what will not work on the device') : adv ? I18N.t('Show the advice') : '';
+    if (this.usabilityShow) this.usabilityShow();
     const w = M.selected(), d = M.display(), many = M.selection().length;
     let s = d.w + '×' + d.h;
     if (many > 1) s += '  |  ' + I18N.f('{0} widgets selected', many);

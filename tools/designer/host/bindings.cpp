@@ -30,6 +30,15 @@ void Host::capabilities_async(const std::string& id, const std::string& project)
     }).detach();
 }
 
+void Host::usability_async(const std::string& id, const std::string& project)
+{
+    const unsigned gen = ++usability_gen;
+    std::thread([this, id, project, gen] {
+        std::string dump = usability(project, gen).dump(-1, ' ', false, json::error_handler_t::replace);
+        w->dispatch([this, id, dump] { w->resolve(id, 0, dump); });
+    }).detach();
+}
+
 void Host::direct_async(const std::string& id, const json& opts, bool info_only)
 {
     std::thread([this, id, opts, info_only] {
@@ -159,6 +168,9 @@ void Host::bind_all()
     }, nullptr);
     g.bind("hml_capabilities", [this, args_of, str](const std::string& id, const std::string& req, void*) {
         capabilities_async(id, str(args_of(req), 0));
+    }, nullptr);
+    g.bind("hml_usability", [this, args_of, str](const std::string& id, const std::string& req, void*) {
+        usability_async(id, str(args_of(req), 0));
     }, nullptr);
     g.bind("hml_directInfo", [this, args_of](const std::string& id, const std::string& req, void*) {
         json a = args_of(req);

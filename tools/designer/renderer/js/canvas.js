@@ -63,6 +63,7 @@ const Canvas = {
     this.handleFor = null;
     this.renderScreen();
     this.placeHandles();
+    this.placeUsability();
     if (this.drawing) this.drawPreview();         // (a line being drawn by clicks: still shown)
   },
   // The resize handles of the selected widget: on a layer of their own above the screen (inside the
@@ -81,6 +82,37 @@ const Canvas = {
       box.append(U.el('div', { class: 'hd-rs hd-rs-' + dir, dataset: { dir }, title: 'drag to resize' }));
     this.root.append(box);
     if (h.points) this.placeVertices(h);
+  },
+  // The usability check's marks (#368; App.usab): an orange dashed box on each widget of this screen it found, a number,
+  // the reasons on hover; a line to the other widget of "close" / "danger". Lighter while the project has changes the
+  // check has not seen. Clicks go through to the widgets.
+  placeUsability() {
+    const u = App.usab, scr = M.screen();
+    if (!u || !u.on || !scr || this.thumbing) return;
+    const mine = App.usabilityItems().filter(x => x.screen === scr.name);
+    if (!mine.length) return;
+    const layer = U.el('div', { class: 'us-layer' + (M.st.dirty ? ' us-old' : '') });
+    const byWidget = new Map();
+    for (const it of mine) {
+      const k = (it.template || '') + '|' + it.path;
+      if (!byWidget.has(k)) byWidget.set(k, []);
+      byWidget.get(k).push(it);
+    }
+    let n = 0;
+    for (const items of byWidget.values()) {
+      const it = items[0], [x, y, w, h] = it.box, danger = items.some(i => i.rule === 'danger');
+      n++;
+      const tip = items.map(i => I18N.t(i.text)).join('\n');
+      const mark = U.el('div', { class: 'us-mark' + (danger ? ' us-danger' : ''), style: { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' } },
+        U.el('span', { class: 'us-num', title: tip }, String(n)));
+      layer.append(mark);
+      for (const i of items) if (i.other && i.other.box) {
+        const [ox, oy, ow, oh] = i.other.box, ax = x + w / 2, ay = y + h / 2, bx = ox + ow / 2, by = oy + oh / 2;
+        const len = Math.hypot(bx - ax, by - ay), ang = Math.atan2(by - ay, bx - ax) * 180 / Math.PI;
+        layer.append(U.el('div', { class: 'us-line', style: { left: ax + 'px', top: ay + 'px', width: len + 'px', transform: 'rotate(' + ang + 'deg)' } }));
+      }
+    }
+    this.root.append(layer);
   },
   // The points of a selected line or polygon (#622): a handle on each, to drag; Ctrl + click on one takes it out,
   // Ctrl + click on a side puts one in (the right-click menu does both too). Over the resize handles.

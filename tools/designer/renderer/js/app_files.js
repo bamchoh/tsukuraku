@@ -154,6 +154,7 @@ Object.assign(App, {
       await this.offerRecovery();
     } finally { this._recAsking = false; }
     await this.offerSimMove(path);
+    this.usabilityOpened();                                       // (the usability check as it was left for this project)
     this.refresh();
     setTimeout(() => this.zoomFit(), 50);
     return true;
@@ -263,6 +264,7 @@ Object.assign(App, {
     this.refresh();
     if (view && Panels.showView) Panels.showView(view);
     await this.takeStamp();
+    this.usabilityRun();                                          // (what the check saw changed too)
     this.toast('The project was changed outside the designer: loaded again', 4000);
   },
 
@@ -419,6 +421,7 @@ Object.assign(App, {
     this.toast('saved ' + st.path, 1500);
     this.remember(st.path);
     this.autosave(true);
+    this.usabilityRun();                                          // (the usability check of what was saved: #368)
     return true;
   },
   // A project is its folder (project.json, screens/, assets/), and the folder's name is the
