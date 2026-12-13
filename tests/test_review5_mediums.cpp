@@ -576,6 +576,26 @@ TEST_CASE("System > Driver: a number outside what the driver takes is refused wi
     p.unload();
 }
 
+TEST_CASE("System > Mail: a refused Save keeps what was typed; a save fills the page again (#729)" * doctest::test_suite("usability"))
+{
+    Runtime rt;
+    TempDir d;
+    Project p;
+    REQUIRE(p.load(d.write("project.json", R"json({ "mail": { "host": "smtp.invalid", "port": 587, "from": "hmi@example.com", "to": [ "shift@example.com" ], "enabled": false } })json")));
+    SystemSettings& sys = system_settings();
+    REQUIRE(tags().find("sys.mail.to"));
+    auto text = [](const char* key, const char* v) { TagGuardPass person; tags().find(std::string("sys.mail.") + key)->set_string(v, nullptr); };
+    auto field = [](const char* key) { return tags().find(std::string("sys.mail.") + key)->get().str; };
+    text("username", "night");
+    text("to", "not an address");
+    CHECK(sys.apply("mail") != "Saved.");
+    CHECK(field("username") == "night");                         // was emptied with the wrong address
+    CHECK(field("to") == "not an address");                      // the wrong one, to be corrected
+    text("to", "night@plant.example");
+    CHECK(sys.apply("mail") == "Saved.");
+    CHECK(field("to") == "night@plant.example");                 // (filled again: as saved)
+}
+
 // ================================================================ U3: the "No connection" alarm, in the language of now
 
 TEST_CASE("alarms: \"No connection: <driver>\" is shown in the language of now, in whichever language it was made (review 5, U3)" * doctest::test_suite("usability"))

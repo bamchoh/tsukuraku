@@ -90,7 +90,6 @@ public:
         return s;
     }
     std::string title() const override { return "Driver: " + title_; }
-    bool keeps_entries_when_refused() const override { return true; }      // (apply() answers "" when it took the entries)
     std::string summary() override
     {
         const json* cfg = proj_.driver_config(key_);

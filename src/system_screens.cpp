@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include "system_i18n.hpp"
+#include "ui.hpp"
 #include "users.hpp"
 #include "util.hpp"
 #include "lvgl.h"
@@ -373,15 +374,39 @@ std::vector<json> SystemSettings::screens(int width, int height) const
         const std::vector<PageAction> extra = p->actions();
         const int footer_h = extra.empty() ? 0 : touch_h + 12;
         const int body_h = height - header_h - margin - (footer_h ? footer_h : margin);
+        // (#729: the bar is one row - in German "Löschen" was off the screen at 480x320. When the names do not fit with the
+        // usual room around them, the room gets smaller, then the text; measured with the font that draws them)
+        int bar_pad = 16, bar_font = font + 2;
+        if(!extra.empty()) {
+            auto text_w = [&](const std::string& t, int size) {
+                const json f = size;
+                if(const lv_font_t* lf = lv_is_initialized() ? font_from_json(&f) : nullptr) {
+                    lv_point_t sz;
+                    lv_text_get_size(&sz, t.c_str(), lf, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+                    return static_cast<int>(sz.x);
+                }
+                int w = 0;
+                for(const char ch : t) { const unsigned char c = static_cast<unsigned char>(ch); if((c & 0xC0) != 0x80) w += c >= 0xE3 ? size : size * 6 / 10; }
+                return w;
+            };
+            auto need = [&](int pad, int size) {
+                int w = static_cast<int>(extra.size() - 1) * gap;
+                for(const PageAction& a : extra) w += text_w(sys_text(a.text), size) + 2 * pad;
+                return w;
+            };
+            const int room = width - 2 * (col_x + margin);
+            if(need(bar_pad, bar_font) > room) bar_pad = 8;
+            if(need(bar_pad, bar_font) > room) bar_font = font;
+        }
         auto action_button = [&](const PageAction& a, int h) {
             // Red is for what cannot be undone; what confirms or saves has the colour of the project;
             // everything else is neutral. A button that cannot be pressed now has no colour at all.
             const bool go = a.kind == PageAction::Kind::Ok || a.kind == PageAction::Kind::Primary;
             const char* color = a.kind == PageAction::Kind::Danger ? "#c62828" : go ? accent.c_str() : "#3a4a5e";
             json b = json{ { "type", "button" }, { "text", sys_text(a.text) }, { "h", h },
-                           { "style", { { "bg_color", color }, { "radius", 8 }, { "shadow_width", 0 }, { "pad_left", 16 }, { "pad_right", 16 } } },
+                           { "style", { { "bg_color", color }, { "radius", 8 }, { "shadow_width", 0 }, { "pad_left", bar_pad }, { "pad_right", bar_pad } } },
                            { "style_disabled", { { "bg_color", "#2a323c" }, { "text_color", "#6f7c8a" } } },
-                           { "style_label", { { "font", font + 2 } } },
+                           { "style_label", { { "font", bar_font } } },
                            { "on_click", { { "action", "call" }, { "fn", "system.do" }, { "arg", id + ":" + a.command } } } };
             json bind = json::object();
             // (a key of the page, or - with a dot in it - the whole name of another tag)

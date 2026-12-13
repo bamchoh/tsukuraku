@@ -116,9 +116,10 @@ public:
         return "Changing the IP address is only supported on Linux (NetworkManager)";
 #else
         auto get = [&](const char* k) { auto it = values.find(k); return it == values.end() ? std::string() : it->second; };
+        reload_ = false;
         std::string dev = get("interface");
         if(dev.empty()) return "no network device";
-        if(dev != dev_) { dev_ = dev; return "interface changed: values reloaded, press Apply again"; }
+        if(dev != dev_) { dev_ = dev; reload_ = true; return "interface changed: values reloaded, press Apply again"; }
         std::string con = connections_[dev];
         if(con.empty() || con == "--") return "device " + dev + " has no NetworkManager connection";
         std::string method = get("method"), address = get("address"), gateway = get("gateway"), dns = get("dns");
@@ -162,7 +163,11 @@ public:
 #endif
     }
 
+    // (another interface: its own settings are shown - every other refusal keeps what was typed)
+    bool keeps_entries_when_refused() const override { return !reload_; }
+
 private:
+    bool reload_ = false;
     std::string confirm_;                 // the values Apply was pressed once for (pressed again: applied)
     std::string dev_;
     std::vector<std::string> devices_;

@@ -136,7 +136,6 @@ public:
 #endif
     }
 
-    bool keeps_entries_when_refused() const override { return true; }
 
 private:
     // root's helper (tools/rpi/hml-time); "" when it worked. (The values have passed clock_entry_ok: digits, '-', ':'.)
