@@ -39,6 +39,7 @@ const DriverNumberRange* driver_number_range(const std::string& type, const std:
         { "", "publish_ms", { 50, 60000, true } },
         { "", "keepalive_s", { 5, 3600, true } },
         { "", "heartbeat_ms", { 100, 60000, true } },       // (the heartbeat: driver.hpp)
+        { "", "send_wait_ms", { 0, 1000, true } },          // (#579: from an answer to the next request)
         { "", "qos", { 0, 1, true } },
         { "modbus", "baud", { 50, 4000000, true } },
         { "modbus", "data_bits", { 7, 8, true } },

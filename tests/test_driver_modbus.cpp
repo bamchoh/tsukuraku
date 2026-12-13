@@ -106,6 +106,7 @@ public:
     std::atomic<bool>  mute{ false };           // nothing is answered
     std::atomic<int>   delay_ms{ 0 };           // the unit takes this long for an answer
     std::atomic<int>   requests{ 0 };
+    std::vector<std::chrono::steady_clock::time_point> asked_at;   // when each read came (guarded by mutex; #579)
     std::atomic<int>   gateway_silent_unit{ -1 };  // a gateway: a request for this unit gets exception 0x0B (the unit behind it did not answer)
     std::atomic<bool>  bad_tid{ false };        // the next answer carries another transaction id
     std::atomic<int>   silent_unit{ -1 };       // a gateway: a request for this unit gets no answer (#523)
@@ -200,6 +201,7 @@ private:
         std::lock_guard<std::mutex> g(mutex);
         if(fc >= 1 && fc <= 4) {
             asked.push_back({ fc, addr, qty });
+            asked_at.push_back(std::chrono::steady_clock::now());
             if(most > 0 && qty > most) {
                 if(over == 1) return 0;
                 if(over == 2) return -1;
@@ -2068,3 +2070,31 @@ TEST_CASE("modbus: inc / dec / toggle read the PLC first - three quick presses c
     rt.pump();
     { auto g = srv.lock(); CHECK(srv.holding[0] == 13); CHECK(srv.written.size() == 6); }
 }
+
+TEST_CASE("modbus_tcp: \"send_wait_ms\" - the wait from an answer to the next request; none by default (#579)")
+{
+    auto least_gap = [](int wait) {
+        Runtime rt;
+        FakeModbusServer srv;
+        rt.tag("a", TagType::Int, 0);
+        rt.tag("b", TagType::Int, 0);
+        { auto g = srv.lock(); srv.holding[0] = 1; srv.holding[1] = 2; }
+        // two rows: two requests a round (one a row)
+        json cfg = modbus_cfg(srv, json::parse(R"([ { "tag": "a", "area": "holding", "addr": 0 }, { "tag": "b", "area": "holding", "addr": 1 } ])"), 20);
+        if(wait >= 0) cfg["send_wait_ms"] = wait;
+        REQUIRE(start_modbus(rt, cfg) == 1);
+        REQUIRE(wait_for([] { return tagv("a") == 1 && tagv("b") == 2; }));
+        sleep_ms(wait > 0 ? 1500 : 300);
+        rt.drivers.stop_all();
+        auto g = srv.lock();
+        REQUIRE(srv.asked_at.size() >= 6);
+        double least = 1e9;
+        for(size_t i = 2; i < srv.asked_at.size(); i++)
+            least = std::min(least, std::chrono::duration<double, std::milli>(srv.asked_at[i] - srv.asked_at[i - 1]).count());
+        return least;
+    };
+    // (each request 150 ms after the answer before - seen by the server, whose thread may wake 15 ms late on Windows)
+    CHECK(least_gap(150) >= 125);
+    CHECK(least_gap(-1) < 60);                                // (none: the second request of a round follows at once)
+}
+

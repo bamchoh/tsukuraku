@@ -258,6 +258,7 @@ ModbusDriver::ModbusDriver(const json& cfg, Framing framing) : framing_(framing)
     fc.poll_ms = static_cast<uint32_t>(driver_number(cfg, type(), "poll_ms", 200));
     fc.timeout_ms = timeout_ms_ = static_cast<uint32_t>(driver_number(cfg, type(), "timeout_ms", framing == Framing::Tcp ? 1000 : 500));
     fc.reconnect_ms = static_cast<uint32_t>(driver_number(cfg, type(), "reconnect_ms", 500));       // (doubled up to 5 s)
+    fc.send_wait_ms = static_cast<uint32_t>(driver_number(cfg, type(), "send_wait_ms", 0));         // (#579: 0 = none)
     fc.reconnect_max_ms = 5000;
     fc.shared_line = framing != Framing::Tcp;         // (units on one line: a serial port, or its frames through a gateway)
     flow_config(fc);

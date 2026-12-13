@@ -22,6 +22,7 @@ Values that move by themselves (a demo, screens without a device) are `simulatio
 | `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
 | `heartbeat_tag` | tag name | an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat |
 | `heartbeat_ms` | number — default 1000 ms · 100 .. 60000 ms, a whole number | how often the heartbeat counts up |
+| `send_wait_ms` | number — default 0 ms · 0 .. 1000 ms, a whole number | a wait after each answer before the next request (0 = none) - for a device or an RS-485 converter that misses a request sent right after its answer |
 | `write_ranges` | array of texts | only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map) |
 | `default_swap_words` | true / false | the device sends the LOW word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json) |
 
@@ -56,6 +57,7 @@ Values that move by themselves (a demo, screens without a device) are `simulatio
 | `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
 | `heartbeat_tag` | tag name | an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat |
 | `heartbeat_ms` | number — default 1000 ms · 100 .. 60000 ms, a whole number | how often the heartbeat counts up |
+| `send_wait_ms` | number — default 0 ms · 0 .. 1000 ms, a whole number | a wait after each answer before the next request (0 = none) - for a device or an RS-485 converter that misses a request sent right after its answer |
 | `write_ranges` | array of texts | only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map) |
 | `default_swap_words` | true / false | the device sends the LOW word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json) |
 | `host` | text | serial gateway: its address (only without device) |
@@ -92,6 +94,7 @@ Values that move by themselves (a demo, screens without a device) are `simulatio
 | `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
 | `heartbeat_tag` | tag name | an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat |
 | `heartbeat_ms` | number — default 1000 ms · 100 .. 60000 ms, a whole number | how often the heartbeat counts up |
+| `send_wait_ms` | number — default 0 ms · 0 .. 1000 ms, a whole number | a wait after each answer before the next request (0 = none) - for a device or an RS-485 converter that misses a request sent right after its answer |
 | `write_ranges` | array of texts | only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map) |
 | `default_swap_words` | true / false | the device sends the LOW word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json) |
 | `host` | text | serial gateway: its address (only without device) |
@@ -126,6 +129,7 @@ Values that move by themselves (a demo, screens without a device) are `simulatio
 | `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
 | `heartbeat_tag` | tag name | an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat |
 | `heartbeat_ms` | number — default 1000 ms · 100 .. 60000 ms, a whole number | how often the heartbeat counts up |
+| `send_wait_ms` | number — default 0 ms · 0 .. 1000 ms, a whole number | a wait after each answer before the next request (0 = none) - for a device or an RS-485 converter that misses a request sent right after its answer |
 | `network` | number — default 0 · 0 .. 255, a whole number | route: network number (0 = the station itself) |
 | `pc` | number — default 255 · 0 .. 255, a whole number | route: PC number |
 | `io` | number — default 1023 · 0 .. 65535, a whole number | route: request destination module I/O number (1023 = 0x3FF, the CPU) |
@@ -161,6 +165,7 @@ Values that move by themselves (a demo, screens without a device) are `simulatio
 | `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
 | `heartbeat_tag` | tag name | an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat |
 | `heartbeat_ms` | number — default 1000 ms · 100 .. 60000 ms, a whole number | how often the heartbeat counts up |
+| `send_wait_ms` | number — default 0 ms · 0 .. 1000 ms, a whole number | a wait after each answer before the next request (0 = none) - for a device or an RS-485 converter that misses a request sent right after its answer |
 | `dest_network` | number — default 0 · 0 .. 255, a whole number | route: destination network address (0 = the local network) |
 | `dest_node` | number — default 0 · 0 .. 255, a whole number | route: destination node address (0 = the PLC the connection goes to) |
 | `dest_unit` | number — default 0 · 0 .. 255, a whole number | route: destination unit address (0 = the CPU) |
@@ -197,6 +202,7 @@ Values that move by themselves (a demo, screens without a device) are `simulatio
 | `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
 | `heartbeat_tag` | tag name | an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat |
 | `heartbeat_ms` | number — default 1000 ms · 100 .. 60000 ms, a whole number | how often the heartbeat counts up |
+| `send_wait_ms` | number — default 0 ms · 0 .. 1000 ms, a whole number | a wait after each answer before the next request (0 = none) - for a device or an RS-485 converter that misses a request sent right after its answer |
 | `write_ranges` | array of texts | only these bytes may be written, e.g. DB1.DBB0-DB1.DBB99, MB0-MB19, DB5 (a whole DB) (empty = everything except the inputs) |
 | `allow_system_write` | true / false | also write the inputs (I: the CPU overwrites them with what the modules read) |
 
@@ -226,6 +232,7 @@ Values that move by themselves (a demo, screens without a device) are `simulatio
 | `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
 | `heartbeat_tag` | tag name | an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat |
 | `heartbeat_ms` | number — default 1000 ms · 100 .. 60000 ms, a whole number | how often the heartbeat counts up |
+| `send_wait_ms` | number — default 0 ms · 0 .. 1000 ms, a whole number | a wait after each answer before the next request (0 = none) - for a device or an RS-485 converter that misses a request sent right after its answer |
 | `write_ranges` | array of texts | only these tags (and what is in them) may be written, e.g. Setpoint, Recipe, HMI_* (empty = every tag of the map) |
 
 `map` (Device map): an array of rows. Columns:
