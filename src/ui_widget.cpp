@@ -20,6 +20,16 @@
 
 namespace hml {
 
+namespace {
+// The example text of an empty field: the field's own text colour, a third lighter (#730: the theme's grey was 1.9 : 1
+// on a white field, 2.3 : 1 on a dark one; this is 4.5 : 1 or more on the theme's own field).
+void readable_placeholder(lv_obj_t* ta)
+{
+    lv_obj_set_style_text_color(ta, lv_obj_get_style_text_color(ta, LV_PART_MAIN), LV_PART_TEXTAREA_PLACEHOLDER);
+    lv_obj_set_style_text_opa(ta, 166, LV_PART_TEXTAREA_PLACEHOLDER);
+}
+} // namespace
+
 // ---------------------------------------------------------------- chart
 
 void Ui::Impl::build_chart(lv_obj_t* chart, const json& w)
@@ -234,7 +244,7 @@ lv_obj_t* Ui::Impl::build_widget(lv_obj_t* parent, const json& w)
         wk = Widget::Textarea;
         obj = lv_textarea_create(parent);
         lv_textarea_set_text(obj, jstr(w, "text", "").c_str());
-        if(auto ph = jstr_opt(w, "placeholder")) lv_textarea_set_placeholder_text(obj, texts().resolve(*ph).c_str());
+        if(auto ph = jstr_opt(w, "placeholder")) { lv_textarea_set_placeholder_text(obj, texts().resolve(*ph).c_str()); readable_placeholder(obj); }
         lv_textarea_set_one_line(obj, jbool(w, "one_line", true));
         if(jbool(w, "one_line", true)) lv_obj_set_scroll_dir(obj, LV_DIR_HOR);   // see the data displays below
         lv_textarea_set_password_mode(obj, jbool(w, "password", false));
@@ -271,7 +281,7 @@ lv_obj_t* Ui::Impl::build_widget(lv_obj_t* parent, const json& w)
         if(jbool(w, "one_line", true)) lv_obj_set_scroll_dir(obj, LV_DIR_HOR);
         lv_textarea_set_password_mode(obj, jbool(w, "password", password));
         lv_textarea_set_text(obj, jstr(w, "text", "").c_str());
-        if(auto ph = jstr_opt(w, "placeholder")) lv_textarea_set_placeholder_text(obj, texts().resolve(*ph).c_str());
+        if(auto ph = jstr_opt(w, "placeholder")) { lv_textarea_set_placeholder_text(obj, texts().resolve(*ph).c_str()); readable_placeholder(obj); }
         if(jhas(w, "max_length")) lv_textarea_set_max_length(obj, static_cast<uint32_t>(jnum(w, "max_length", 0)));
         std::string accepted = jstr(w, "accepted_chars", numeric ? (display_locale().decimal == ',' ? "0123456789.,-+" : "0123456789.-+") : "");
         if(!accepted.empty()) {
