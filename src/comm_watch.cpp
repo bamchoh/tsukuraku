@@ -214,10 +214,16 @@ void comm_watch_poll(uint32_t now)
     for(const Tag* t : tags().all()) {
         // (the tag's device, connected - one that is not is said as such - and refusing it or done reading; one that only
         // writes it ("wo") gives it no value to wait for)
-        const std::string by = t->device_driver();
-        const auto st = by.empty() || !t->read_by(by) ? state.end() : state.find(by);
+        // (#732: twice a second over every tag - what is cheap first: most tags are read and not refused. The device
+        // looked up once, under its lock)
+        const bool refused = t->device_refused();
+        if(!refused && !t->waiting_for_device()) continue;
+        const auto dev = t->device();
+        if(dev->name.empty() || !dev->reads) continue;
+        const std::string& by = dev->name;
+        const auto st = state.find(by);
         if(st == state.end() || !st->second.first) continue;
-        if(!(t->device_refused() || (t->waiting_for_device() && st->second.second))) continue;
+        if(!(refused || st->second.second)) continue;
         none.insert(t);
         if(none.size() <= 3) none_names += (none_names.empty() ? "" : ", ") + t->name();
         if(s_no_value_said.insert(t).second)
