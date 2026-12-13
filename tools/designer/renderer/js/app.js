@@ -216,8 +216,9 @@ const App = {
   staticTexts() {
     if (this.gridOptions) this.gridOptions();                // (its words are made in the language shown)
     for (const b of document.querySelectorAll('#toolbar button, #left-tabs button, #center-tabs button, #runlog-head button, #runlog-head b')) {
-      if (b.dataset.i18n === undefined) b.dataset.i18n = b.textContent;
-      if (/[A-Za-z]/.test(b.dataset.i18n)) b.textContent = I18N.t(b.dataset.i18n);       // (not the arrow / symbol buttons)
+      const t = b.querySelector(':scope > span') || b;                                    // (a page's button: an icon and its name)
+      if (b.dataset.i18n === undefined) b.dataset.i18n = t.textContent;
+      if (/[A-Za-z]/.test(b.dataset.i18n)) t.textContent = I18N.t(b.dataset.i18n);       // (not the arrow / symbol buttons)
     }
     for (const b of document.querySelectorAll('#toolbar [title], #center-tabs [title], #tree-tools [title], #runlog-head [title], .splitter[title]')) {
       if (b.dataset.i18nTitle === undefined) b.dataset.i18nTitle = b.title;
