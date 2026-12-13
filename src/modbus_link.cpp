@@ -411,7 +411,7 @@ private:
 
 class UdpStream final : public ModbusStream {
 public:
-    UdpStream(std::string host, uint16_t port) : host_(std::move(host)), port_(port) {}
+    UdpStream(std::string host, uint16_t port, uint16_t local_port) : host_(std::move(host)), port_(port), local_port_(local_port) {}
     ~UdpStream() override { close(); }
 
     bool open() override
@@ -435,13 +435,36 @@ public:
         for(addrinfo* ai = res; ai; ai = ai->ai_next) {
             s = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
             if(s == kInvalidSock) continue;
+            // this side's port, fixed (#715): bound before the connect, again after a new socket. (Not SO_REUSEADDR: on
+            // Windows it lets a socket take a port another program holds; a closed UDP socket leaves its port at once.)
+            if(local_port_) {
+                sockaddr_storage me{};
+                socklen_t me_len = 0;
+                if(ai->ai_family == AF_INET6) {
+                    auto* a6 = reinterpret_cast<sockaddr_in6*>(&me);
+                    a6->sin6_family = AF_INET6; a6->sin6_addr = in6addr_any; a6->sin6_port = htons(local_port_); me_len = sizeof(sockaddr_in6);
+                }
+                else {
+                    auto* a4 = reinterpret_cast<sockaddr_in*>(&me);
+                    a4->sin_family = AF_INET; a4->sin_addr.s_addr = htonl(INADDR_ANY); a4->sin_port = htons(local_port_); me_len = sizeof(sockaddr_in);
+                }
+                if(::bind(s, reinterpret_cast<sockaddr*>(&me), me_len) != 0) {
+                    error_ = "this side's UDP port " + std::to_string(local_port_) + " (local_port) is in use or not allowed";
+                    sock_close(s);
+                    s = kInvalidSock;
+                    continue;
+                }
+            }
             // (a "connected" UDP socket: only datagrams from the PLC's address and port come in; no packet is sent)
             if(::connect(s, ai->ai_addr, static_cast<int>(ai->ai_addrlen)) == 0) break;
             sock_close(s);
             s = kInvalidSock;
         }
         freeaddrinfo(res);
-        if(s == kInvalidSock) { error_ = "no route to the device - check the address and the network settings"; return false; }
+        if(s == kInvalidSock) {
+            if(error_.find("(local_port)") == std::string::npos) error_ = "no route to the device - check the address and the network settings";
+            return false;
+        }
         sock_ = s;
         buf_.clear();
         at_ = 0;
@@ -487,6 +510,8 @@ public:
     bool write(const uint8_t* buf, int len) override
     {
         if(sock_ == kInvalidSock) return false;
+        // (a port of its own: an answer that came late to the request before is waiting on it - not taken for this one)
+        if(local_port_) discard_input();
         buf_.clear();                                   // (what is left of an earlier answer is not part of the next)
         at_ = 0;
         if(static_cast<int>(send(sock_, reinterpret_cast<const char*>(buf), len, 0)) != len) { error_ = "send failed"; return false; }
@@ -523,13 +548,14 @@ public:
 private:
     std::string host_;
     uint16_t    port_;
+    uint16_t    local_port_ = 0;        // this side's port (0: any - #715)
     sock_t      sock_ = kInvalidSock;
     std::vector<uint8_t> buf_;           // the datagram being handed out
     size_t      at_ = 0;
     std::string error_;
 };
 
-std::unique_ptr<ModbusStream> make_udp_stream(const std::string& host, uint16_t port) { return std::make_unique<UdpStream>(host, port); }
+std::unique_ptr<ModbusStream> make_udp_stream(const std::string& host, uint16_t port, uint16_t local_port) { return std::make_unique<UdpStream>(host, port, local_port); }
 
 std::unique_ptr<ModbusStream> make_tcp_stream(const std::string& host, uint16_t port, uint32_t connect_timeout_ms)
 {

@@ -283,7 +283,7 @@ TEST_CASE("Project::load registers About, Network and one page per driver")
         ]
     })json")));
     SystemSettings& sys = system_settings();
-    CHECK(sys.page_ids() == std::vector<std::string>{ "about", "network", "display", "driver_sim", "driver_plc", "driver_sim2", "monitor", "device", "deploy", "storage" });
+    CHECK(sys.page_ids() == std::vector<std::string>{ "about", "network", "time", "display", "driver_sim", "driver_plc", "driver_sim2", "monitor", "device", "deploy", "storage" });
     json arr = json::parse(R"([{"type":"sim"},{"type":"modbus_tcp","name":"PLC"},{"type":"sim"}])");
     CHECK(driver_names(&arr) == std::vector<std::string>{ "sim", "PLC", "sim" });       // (not numbered: --check says two of one name)
     CHECK(driver_names(nullptr).empty());
@@ -302,7 +302,7 @@ TEST_CASE("Project::load registers About, Network and one page per driver")
 
     // screens are generated alongside the project's own
     REQUIRE(p.build_screens() == 0);                           // no project screens -> fallback label, but...
-    CHECK(ui().screen_count() == 11);                           // ...menu + 9 pages exist
+    CHECK(ui().screen_count() == 12);                           // ...menu + 10 pages exist
     CHECK(ui().show_screen("__system_driver_plc", "none"));
 
     SUBCASE("applying a driver page writes project.local.json and restarts the drivers") {
@@ -361,6 +361,57 @@ TEST_CASE("Project::load registers About, Network and one page per driver")
         REQUIRE(again.load((tp.dir / "project.json").generic_string()));
         CHECK(jstr(*again.driver_config("PLC"), "host", "") == "10.0.0.5");
     }
+}
+
+TEST_CASE("System > Date and time: a date and a time typed by hand are checked; the clock in the head opens the page (#181)")
+{
+    std::string t = "08:30";
+    CHECK(clock_entry_ok("2026-12-13", t));
+    CHECK(t == "08:30:00");                                      // (the seconds added)
+    t = "23:59:59";
+    CHECK(clock_entry_ok("2028-02-29", t));                      // (a leap year)
+    for(const char* bad_time : { "8:30", "24:00", "08:60", "08:30:60", "08-30", "0830", "08:30 ", "08:3a", "08:30;rm" }) {
+        std::string x = bad_time;
+        CAPTURE(bad_time);
+        CHECK_FALSE(clock_entry_ok("2026-12-13", x));
+    }
+    for(const char* bad_date : { "2026-02-29", "2026-13-01", "2026-04-31", "1999-12-31", "2100-01-01", "26-12-13", "2026/12/13", "2026-12-1x", "2026-12-13 " }) {
+        std::string x = "08:30";
+        CAPTURE(bad_date);
+        CHECK_FALSE(clock_entry_ok(bad_date, x));
+    }
+
+    Runtime rt;
+    TempProject tp;
+    Project p;
+    REQUIRE(p.load(tp.write("project.json", R"json({ "tags": [ { "name": "x" } ], "key_management": { "enabled": false } })json")));
+    SystemSettings& sys = system_settings();
+    SettingsPage* page = sys.page("time");
+    REQUIRE(page);
+    CHECK(page->title() == "Date and time");
+    bool now = false;
+    for(const SettingField& f : page->fields()) now = now || (f.key == "now" && f.type == SettingField::Type::Info && f.value.size() == 16);
+    CHECK(now);                                                  // ("2026-12-13 08:30")
+#ifdef _WIN32
+    CHECK_FALSE(page->has_apply());                              // (the PC's clock is Windows')
+#endif
+    // the clock in the head of another page opens it; on the page itself it is only the clock
+    REQUIRE(p.build_screens() == 0);
+    auto clock_click = [](const std::string& screen) {
+        REQUIRE(ui().show_screen(screen, "none"));
+        // (the clock: the label of the head in its own colour, #9fb3c8)
+        std::function<int(lv_obj_t*)> find = [&](lv_obj_t* o) -> int {
+            if(lv_obj_check_type(o, &lv_label_class) && lv_color_eq(lv_obj_get_style_text_color(o, LV_PART_MAIN), lv_color_hex(0x9fb3c8)))
+                return lv_obj_has_flag(o, LV_OBJ_FLAG_CLICKABLE) ? 1 : 0;
+            for(uint32_t i = 0; i < lv_obj_get_child_count(o); i++) if(const int r = find(lv_obj_get_child(o, static_cast<int32_t>(i))); r >= 0) return r;
+            return -1;
+        };
+        const int r = find(lv_screen_active());
+        REQUIRE_MESSAGE(r >= 0, "no clock in the head of " << screen);
+        return r == 1;
+    };
+    CHECK(clock_click("__system_network"));
+    CHECK_FALSE(clock_click("__system_time"));
 }
 
 TEST_CASE("run_command and local_ip_addresses")
@@ -1344,7 +1395,7 @@ std::string every_page_project()
     }
     return text;
 }
-const char* kEveryPageIds[] = { "about", "network", "display", "users", "keys", "driver_sim", "driver_plc", "soundcfg", "transfers", "mail", "remote", "upload",
+const char* kEveryPageIds[] = { "about", "network", "time", "display", "users", "keys", "driver_sim", "driver_plc", "soundcfg", "transfers", "mail", "remote", "upload",
                                 "schedule", "monitor", "device", "deploy", "storage", "oplog", "syslog" };
 
 // What such a project leaves running is gone before its tags are (the transfers look at their tags every 100 ms: the

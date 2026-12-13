@@ -566,7 +566,7 @@ sudo ./tools/rpi/install_service.sh [project.json] [--splash] [--sudoers]
 
 It installs `hml.service` for the user who runs it with sudo, with this folder and the project (default `examples/lcd35`),
 enables and starts it. `--splash` adds the boot splash, `--sudoers` lets the runtime reboot the Pi and apply System > Network
-without a password (`systemctl reboot`, and `/usr/local/sbin/hml-net`, which sets the IPv4 settings of a connection only). The files in `tools/rpi` are templates (`@USER@`, `@HML@`, `@PROJECT@`); run the script again to change the
+without a password (`systemctl reboot`, `/usr/local/sbin/hml-net`, which sets the IPv4 settings of a connection only, and `/usr/local/sbin/hml-time`, which switches NTP or sets the clock only - System > Date and time). The files in `tools/rpi` are templates (`@USER@`, `@HML@`, `@PROJECT@`); run the script again to change the
 project. `sudo systemctl reload hml` reloads the screen JSON; the log is `hml.log` in the runtime's folder (10 MB at most: at that size its content moves to `hml.log.1`, replacing the one before, and it starts again).
 
 ## Running
@@ -1613,7 +1613,7 @@ The driver reads and writes a MELSEC CPU or Ethernet module with SLMP (3E / 4E f
 | -------------------- | ------------------------------------------------------------------------------------------------------ |
 | `host` / `port` | The address of the CPU (or the Ethernet module) and the SLMP port: the port opened in "External Device Configuration" of GX Works |
 | `frame` | `3e` (default) / `4e` (every request carries a serial number, which prevents mixing up responses) |
-| `transport` | `tcp` (default) / `udp`: as the port is set in the PLC (UDP: one request and one answer per datagram; after no answer the driver takes a new local port, so a late answer is never taken for the next request. 4E is safer over UDP) |
+| `transport` | `tcp` (default) / `udp`: as the port is set in the PLC (UDP: one request and one answer per datagram; after no answer the driver takes a new local port, so a late answer is never taken for the next request. 4E is safer over UDP). `local_port`: this side's UDP port, fixed (default: any free one; #715) - use it with `"frame": "4e"` |
 | `reconnect_ms` | The first wait before connecting again (default 500, 100 .. 30000). It doubles at each failure up to 5 seconds and starts again from this value once the PLC was read on a connection (not when the TCP connection alone came) |
 | `send_wait_ms` | A wait after each answer before the next request (default 0 = none, 0 .. 1000; #579) - for a device, a gateway or an RS-485 converter that misses a request sent right after its answer. It makes a round longer by this time a request |
 | `network` `pc` `io` `station` | The route (default 0 / 255 / 0x3FF / 0 = the CPU of the connected station) |
@@ -1628,7 +1628,7 @@ The driver reads and writes a MELSEC CPU or Ethernet module with SLMP (3E / 4E f
 - **UDP: the PLC must answer whatever port the HMI sends from.** After no answer the driver opens a new socket, and its port changes.
   Use the auto-open UDP port (QJ71E71: 5000, iQ-R: 5005), the MC protocol connection of the built-in port of QnUDE, or set the port of
   the external device to 65535 ("all ports") in the External Device Configuration. A connection that names one port of the HMI (an
-  "Open Setting" of QJ71E71 with a destination port) does not answer: the HMI's port is not fixed (any free one).
+  "Open Setting" of QJ71E71 with a destination port) answers only when the HMI's port is fixed: set `local_port` to that port and `"frame": "4e"` (a new socket keeps the port; what waits on it is thrown away before each request, and the serial number of 4E tells a late answer).
 - Reads are grouped per device into batch reads (in words, up to 960 words at a time; a gap of up to 32 words is read through),
   so even 1000 points take only a few requests. Bit devices are read in words, 16 points at a time.
 - Writes are batch writes: in words for word devices, in bits for bit devices. A bit of a word (`D10.3`) is
@@ -1663,7 +1663,7 @@ The driver reads and writes the memory of an OMRON PLC (CS / CJ / CP / NJ / NX) 
 
 | Key | Description |
 | -------------------- | ------------------------------------------------------------------------------------------------------ |
-| `host` / `port` | The address of the CPU (or the Ethernet unit) and the FINS port (default 9600). `transport`: `tcp` (default) / `udp` |
+| `host` / `port` | The address of the CPU (or the Ethernet unit) and the FINS port (default 9600). `transport`: `tcp` (default) / `udp`. `local_port`: FINS/UDP, this side's port, fixed (default: any free one) - for a PLC that answers one port only |
 | `dest_network` `dest_node` `dest_unit` | The route (default 0 / 0 / 0 = the CPU of the connected PLC. The node address is received from the PLC on connecting; FINS/UDP: the last byte of the PLC's IP address) |
 | `node` | The node address of this side (default 0 = the PLC assigns it; FINS/UDP: the last byte of this side's IP address, as the PLC's "automatic" address conversion expects) |
 | `reconnect_ms` | The first wait before connecting again (default 500, 100 .. 30000). It doubles at each failure up to 5 seconds and starts again from this value once the PLC was read on a connection (not when the TCP connection and the node address alone came) |
@@ -2804,6 +2804,7 @@ names, fingerprints) are shown as they are.
 |---|---|
 | About | Host name, IP address, project, display backend, build information (display only) |
 | Network | On Linux with NetworkManager (`nmcli`): sets the interface, DHCP / static IP, address (CIDR), gateway and DNS. Apply runs `nmcli connection modify` + `up` (for an ordinary user polkit asks for authentication, so it then asks root's helper `hml-net` through `sudo -n`, which takes these values only. `install_service.sh --sudoers` installs both). Changing the IP of the connection in use cuts SSH. On Windows, display only The values are checked first; Apply has to be pressed a second time to change the address (the device may be reached at another address then) |
+| Date and time | The clock of the device (also: touch the clock in the head of a system screen). On Linux with systemd: the time zone, whether the time is synchronised, Automatic (NTP) on / off, and the date and time by hand while Automatic is off - Apply a second time sets it (logs, alarms and schedules go by the new time). It asks root's helper `hml-time` through `sudo -n`, which takes only `ntp on\|off` and `set <date> <time>` (`install_service.sh --sudoers` installs it). Both changes go into the operation log. Without a battery clock (RTC, a Raspberry Pi has none) the page says that the time is lost at power off. On Windows, display only |
 | Keys | Management of the SSH keys (shown with the fbdev / drm backends on Linux). Registers and deletes the keys used for deploys → "Key management (the Keys page)" |
 | Users | Adds, changes and deletes users (when project.json has `users`) → "Users" |
 | Driver: … | Each driver of project.json (one page per driver). Edits `enabled` and scalar settings such as `host` / `port` / `poll_ms`. Apply saves to `project.local.json` and restarts all drivers |

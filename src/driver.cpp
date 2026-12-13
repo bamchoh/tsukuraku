@@ -46,6 +46,8 @@ const DriverNumberRange* driver_number_range(const std::string& type, const std:
         { "modbus", "stop_bits", { 1, 2, true } },
         // addresses
         { "", "port", { 1, 65535, true, true } },
+        { "slmp", "local_port", { 1, 65535, true, true } },       // (this side's UDP port: #715)
+        { "fins", "local_port", { 1, 65535, true, true } },
         // (Modbus TCP: 0 .. 255 - 255 is the usual unit id of a device addressed by its IP alone, 248 .. 254 are used by
         // gateways; a serial line has the stations 1 .. 247 and 0 for all of them)
         { "modbus_tcp", "unit_id", { 0, 255, true, true } },
