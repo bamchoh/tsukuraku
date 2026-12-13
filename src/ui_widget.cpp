@@ -183,6 +183,7 @@ lv_obj_t* Ui::Impl::build_widget(lv_obj_t* parent, const json& w)
         obj = lv_slider_create(parent);
         lv_slider_set_range(obj, static_cast<int32_t>(jnum(w, "min", 0)), static_cast<int32_t>(jnum(w, "max", 100)));
         lv_slider_set_value(obj, static_cast<int32_t>(jnum(w, "value", 0)), LV_ANIM_OFF);
+        bind_opts.write_on_release = jstr(w, "write_on", "release") != "change";
     }
     else if(iequals(type, "bar")) {
         wk = Widget::Bar;
@@ -197,6 +198,10 @@ lv_obj_t* Ui::Impl::build_widget(lv_obj_t* parent, const json& w)
         lv_arc_set_bg_angles(obj, static_cast<lv_value_precise_t>(jnum(w, "start_angle", 135)), static_cast<lv_value_precise_t>(jnum(w, "end_angle", 45)));
         lv_arc_set_rotation(obj, static_cast<int32_t>(jnum(w, "rotation", 0)));
         lv_arc_set_value(obj, static_cast<int32_t>(jnum(w, "value", 0)));
+        bind_opts.write_on_release = jstr(w, "write_on", "release") != "change";
+        // (LVGL moves an arc at most 720 degrees a second towards the finger: a tap at 50 stopped at 16 - #721. It goes
+        // where it is touched; across the gap between its ends it still does not jump, LVGL keeps that apart)
+        lv_arc_set_change_rate(obj, 100000);
         if(!jbool(w, "adjustable", true)) {
             lv_obj_set_clickable(obj, false);
             lv_obj_remove_style(obj, nullptr, LV_PART_KNOB);

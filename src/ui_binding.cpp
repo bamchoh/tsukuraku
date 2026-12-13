@@ -457,6 +457,12 @@ void Ui::Impl::on_widget_value_changed(lv_event_t* e)
 {
     Binding* b = static_cast<Binding*>(lv_event_get_user_data(e));
     if(ta_showing()) return;                // (the tag is being shown in a text field: not an entry)
+    if(b->write_on_release && lv_event_get_code(e) == LV_EVENT_VALUE_CHANGED) {
+        // moved by a finger (a pointer): written when it is let go (Binding::pending_write)
+        lv_indev_t* in = lv_indev_active();
+        if(in && lv_indev_get_type(in) == LV_INDEV_TYPE_POINTER) { b->pending_write = true; return; }
+    }
+    b->pending_write = false;
     if(ui().impl_->denied(lv_event_get_target_obj(e))) { b->on_tag_changed(b->tag->get(), nullptr); return; }   // show the tag again
     // (a field of a system settings screen, typed there: what its guarded tags take - see touched_on_system_screen)
     Impl& m = *ui().impl_;
@@ -908,6 +914,7 @@ Binding* Ui::Impl::add_binding(lv_obj_t* obj, Widget wk, BindKind kind, const js
     b->vmin = bind_opts.vmin;
     b->vmax = bind_opts.vmax;
     b->commit_on_ready = bind_opts.commit_on_ready;
+    b->write_on_release = bind_opts.write_on_release;
     b->anim = bind_opts.anim;
     if(spec.is_object()) {
         b->format = jstr(spec, "format", bind_opts.format);
@@ -980,7 +987,11 @@ Binding* Ui::Impl::add_binding(lv_obj_t* obj, Widget wk, BindKind kind, const js
     }
     else if(two_way) lv_obj_add_event_cb(obj, &Impl::on_widget_value_changed, LV_EVENT_VALUE_CHANGED, raw);
     if(two_way && !raw->commit_on_ready) {
-        auto let_go = [](lv_event_t* e) { static_cast<Binding*>(lv_event_get_user_data(e))->release(); };
+        auto let_go = [](lv_event_t* e) {
+            Binding* b = static_cast<Binding*>(lv_event_get_user_data(e));
+            if(b->pending_write) Impl::on_widget_value_changed(e);   // (the value let go at; clears pending_write)
+            b->release();
+        };
         lv_obj_add_event_cb(obj, let_go, LV_EVENT_RELEASED, raw);
         lv_obj_add_event_cb(obj, let_go, LV_EVENT_PRESS_LOST, raw);
     }

@@ -665,7 +665,8 @@ Object.assign(I18N.KEYS_JA, { languages: '言語', language: '起動時の言語
 Object.assign(I18N.ACTIONS_JA, { language: '表示言語を切り替える' });
 Object.assign(I18N.TEXT_JA, {
   'Texts': '多言語テキスト', 'Font': 'フォント', 'Preview in': 'プレビューの言語', '+ Add text': '+ テキストを追加', 'No texts yet.': 'テキストはまだありません。',
-  'Texts in several languages (Ctrl+8)': '多言語テキスト (Ctrl+8)', 'Project settings: display, theme, fonts, start screen, remote display ... (Ctrl+9)': 'プロジェクトの設定: 画面の大きさ、テーマ、フォント、開始画面、遠隔表示など (Ctrl+9)', 'Text id (letters, digits, _ . -)': 'テキストの ID（英数字と _ . -）',
+  'Texts in several languages (Ctrl+8)': '多言語テキスト (Ctrl+8)',
+  'when a bound tag is written: release (default) - the value the finger lets go at, once; change - every value on the way while it is dragged (the PLC gets values nobody chose). Keys and an encoder write each step': 'つないだタグに書くとき: release（既定）は、指を離した位置の値を 1 回だけ書く。change は、動かしている途中の値も全部書く（PLC に、誰も選んでいない値が届く）。キーやエンコーダーでは 1 段ごとに書く', 'Project settings: display, theme, fonts, start screen, remote display ... (Ctrl+9)': 'プロジェクトの設定: 画面の大きさ、テーマ、フォント、開始画面、遠隔表示など (Ctrl+9)', 'Text id (letters, digits, _ . -)': 'テキストの ID（英数字と _ . -）',
   'Write "@id" as the text of a widget (text, placeholder, options, labels) or as an alarm message: the device shows the text in its language. The language is the tag sys.lang; switch it with the action "language" (or a widget bound to sys.lang). Japanese, Chinese ... need a font that has them: Project tab > Font.':
     '部品のテキスト（text、placeholder、options、labels）やアラームのメッセージに「@ID」と書くと、装置はその言語のテキストを表示します。言語はタグ sys.lang で、動作「表示言語を切り替える」（または sys.lang に連動した部品）で切り替えます。日本語や中国語などには、その文字があるフォントが必要です（プロジェクト タブ > フォント）。',
   'language codes, the first is the default (and what a missing translation falls back to), e.g. ja, en': '言語コード。最初のものが既定です（訳がないときもこれを表示）。例: ja, en',
@@ -1599,3 +1600,4 @@ Object.assign(I18N.TEXT_JA, { 'Shape': '図形' });
 Object.assign(I18N.KEYS_JA, { shape: '形', rx: '角の丸み (横)', ry: '角の丸み (縦)', fill: '塗り', empty_fill: '空の部分の塗り', fill_from: '満ちる向き', stroke: '線の色', stroke_width: '線の太さ',
   stroke_dasharray: '破線 (線, 間)', stroke_linecap: '線の端', stroke_linejoin: '線の角', marker_start: '始点の印', marker_end: '終点の印' });
 Object.assign(I18N.VALUES_JA, { rect: '四角', ellipse: '楕円', polygon: '多角形', butt: '平ら', round: '丸', square: '四角', miter: '尖らせる', bevel: '面取り', arrow: '矢印' });
+Object.assign(I18N.KEYS_JA, { write_on: '書くとき' });
