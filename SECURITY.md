@@ -41,8 +41,20 @@ hml_runtime <project.json> --capabilities
 See "A project somebody else made" in the README for what the runtime and the designer do to limit a project, and what
 they cannot.
 
+## Known limitations
+
+- **Secrets are stored unencrypted on the device and the PC**, protected only by file access rights (the owner alone):
+  the private keys of the device and the designer (`device.key`, `designer.key`: deploy, and the certificate of the
+  encrypted remote display), and the passwords in `project.local.json` (mail, uploads, the remote display, OPC UA).
+  Anybody who can read these files - for example by taking the SD card out of a Raspberry Pi - can read them and pose as
+  the device. Keep the device physically closed; delete its keys and `project.local.json` before giving it away.
+  Encrypting them at rest is discussed in #629.
+
 日本語: 悪用できる問題は、公開の issue ではなく、このリポジトリの **Security → Report a vulnerability** から知らせてください。
 目安（約束ではありません）: 受け取りの返事は 14 日以内、修正はできるだけ早く出します。修正を出したら advisory を公開し、
 リリース済みの版にある脆弱性には GitHub 経由で CVE を取ります。サポートするのは最新のリリースだけで、古い版には戻しません。
 プロジェクトは絵ではなくプログラムです。信頼できる人のプロジェクトだけを動かし、動かす前に
 `hml_runtime <project.json> --capabilities` で、そのプロジェクトができることを確かめてください。
+既知の制限: 装置と PC の秘密鍵（`device.key`、`designer.key`）と、`project.local.json` のパスワード（メール、アップロード、
+遠隔表示、OPC UA）は、暗号化せずに保存しています。守っているのはファイルの権限だけです。Raspberry Pi の SD カードを抜けば読めるので、
+装置は開けられない場所に置き、人に譲る前に鍵と `project.local.json` を消してください。保存時の暗号化は #629 で検討しています。
