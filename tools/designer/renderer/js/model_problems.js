@@ -584,6 +584,11 @@ Object.assign(M, {
           if (row && row.addr !== undefined && !U.enipAddress(row.addr)) out.push({ text: (d.name || d.type) + ': "' + row.addr + '" is not a tag name', view: 'drivers', index: i, row: ri });
         });
       }
+      // (as --check, #715: this side's UDP port - for UDP only; SLMP with it needs 4E)
+      if ((d.type === 'slmp' || d.type === 'fins') && d.local_port !== undefined && d.local_port !== '') {
+        if (String(d.transport || 'tcp').toLowerCase() !== 'udp') out.push({ advice: true, text: (d.name || d.type) + ': "local_port" is for "transport": "udp" only: it is not used', view: 'drivers', index: i });
+        else if (d.type === 'slmp' && String(d.frame || '3e').toLowerCase() !== '4e') out.push({ advice: true, text: (d.name || d.type) + ': "local_port" with "frame": "3e": an answer that comes late can be taken for the next request - use "4e"', view: 'drivers', index: i });
+      }
       if (d.type === 'slmp') {
         if (!d.host) out.push({ text: (d.name || d.type) + ': no host is set', view: 'drivers', index: i });
         (Array.isArray(d.map) ? d.map : []).forEach((row, ri) => {

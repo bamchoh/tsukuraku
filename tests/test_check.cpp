@@ -1653,3 +1653,24 @@ TEST_CASE("check: advice - the sound off from the start (#719); a pressed widget
     CHECK_FALSE(has(a, "children[3]"));
     CHECK_FALSE(has(a, "children[4] (button): the corner sign"));
 }
+
+TEST_CASE("check: \"local_port\" of SLMP / FINS - for UDP only; SLMP with it needs 4E (#715)")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ], "tags": [ { "name": "t" } ],
+      "drivers": [
+        { "type": "slmp", "name": "a", "host": "10.0.0.2", "transport": "udp", "local_port": 5010, "map": [] },
+        { "type": "slmp", "name": "b", "host": "10.0.0.3", "transport": "udp", "frame": "4e", "local_port": 5010, "map": [] },
+        { "type": "fins", "name": "c", "host": "10.0.0.4", "local_port": 9601, "map": [] },
+        { "type": "fins", "name": "d", "host": "10.0.0.5", "transport": "udp", "local_port": 0, "map": [] } ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
+    std::vector<CheckProblem> advice;
+    const std::vector<CheckProblem> problems = check_project((p.dir / "project.json").generic_string(), nullptr, nullptr, &advice);
+    std::vector<std::string> a, e;
+    for(const CheckProblem& x : advice) a.push_back(x.line());
+    for(const CheckProblem& x : problems) e.push_back(x.line());
+    CHECK(has(a, "drivers[0] (a): \"local_port\" with \"frame\": \"3e\": an answer that comes late can be taken for the next request - use \"4e\""));
+    CHECK_FALSE(has(a, "drivers[1] (b)"));
+    CHECK(has(a, "drivers[2] (c): \"local_port\" is for \"transport\": \"udp\" only: it is not used"));
+    CHECK(has(e, "drivers[3] (d): local_port"));                         // (0: outside 1 .. 65535, an address - the driver is not started)
+}

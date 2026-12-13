@@ -1019,6 +1019,74 @@ TEST_CASE("slmp: over UDP - reads, writes, silence and a port nobody listens on 
     rt.drivers.stop_all();
 }
 
+TEST_CASE("slmp: over UDP with \"local_port\" - every request from that port, also after no answer (#715)")
+{
+    Runtime rt;
+    FakeSlmpServer srv(true);
+    uint16_t mine = 0;
+    {   // a UDP port that was free a moment ago
+        FakeSlmpServer gone(true);
+        mine = gone.port();
+    }
+    rt.tag("online", TagType::Bool);
+    Tag* d = rt.tag("d", TagType::Float, 0);
+    { std::lock_guard<std::mutex> g(srv.mutex); srv.word(kD, 10) = 42; }
+    json cfg = slmp_cfg(srv, json::parse(R"([ { "tag": "d", "addr": "D10" } ])"), "4e");
+    cfg["transport"] = "udp";
+    cfg["local_port"] = mine;
+    cfg["reconnect_ms"] = 100;
+    REQUIRE(start(rt, cfg) == 1);
+    REQUIRE(wait_for([&] { return d->get_number() == 42 && tagv("online") == 1; }));
+    { std::lock_guard<std::mutex> g(srv.mutex); CHECK(srv.connections == 1); }
+
+    // no answer: offline, a new socket - on the same port this time - and it reads again
+    { std::lock_guard<std::mutex> g(srv.mutex); srv.override_answer = [](const Bytes&) { return Bytes{ 0xAA }; }; }
+    REQUIRE(wait_for([] { return tagv("online") == 0; }, 4000));
+    // it answers again
+    {
+        std::lock_guard<std::mutex> g(srv.mutex);
+        srv.word(kD, 10) = 43;
+        srv.override_answer = nullptr;
+    }
+    REQUIRE(wait_for([&] { return d->get_number() == 43 && tagv("online") == 1; }, 6000));
+    { std::lock_guard<std::mutex> g(srv.mutex); CHECK(srv.connections == 1); }       // (one port all the time: the PLC's connection names it)
+    rt.drivers.stop_all();
+}
+
+TEST_CASE("slmp: \"local_port\" taken by another program - not connected, and the log names the port (#715)")
+{
+    Runtime rt;
+    FakeSlmpServer srv(true);
+    // another program holds a UDP port (on every address, as a program that serves it does)
+    const sock_t other = socket(AF_INET, SOCK_DGRAM, 0);
+    REQUIRE(other != kBadSock);
+    struct Close { sock_t s; ~Close() { close_sock(s); } } close_other{ other };
+    sockaddr_in any{};
+    any.sin_family = AF_INET;
+    any.sin_addr.s_addr = htonl(INADDR_ANY);
+    REQUIRE(bind(other, reinterpret_cast<sockaddr*>(&any), sizeof(any)) == 0);
+    socklen_t any_len = sizeof(any);
+    REQUIRE(getsockname(other, reinterpret_cast<sockaddr*>(&any), &any_len) == 0);
+    rt.tag("online", TagType::Bool, 1);
+    rt.tag("d", TagType::Float, 0);
+    json cfg = slmp_cfg(srv, json::parse(R"([ { "tag": "d", "addr": "D0" } ])"), "4e");
+    cfg["transport"] = "udp";
+    cfg["local_port"] = ntohs(any.sin_port);
+    static std::mutex mu;
+    static int said;
+    { std::lock_guard<std::mutex> l(mu); said = 0; }
+    set_log_sink([](LogLevel, const std::string& m) {
+        std::lock_guard<std::mutex> l(mu);
+        if(m.find("(local_port) is in use or not allowed") != std::string::npos) said++;
+    });
+    struct NoSink { ~NoSink() { set_log_sink(nullptr); } } no_sink;
+    REQUIRE(start(rt, cfg) == 1);
+    REQUIRE(wait_for([] { std::lock_guard<std::mutex> l(mu); return said > 0; }, 4000));
+    CHECK(tagv("online") == 0);
+    { std::lock_guard<std::mutex> g(srv.mutex); CHECK(srv.requests.empty()); }
+    rt.drivers.stop_all();
+}
+
 TEST_CASE("slmp: over UDP to a port nobody listens on - offline, and the log says so")
 {
     Runtime rt;

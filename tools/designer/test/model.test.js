@@ -2054,6 +2054,23 @@ test('M findings: an alarm value written as a text for a number tag ("true" is f
   for (const t of probs.concat(adv)) assert.notEqual(I18N.t(t), t, t);
 });
 
+test('M advice: "local_port" of SLMP / FINS - for UDP only; SLMP with it needs 4E (as --check; #715)', () => {
+  const { M } = load();
+  M.newProject('T', 480, 320);
+  M.st.project.drivers = [
+    { type: 'slmp', name: 'a', host: '10.0.0.2', transport: 'udp', local_port: 5010, map: [] },
+    { type: 'slmp', name: 'b', host: '10.0.0.3', transport: 'udp', frame: '4e', local_port: 5010, map: [] },
+    { type: 'fins', name: 'c', host: '10.0.0.4', local_port: 9601, map: [] }];
+  const adv = M.advice().filter(p => /local_port/.test(p.text)).map(p => p.text);
+  deq(adv, ['a: "local_port" with "frame": "3e": an answer that comes late can be taken for the next request - use "4e"',
+            'c: "local_port" is for "transport": "udp" only: it is not used']);
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  for (const t of adv) assert.notEqual(I18N.t(t), t, t);
+});
+
 test('M advice: the sound off from the start (#719); a pressed widget under the corner sign of the runtime (#722) - as --check', () => {
   const { M } = load();
   M.newProject('T', 480, 320);

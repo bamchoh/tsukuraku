@@ -129,6 +129,13 @@ void check_driver_settings(Checker& c, const json& root)
                 c.advise(where, "type \"" + type + "\": write \"" + (*da)[type].get<std::string>() + "\" (another name of it)" +
                                 (d.contains("name") ? "" : ", with \"name\": \"" + type + "\" (the name it has now)"));
             if(type == "sim") c.advise(where, "a driver of type \"sim\": write its items under \"simulation\" (the same items)");
+            // this side's UDP port (#715): for UDP only; SLMP with it needs 4E (3E has no serial number: a late answer, on
+            // the same port now, is taken for the next request)
+            if((type == "slmp" || type == "fins") && d.contains("local_port")) {
+                if(!iequals(jstr(d, "transport", "tcp"), "udp")) c.advise(where, "\"local_port\" is for \"transport\": \"udp\" only: it is not used");
+                else if(type == "slmp" && !iequals(jstr(d, "frame", "3e"), "4e"))
+                    c.advise(where, "\"local_port\" with \"frame\": \"3e\": an answer that comes late can be taken for the next request - use \"4e\"");
+            }
             // every setting of the driver, and (below) every key of a row of its tables: the designer's fields and columns
             // of that type (check_schema.inc "drivers"). "acess": "ro" on a row of slmp / fins / s7 / enip - the row stayed
             // writable - was said for Modbus only; a driver's own settings were not looked at (review 5, FR11).
