@@ -24,6 +24,7 @@
 #include "lua_guard.hpp"
 #include "project_files.hpp"
 #include "write_tag.hpp"
+#include "comm_watch.hpp"
 
 namespace hml {
 namespace {
@@ -136,6 +137,16 @@ struct ScriptEngine::Impl {
         Tag* t = tags().find(name);
         if(!t) luaL_error(L, "unknown tag '%s'", name);
         return t;
+    }
+    // tag_ok("x"): its value is current - its device connected and read, a value, not old; and so are the tags it is made
+    // from (#749). For what a script decides itself: a write to a tag with "from" is refused by the runtime anyway.
+    static int l_tag_ok(lua_State* L)
+    {
+        const char* name = luaL_checkstring(L, 1);
+        const Tag* t = tags().find(name);
+        if(!t) return luaL_error(L, "unknown tag '%s'", name);
+        lua_pushboolean(L, tag_current(*t));
+        return 1;
     }
     // tag.x / tag["x"]: the tag's value - or what this run wrote to it, while its device has not been read (run_writes)
     static int l_tag_get(lua_State* L)
@@ -514,6 +525,7 @@ struct ScriptEngine::Impl {
         static const luaL_Reg funcs[] = {
             { "print", l_print }, { "log", l_print }, { "warn", l_warn }, { "goto_screen", l_goto_screen }, { "back", l_back },
             { "current_screen", l_current_screen }, { "call", l_call }, { "run", l_run }, { "millis", l_millis },
+            { "tag_ok", l_tag_ok },
         };
         for(const luaL_Reg& f : funcs) lua_register(L, f.name, f.func);
 

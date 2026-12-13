@@ -401,6 +401,7 @@ const Panels = {
     'call("data_log.sample", "group")        record a data log group now;  call("data_log.export", "group[,file]")',
     'call("alarm_log.export" [, "file"])     call("operation_log.export" [, "file"])',
     'millis()                        milliseconds since start',
+    'tag_ok("name")                  true while the tag\'s value is current (connected, read, not old)',
     'os.time()  os.date("%H:%M:%S")  os.clock()',
     'event.trigger                   "startup" | "interval" | "tag" | "screen_show" | "screen_hide" | "action"',
     'event.tag, event.value          the tag that changed (trigger "tag")',

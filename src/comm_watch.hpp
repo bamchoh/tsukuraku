@@ -47,6 +47,10 @@ class Tag;
 bool tag_no_value(const Tag& t);
 // The tag's driver is connected but its values are old (as of the last comm_watch_poll). UI thread.
 bool tag_values_old(const Tag& t);
+// Its value is current: its device is connected and was read on this connection, gives a value for it, not an old one,
+// and it was read once since the start - and so are the tags it is made from ("from"). A tag of the HMI: always (#749:
+// a script's write made from it, and tag_ok() in Lua). UI thread.
+bool tag_current(const Tag& t);
 // The tag's device (Tag::device_driver) when it is one of down, or "" (also of a tag it is made from: Tag::sources)
 std::string comm_device_down(const Tag& t, const std::vector<std::string>& down);
 

@@ -1447,6 +1447,9 @@ How to use it:
   the designer advise `from` for a tag a script writes after reading a device's tag, and say a name that is no tag or a ring. An alarm on a tag a script wrote
   in a run that read a value its device has not given yet (an initial value, at the start) waits as an alarm on a PLC's tag does, with or without `from`,
   until a run that read only the machine's values writes it again (0.16.0 and before raised it from the initial values at every start).
+  A tag of a device can have `from` too - a setpoint a script computes from another PLC's value: `{ "name": "sp2", "from": ["temp1"] }`. Then a script's
+  value for it is not written while one of them is not current (no connection, not read yet, no value, old values): the PLC keeps the last one, as without a
+  connection, and the next run after they are current writes it (0.16.0 and before wrote a value made from an old one after a reconnect). The log says it once.
 
 ### Simulation (`simulation`)
 
@@ -3397,6 +3400,7 @@ Define them in `scripts` of project.json and choose with `trigger` when they run
 | `log(...)` / `print(...)`             | Writes to the log (`[hml INFO ] [script] ...`)                                                          |
 | `warn(...)`                           | Writes to the log as a warning (`[hml WARN ] [script] ...`)                                             |
 | `millis()`                            | Milliseconds since startup                                                                              |
+| `tag_ok("name")`                      | `true` while the tag's value is current: its device is connected and was read, gives a value, not an old one - and so are the tags it is made from (`from`). `true` for a tag of the HMI. For a decision of the script's own (`if tag_ok("temp") then ... end`) |
 | `os.time()` / `os.date(fmt)` / `os.clock()` | Time (`os.date("%H:%M:%S")` and so on)                                                            |
 | `event`                               | What started the run: `event.trigger` (`startup` / `interval` / `tag` / `screen_show` / `screen_hide` / `action`), `event.tag`, `event.value`, `event.screen` |
 | Standard library                      | `string` / `table` / `math` / `utf8` / `coroutine` and the basic functions. File and process operations (`io`, `os.execute`, `require`, `load` and so on) cannot be used |

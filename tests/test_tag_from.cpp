@@ -8,6 +8,7 @@
 #include "project.hpp"
 #include "script.hpp"
 #include "temp_dir.hpp"
+#include "write_tag.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -46,11 +47,11 @@ struct Cleanup {
     std::string base() const { return tmp.path().generic_string(); }
 };
 
-Plc* add_plc()
+Plc* add_plc(const char* name = "plc")
 {
     auto p = std::make_unique<Plc>();
     Plc* raw = p.get();
-    raw->set_name("plc");
+    raw->set_name(name);
     drivers().add(std::move(p));
     return raw;
 }
@@ -153,6 +154,82 @@ TEST_CASE("from: read from project.json; a name that is no tag is left out (#718
     CHECK(tags().find("plain")->sources().empty());
     CHECK_FALSE(tags().find("plain")->follows_device());
     project().unload();
+}
+
+TEST_CASE("from: a script's value for a PLC's tag made from another PLC's tag is not written while that one is away or not read yet (#749)")
+{
+    Runtime rt;
+    Cleanup cleanup;
+    Tag* flow = rt.tag("flow", TagType::Float, 0);
+    Tag* sp = rt.tag("sp", TagType::Float, 0);                // a setpoint the script computes from flow, on another PLC
+    Tag* other = rt.tag("other", TagType::Float, 0);          // on the same PLC, without "from": written as before
+    Plc* in = add_plc("in");
+    Plc* out = add_plc("out");
+    in->map(flow);
+    out->map(sp);
+    out->map(other);
+    sp->set_sources({ flow });
+    out->up();
+    rt.advance(100);                                          // (a pass of the tags: the driver takes writes)
+    sp->set_from_device(Value::number(0), out);
+    other->set_from_device(Value::number(0), out);
+    comm_watch_configure(nullptr);
+    const WriteOrigin script{ WriteFrom::Script, nullptr };
+    auto check = [&](Tag& t) { return write_check(t, WriteInput::exact(Value::number(7)), script); };
+
+    // the start: flow's PLC has not answered - its value is the initial one
+    WriteResult r = check(*sp);
+    CHECK_FALSE(r.ok());
+    CHECK(r.problem == WriteProblem::SourcesOld);
+    CHECK(check(*other).ok());
+    CHECK(write_check(*sp, WriteInput::exact(Value::number(7)), WriteOrigin{ WriteFrom::Action, nullptr }).ok());   // a person's: as before
+
+    in->up();
+    flow->set_from_device(Value::number(5), in);
+    comm_watch_poll(1000);
+    CHECK(check(*sp).ok());
+
+    in->down();                                               // the connection lost: flow holds its last value
+    CHECK_FALSE(check(*sp).ok());
+    in->up();
+    CHECK(check(*sp).ok());                                   // (link_polled: read on the new connection)
+
+    SUBCASE("a script's run: refused, the tag keeps what it had") {
+        in->down();
+        REQUIRE(scripts().exec("tag.sp = tag.flow * 2", "t"));
+        CHECK(tagnum("sp") == 0);
+    }
+}
+
+TEST_CASE("tag_ok() in a script: true while the tag's value is current - its device connected and read, and the tags it is made from (#749)")
+{
+    Runtime rt;
+    Cleanup cleanup;
+    Tag* flow = rt.tag("flow", TagType::Float, 0);
+    Tag* total = rt.tag("total", TagType::Float, 0);
+    rt.tag("ok", TagType::Float, -1);
+    rt.tag("ok_total", TagType::Float, -1);
+    Plc* plc = add_plc();
+    plc->map(flow);
+    total->set_sources({ flow });
+    comm_watch_configure(nullptr);
+    const char* code = "tag.ok = tag_ok('flow') and 1 or 0; tag.ok_total = tag_ok('total') and 1 or 0";
+    REQUIRE(scripts().exec(code, "t"));
+    CHECK(tagnum("ok") == 0);                                 // not read since the start
+    CHECK(tagnum("ok_total") == 0);
+
+    plc->up();
+    flow->set_from_device(Value::number(5), plc);
+    comm_watch_poll(1000);
+    REQUIRE(scripts().exec(code, "t"));
+    CHECK(tagnum("ok") == 1);
+    CHECK(tagnum("ok_total") == 1);
+
+    plc->down();
+    REQUIRE(scripts().exec(code, "t"));
+    CHECK(tagnum("ok") == 0);
+    CHECK(tagnum("ok_total") == 0);
+    CHECK_FALSE(scripts().exec("local x = tag_ok('nope')", "t"));   // an unknown tag: an error, as tag.nope
 }
 
 } // TEST_SUITE

@@ -33,7 +33,7 @@ struct DriverAddressProblem { std::string key, value, range, reason; };
 // QueueFull: too many writes were waiting and this one gave its place - Driver::write_dropped; NotWritable: the tag is
 // not written - a read only row, a tag the runtime reports (write_tag.hpp); BadValue: the value does not fit the tag)
 // (NotReadYet: connected, but the device was not read on this connection yet - its lamp is on: not "no connection")
-enum class WriteProblem { NotConnected, Refused, NoAnswer, NotAllowed, DoesNotFit, QueueFull, NotWritable, BadValue, NotReadYet };
+enum class WriteProblem { NotConnected, Refused, NoAnswer, NotAllowed, DoesNotFit, QueueFull, NotWritable, BadValue, NotReadYet, SourcesOld };
 // The words of the "Not sent" sign for it, in English ("no connection", "refused by the device" ...): sys_text translates
 const char* write_problem_text(WriteProblem why);
 

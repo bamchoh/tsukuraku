@@ -552,12 +552,14 @@ void check_tag_from(Checker& c, const json& root, const std::map<std::string, Fr
             while(e < code.size() && code[e] == ' ') e++;
             const bool assign = e + 1 < code.size() && code[e] == '=' && code[e + 1] != '=';
             const auto fd = from_device.find(n);
-            if(assign) { if(fd == from_device.end()) writes.insert(n); }
+            // (a tag of a device the script writes to it: "from" holds the write while they are old - #749)
+            if(assign) { if(fd == from_device.end() || fd->second.access != "ro") writes.insert(n); }
             else if(fd != from_device.end() && fd->second.access != "wo") reads.insert(n);
         }
         if(reads.empty()) continue;
         for(const std::string& w : writes) {
-            made_from[w].insert(reads.begin(), reads.end());
+            for(const std::string& r : reads) if(r != w) made_from[w].insert(r);     // (tag.n = tag.n + 1: not made from itself)
+            if(made_from[w].empty()) { made_from.erase(w); continue; }
             by.emplace(w, jstr(s, "name", "?"));
         }
     }
@@ -569,9 +571,14 @@ void check_tag_from(Checker& c, const json& root, const std::map<std::string, Fr
             list += (list.empty() ? "" : ", ") + r;
             json_list += std::string(json_list.empty() ? "" : ", ") + "\"" + r + "\"";
         }
-        c.advise("tags[" + std::to_string(i->second) + "] (" + w + ")",
-                 "the script \"" + by[w] + "\" writes it and reads " + list + " of a device: if its value is made from them, add \"from\": [" + json_list +
-                 "] - it is greyed while they are (no connection, no value), and its alarms are not checked then");
+        if(from_device.count(w))
+            c.advise("tags[" + std::to_string(i->second) + "] (" + w + ")",
+                     "the script \"" + by[w] + "\" writes it to its device and reads " + list + " of a device: if its value is made from them, add \"from\": [" +
+                     json_list + "] - then it is not written while their values are not current (no connection, not read yet, no value), and the device keeps the last one");
+        else
+            c.advise("tags[" + std::to_string(i->second) + "] (" + w + ")",
+                     "the script \"" + by[w] + "\" writes it and reads " + list + " of a device: if its value is made from them, add \"from\": [" + json_list +
+                     "] - it is greyed while they are (no connection, no value), and its alarms are not checked then");
     }
 }
 

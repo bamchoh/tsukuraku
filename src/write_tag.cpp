@@ -1,5 +1,6 @@
 #include "write_tag.hpp"
 #include <cmath>
+#include "comm_watch.hpp"
 #include "operation_log.hpp"
 #include "sys_tags.hpp"
 #include "util.hpp"
@@ -228,6 +229,15 @@ WriteResult check(const Tag& tag, const WriteInput& in, const WriteOrigin& origi
         return refuse(WriteStep::Link, away,
                       d->link_state() == 1 ? vformat("'%s' has not read its device yet", d->name().c_str()) : vformat("no connection to '%s'", d->name().c_str()));
     }
+    // 5b SOURCES (#749): a script's value for a tag of a device that is made "from" others - not while one of them is not
+    // current (no connection, not read on it yet, no value, old): it would be computed from a value that is not the
+    // device's now - after a reconnect, before the first read. The device keeps what it was given last, as without a
+    // connection; the next run after they are current writes. Only what "from" names: a tag without it is written.
+    if(origin.from == WriteFrom::Script && !writer.empty())
+        for(const Tag* s : tag.sources())
+            if(!tag_current(*s))
+                return refuse(WriteStep::Link, WriteProblem::SourcesOld,
+                              vformat("it is made from '%s' (\"from\"), whose value is not current - no connection, not read yet, no value or old", s->name().c_str()));
     out = v;
     return r;
 }
@@ -277,7 +287,9 @@ WriteResult write_tag(Tag& tag, const WriteInput& in, const WriteOrigin& origin)
             HML_WARN("%s: '%s' is the release of a held button: it is not sent later - the screen says so until the tag is written "
                      "or read at that value (the device may still hold the ON)", write_from_name(origin.from), tag.name().c_str());
         }
-        else if(!(r.step == WriteStep::Value && origin.field_note) && !(r.step == WriteStep::Link && at_start(origin, d)))
+        // (old sources: the sign says already that their device is away or old - a second line for each tag made from them
+        // says nothing new)
+        else if(!(r.step == WriteStep::Value && origin.field_note) && !(r.step == WriteStep::Link && at_start(origin, d)) && r.problem != WriteProblem::SourcesOld)
             write_notice_post(tag.write_driver(), tag.name(), r.problem);
         // (the link step: "no connection", or "not read yet" - connected, the device not read on it yet: #483, Q4-8)
         const char* short_why = r.step == WriteStep::Value ? fit_text(r.fit) : write_problem_text(r.problem);
