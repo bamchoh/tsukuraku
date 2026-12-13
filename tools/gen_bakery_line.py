@@ -166,13 +166,16 @@ def draw_floor():
     c.shadow(0.6, 20.4, BY0, BY1, 55)
     for gx in range(1, 21):
         c.box(gx + 0.42, gx + 0.56, BY0 + 0.06, BY1 - 0.06, 0, 10, hexc('#2c3a50'), edge=False)
-    c.box(0.6, 20.4, BY0 - 0.06, BY1 + 0.06, 10, BELT_Z, hexc('#4a5b75'))
     return c.save('floor.png')
 
 
 def draw_belt(frame, frames):
+    # The frame and the belt: one picture, drawn after the tunnel machines' bodies. Past a machine's exit the belt is
+    # in front of its +gx wall, and it lands on the same pixels for about half a cell: under the body it looked cut
+    # off from the hole. Inside the machine the front pictures (f_*.png) cover it again.
     z = BELT_Z + 0.5
-    c = Canvas(bbox([pt(0.6, BY1, z), pt(20.4, BY0, z), pt(0.6, BY0, z), pt(20.4, BY1, z)]))
+    c = Canvas(bbox([pt(0.6, BY1 + 0.06, 10), pt(20.4, BY0 - 0.06, z), pt(0.6, BY0 - 0.06, z), pt(20.4, BY1 + 0.06, 10)]))
+    c.box(0.6, 20.4, BY0 - 0.06, BY1 + 0.06, 10, BELT_Z, hexc('#4a5b75'))
     c.top(0.65, 20.35, BY0, BY1, z, hexc('#141c28'))
     step = 0.5
     gx = 0.65 + step * frame / frames
@@ -501,10 +504,10 @@ def build():
     for i in range(8):                                   # behind the conveyor
         if MACHINES[i][3] == 'back':
             kids.append(image(bodies[i]))
-    kids.append(image(belts[0], animate={'prop': 'frames', 'files': [b['src'] for b in belts], 'time': 400, 'when': moving}))
-    for i in range(8):                                   # the tunnels, behind what goes through them
+    for i in range(8):                                   # the tunnels, behind the conveyor and what goes through them
         if MACHINES[i][3] == 'tunnel':
             kids.append(image(bodies[i]))
+    kids.append(image(belts[0], animate={'prop': 'frames', 'files': [b['src'] for b in belts], 'time': 400, 'when': moving}))
     # the products: one between each two stations; all move at once to the next station and start
     # again. At a station the one that arrives is replaced by the one that leaves: dough, pieces,
     # risen in the tin, baked, out of the tin, sliced.

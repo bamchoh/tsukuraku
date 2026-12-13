@@ -177,23 +177,6 @@
   },
   {
    "type": "image",
-   "x": 88,
-   "y": 194,
-   "src": "assets/line/belt0.png",
-   "animate": {
-    "prop": "frames",
-    "files": [
-     "assets/line/belt0.png",
-     "assets/line/belt1.png",
-     "assets/line/belt2.png",
-     "assets/line/belt3.png"
-    ],
-    "time": 400,
-    "when": "conveyor_running"
-   }
-  },
-  {
-   "type": "image",
    "x": 62,
    "y": 83,
    "src": "assets/line/m_feeder.png"
@@ -227,6 +210,23 @@
    "x": 692,
    "y": 392,
    "src": "assets/line/m_packaging.png"
+  },
+  {
+   "type": "image",
+   "x": 85,
+   "y": 193,
+   "src": "assets/line/belt0.png",
+   "animate": {
+    "prop": "frames",
+    "files": [
+     "assets/line/belt0.png",
+     "assets/line/belt1.png",
+     "assets/line/belt2.png",
+     "assets/line/belt3.png"
+    ],
+    "time": 400,
+    "when": "conveyor_running"
+   }
   },
   {
    "type": "image",
