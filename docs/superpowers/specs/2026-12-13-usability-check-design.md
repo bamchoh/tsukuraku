@@ -1,6 +1,7 @@
 # Usability check: marks on the screen where it is hard to press or to read (#368) - design
 
-Date: 2026-12-13. Status: draft, second version, for the user's review. Nothing is built yet.
+Date: 2026-12-13. Status: decided by the user (2026-12-13): open questions 1-6 as proposed, 7 (the emergency stop
+advice) not taken. Stage 1 built (#762).
 Reviewed by ChatGPT and another Claude (2026-12-13): both agree with approach A and the six proposed answers; what
 they asked for is folded in below and listed under "Review: what changed".
 
@@ -125,9 +126,6 @@ compared (whether they can be shown together is not known from the JSON).
    Start and Stop side by side on a motor panel is common and often meant: if the demo run shows that it is found
    everywhere, the escape is decided then (for example: none when the two have clearly different colours and both
    are at least the size limit), not guessed now.
-   **Emergency stop**: a widget whose text has "emergency stop" / 非常停止 / Not-Halt / 急停 gets its own advice,
-   whatever is near it: "a screen button is not an emergency stop: the emergency stop is a wired switch (ISO 13850);
-   call it Stop on the screen". (Open question 7.)
 4. **Colour alone**: a widget with a `bind` of `bg_color` / `text_color` / `border_color` / `fill` / `stroke` /
    `image_recolor` on tag T (or a `led` bound to T), when none of these has a bind on T of `text`, `src`, `visible` /
    `hidden`: the widget itself, a widget inside it, a widget that overlaps it, and a `label` in the same parent within
@@ -147,9 +145,8 @@ compared (whether they can be shown together is not known from the JSON).
    than its box with a `long_mode` that does not wrap, taller than its box when it wraps. The text is the one the
    device would show: `@id` looked up in that language; for a bound value, `format` (the runtime's own formatting:
    sign, decimals, unit, the decimal mark of `locale`) applied to sample values - the tag's `min` and `max` when it
-   has them, and a negative one when `min` < 0; without limits, the widest digit ("8") repeated to the length the type
-   can reach in practice, capped at 6 digits before the decimals, and the message then says "assumed 6 digits - set
-   the tag's min / max". Said as "cut in de: 'Zurücksetzen' needs 104 px, the button has 80".
+   has them; without limits the value it has (built: six assumed digits made 128 false finds on one demo project of
+   3-digit fields, so nothing is assumed). Said as "cut in de: 'Zurücksetzen' needs 104 px, the button has 80".
 
 ## Settings (project.json)
 
@@ -253,9 +250,9 @@ From the two reviews:
 - **Relaxing Start / Stop side by side now (Claude).** Left to the demo run (stage 2): a rule guessed before seeing
   real screens is likely wrong.
 
-## Open questions (for the user)
+## Decided (the user, 2026-12-13)
 
-Both reviewers agreed with the proposed answer to 1-6.
+1-6 as proposed below; 7 not taken. Both reviewers agreed with 1-6.
 
 1. **Approach A** (the runtime checks, the designer shows the last run). Proposed: A.
 2. **Where `--check` prints it**: only with `--usability` (proposed; the skill always adds it) - or always, as advice?
