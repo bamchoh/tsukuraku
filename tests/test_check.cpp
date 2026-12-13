@@ -1628,3 +1628,28 @@ TEST_CASE("check: an alarm value written as a text for a bool / number tag - \"x
     CHECK(has(lines, "alarms.items[8] (e1): \"ack\": 1 is not true or false: it is taken as true"));
     CHECK(has(a, "alarms.items[9] (e2): \"enabled\": false - the alarm is switched off"));
 }
+
+TEST_CASE("check: advice - the sound off from the start (#719); a pressed widget under the corner sign of the runtime (#722)")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json", "screens/b.json" ], "display": { "width": 480, "height": 320 },
+      "tags": [ { "name": "t" } ], "sound": { "mute": true },
+      "drivers": [ { "type": "modbus_tcp", "host": "10.0.0.2", "map": [ { "tag": "t", "area": "holding", "addr": 1 } ] } ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [
+        { "type": "button", "x": 400, "y": 0, "w": 80, "h": 40, "on_click": { "action": "goto", "screen": "b" } },
+        { "type": "button", "x": 300, "y": 0, "w": 80, "h": 40, "on_click": { "action": "goto", "screen": "b" } },
+        { "type": "button", "align": "top_right", "x": -10, "y": 5, "w": 60, "h": 30 },
+        { "type": "label", "x": 400, "y": 0, "w": 80, "h": 40, "bind": "t" },
+        { "type": "button", "x": 400, "y": 50, "w": 80, "h": 40 } ] })json");
+    p.write("screens/b.json", R"json({ "name": "b", "children": [ { "type": "button", "x": 0, "y": 0, "w": 60, "h": 40, "on_click": { "action": "goto", "screen": "a" } } ] })json");
+    std::vector<CheckProblem> advice;
+    check_project((p.dir / "project.json").generic_string(), nullptr, nullptr, &advice);
+    std::vector<std::string> a;
+    for(const CheckProblem& x : advice) a.push_back(x.line());
+    CHECK(has(a, "sound: \"mute\": true - the sound is off: an alarm is not heard"));
+    CHECK(has(a, "screens/a.json: children[0] (button): the corner sign of the runtime (\"No connection\", \"Not sent\": the top right, 44 x 44 px) lies over it"));
+    CHECK_FALSE(has(a, "children[1] (button): the corner sign"));
+    CHECK(has(a, "children[2] (button): the corner sign"));
+    CHECK_FALSE(has(a, "children[3]"));
+    CHECK_FALSE(has(a, "children[4] (button): the corner sign"));
+}

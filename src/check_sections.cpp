@@ -398,6 +398,11 @@ void check_sound(Checker& c, const json& root)
             c.check_values("sound", *so, "sound");
             const std::string out = jstr(*so, "output", "auto");
             if(out == "gpio" && !jhas(*so, "gpio")) c.add("sound", "output \"gpio\" needs \"gpio\" (the line of the buzzer)");
+            // the sound off from the start (#719): an alarm is not heard by anybody away from the panel, and the screen shows
+            // no sign of it (a mute set on the device - System > Sound - is kept in project.local.json and not seen here)
+            if(jbool(*so, "mute", false)) c.advise("sound", "\"mute\": true - the sound is off: an alarm is not heard, and the screen shows no sign of it");
+            else if(const json* v = jget(*so, "volume"); v && v->is_number() && v->get<double>() <= 0)
+                c.advise("sound", "\"volume\": 0 - the sound is silent: an alarm is not heard, and the screen shows no sign of it");
             for(const char* key : { "touch", "alarm" }) {
                 const json* v = jget(*so, key);
                 if(!v || v->is_boolean()) continue;

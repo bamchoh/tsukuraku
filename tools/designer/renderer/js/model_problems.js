@@ -308,6 +308,9 @@ Object.assign(M, {
       else {
         // (output, gpio, volume, alarm_every_s: the table - with the other sections below)
         if (so.output === 'gpio' && so.gpio === undefined) out.push(Object.assign({ text: 'sound: output "gpio" needs the GPIO line of the buzzer' }, loc));
+        // (as --check, #719: the sound off from the start - an alarm is not heard, and the screen shows no sign of it)
+        if (so.mute === true) out.push(Object.assign({ advice: true, text: 'sound: "mute": true - the sound is off: an alarm is not heard, and the screen shows no sign of it' }, loc));
+        else if (typeof so.volume === 'number' && so.volume <= 0) out.push(Object.assign({ advice: true, text: 'sound: "volume": 0 - the sound is silent: an alarm is not heard, and the screen shows no sign of it' }, loc));
         for (const k of ['touch', 'alarm']) {
           const v = so[k];
           if (v === undefined || typeof v === 'boolean' || v === '' || ['click', 'beep', 'alarm'].includes(v)) continue;

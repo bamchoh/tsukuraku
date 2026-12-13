@@ -666,6 +666,40 @@ void read_screens(Checker& c, const json& root, const std::string& pj, std::vect
             if(pw > dw || ph > dh) c.add("", "the popup (" + std::to_string(static_cast<int>(pw)) + " x " + std::to_string(static_cast<int>(ph)) + ") is larger than the display ("
                                            + std::to_string(static_cast<int>(dw)) + " x " + std::to_string(static_cast<int>(dh)) + "): its edges, and maybe its close button, are cut off");
         }
+        // A widget a person presses under the corner sign ("No connection", "Not sent": badge.cpp, the top right, 44 px on a
+        // display under 600 px wide, else 48): while a device is away a touch there opens or folds the sign and never
+        // reaches the widget (#722). Advice, for a widget of a screen placed by x / y at the top left or the top right.
+        const json* dl = jget(root, "drivers");
+        if(dl && dl->is_array() && !dl->empty()) {
+            const double side = dw < 600 ? 44 : 48;
+            static const std::set<std::string> takes{ "button", "switch", "checkbox", "slider", "arc", "dropdown", "roller", "textarea" };
+            for(const Screen& s : screens) {
+                if(!s.def.is_object() || jbool(s.def, "popup", false)) continue;
+                const json* ch = jget(s.def, "children");
+                if(!ch || !ch->is_array()) continue;
+                c.file = s.file;
+                for(size_t i = 0; i < ch->size(); i++) {
+                    const json& w = (*ch)[i];
+                    if(!w.is_object()) continue;
+                    const std::string type = jstr(w, "type", "");
+                    bool presses = takes.count(type) > 0 || ((type == "numeric_display" || type == "text_display") && jbool(w, "input", false)) || type == "password_display";
+                    for(auto it = w.begin(); !presses && it != w.end(); ++it) presses = it.key().rfind("on_", 0) == 0;
+                    if(!presses) continue;
+                    const json *x = jget(w, "x"), *y = jget(w, "y"), *ww = jget(w, "w"), *hh = jget(w, "h");
+                    if((x && !x->is_number()) || (y && !y->is_number()) || !ww || !ww->is_number() || !hh || !hh->is_number()) continue;
+                    const std::string align = jstr(w, "align", "top_left");
+                    const double wv = ww->get<double>(), hv = hh->get<double>(), xv = x ? x->get<double>() : 0, top = y ? y->get<double>() : 0;
+                    double left;
+                    if(align == "top_left") left = xv;
+                    else if(align == "top_right") left = dw - wv + xv;
+                    else continue;
+                    if(left < dw && left + wv > dw - side && top < side && top + hv > 0)
+                        c.advise("children[" + std::to_string(i) + "] (" + type + ")", "the corner sign of the runtime (\"No connection\", \"Not sent\": the top right, " +
+                                 std::to_string(static_cast<int>(side)) + " x " + std::to_string(static_cast<int>(side)) + " px) lies over it while a device is away - a touch there opens the sign, "
+                                 "not this widget: keep it " + std::to_string(static_cast<int>(side)) + " px away from the top right corner");
+                }
+            }
+        }
     }
 }
 
