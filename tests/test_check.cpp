@@ -1569,3 +1569,28 @@ TEST_CASE("check: the old line style keys name the new ones")
     CHECK(exact(at + "style.line_rounded no longer draws a line: use stroke / stroke_width / stroke_linecap: \"round\""));
     CHECK_FALSE(has(lines, "children[1]"));
 }
+
+TEST_CASE("check: \"from\" of a tag - a name that is no tag, the tag itself, a ring; a script's result without it is advised (#718)")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ],
+      "tags": [ { "name": "flow" }, { "name": "mode", "type": "bool" }, { "name": "total" }, { "name": "rate" }, { "name": "ok", "from": [ "flow" ] },
+                { "name": "bad", "from": [ "ghost", "bad" ] }, { "name": "r1", "from": [ "r2" ] }, { "name": "r2", "from": [ "r1" ] }, { "name": "one", "from": "flow" } ],
+      "scripts": [ { "name": "sum", "trigger": "interval", "code": "tag.total = tag.flow * 60\ntag.ok = tag.flow\nif tag[\"mode\"] then tag.rate = 1 end" },
+                   { "name": "own", "code": "tag.rate = tag.rate + 1" } ],
+      "drivers": [ { "type": "modbus_tcp", "host": "10.0.0.2", "map": [ { "tag": "flow", "area": "holding", "addr": 1 }, { "tag": "mode", "area": "coil", "addr": 1 } ] } ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
+    std::vector<CheckProblem> advice;
+    std::vector<std::string> lines, a;
+    for(const CheckProblem& x : check_project((p.dir / "project.json").generic_string(), nullptr, nullptr, &advice)) lines.push_back(x.line());
+    for(const CheckProblem& x : advice) a.push_back(x.line());
+    CHECK(has(lines, "tags[5] (bad): \"from\": no tag \"ghost\""));
+    CHECK(has(lines, "tags[5] (bad): \"from\" names the tag itself"));
+    CHECK(has(lines, "\"from\" goes round: r1 <- r2 <- r1"));
+    CHECK(has(lines, "tags[8] (one): \"from\" is a list of tags"));
+    CHECK_FALSE(has(lines, "tags[4] (ok)"));
+    // advice: total and rate are written by a script that reads the PLC's flow / mode; ok has "from"
+    CHECK(has(a, "tags[2] (total): the script \"sum\" writes it and reads flow, mode of a device: if its value is made from them, add \"from\": [\"flow\", \"mode\"]"));
+    CHECK(has(a, "tags[3] (rate):"));
+    CHECK_FALSE(has(a, "tags[4] (ok)"));
+}

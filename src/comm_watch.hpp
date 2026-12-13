@@ -47,7 +47,7 @@ class Tag;
 bool tag_no_value(const Tag& t);
 // The tag's driver is connected but its values are old (as of the last comm_watch_poll). UI thread.
 bool tag_values_old(const Tag& t);
-// The tag's device (Tag::device_driver) when it is one of down, or ""
+// The tag's device (Tag::device_driver) when it is one of down, or "" (also of a tag it is made from: Tag::sources)
 std::string comm_device_down(const Tag& t, const std::vector<std::string>& down);
 
 // The tags, and whether the badge is shown ("comm_warning" of project.json; null = yes).

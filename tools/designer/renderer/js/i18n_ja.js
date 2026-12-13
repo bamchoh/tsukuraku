@@ -658,6 +658,14 @@ I18N.PATTERNS_JA.push(
   [/^the start screen "(.*)" is a popup$/, '開始画面「$1」がポップアップになっています'],
   [/^"(.*)" is set twice in one action list \((.*)\): only the last value is written to the device - for a pulse let the PLC program clear the bit, or write 1 in on_press and 0 in on_release$/,
     '「$1」を 1 つのアクション列で 2 回書いています ($2)。機器に書かれるのは最後の値だけです。パルスにするには PLC のプログラムでビットを落とすか、on_press で 1、on_release で 0 を書きます'],
+  // "from" of a tag (#718)
+  [/^tag "(.*)": "from" is a list of tags: \["flow"\]$/, 'タグ「$1」: "from" はタグのリストです（例: ["flow"]）'],
+  [/^tag "(.*)": "from": (.*) is not a tag name$/, 'タグ「$1」: "from" の $2 はタグ名ではありません'],
+  [/^tag "(.*)": "from" names the tag itself$/, 'タグ「$1」: "from" に自分自身が入っています'],
+  [/^tag "(.*)": "from": no tag "(.*)"$/, 'タグ「$1」: "from" のタグ「$2」がありません'],
+  [/^tag "(.*)": "from" goes round: (.*)$/, 'タグ「$1」: "from" が輪になっています: $2'],
+  [/^tag "(.*)": the script "(.*)" writes it and reads (.*) of a device: if its value is made from them, add "from": (\[.*\]) - it is greyed while they are \(no connection, no value\), and its alarms are not checked then$/,
+    'タグ「$1」: スクリプト「$2」がこのタグに書き、機器のタグ $3 を読んでいます。値をそれらから計算しているなら、"from": $4 を足してください。それらと一緒に灰色になり（通信断、値なし）、その間はアラームを確認しません'],
 );
 
 // ---- texts / languages

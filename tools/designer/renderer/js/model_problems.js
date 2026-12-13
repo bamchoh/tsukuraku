@@ -597,6 +597,82 @@ Object.assign(M, {
     for (const r of this.recipeProblems()) out.push(r);
     for (const t of this.textProblems()) out.push(t);
     for (const c of this.connectionFindings()) out.push(c);    // (model_connect.js)
+    for (const f of this.fromFindings()) out.push(f);
+    return out;
+  },
+
+  // "from" of a tag (#718; as --check: src/check_drivers.cpp check_tag_from): the tags it is made from are tags, not
+  // itself, not in a ring. A tag of the HMI a script writes in a script that reads tags a device gives, without "from":
+  // advice. Lua is only searched for tag.<name> and tag["<name>"].
+  fromFindings() {
+    const st = this.st, p = st.project || {}, out = [];
+    const list = Array.isArray(p.tags) ? p.tags : [];
+    const names = new Set(list.map(t => t && t.name).filter(Boolean));
+    const from = new Map(), index = new Map();
+    list.forEach((t, i) => {
+      if (!t || typeof t !== 'object') return;
+      index.set(t.name, i);
+      if (t.from === undefined) return;
+      const at = { view: 'tags', index: i }, pre = 'tag "' + t.name + '": ';
+      if (!Array.isArray(t.from)) { out.push(Object.assign({ text: pre + '"from" is a list of tags: ["flow"]' }, at)); return; }
+      for (const s of t.from) {
+        if (typeof s !== 'string') out.push(Object.assign({ text: pre + '"from": ' + JSON.stringify(s) + ' is not a tag name' }, at));
+        else if (s === t.name) out.push(Object.assign({ text: pre + '"from" names the tag itself' }, at));
+        else if (!names.has(s)) out.push(Object.assign({ text: pre + '"from": no tag "' + s + '"' }, at));
+        else { if (!from.has(t.name)) from.set(t.name, []); from.get(t.name).push(s); }
+      }
+    });
+    const said = new Set();
+    for (const name of [...from.keys()].sort()) {
+      const path = [name];
+      const ring = n => {
+        if (!from.has(n) || path.length > 8) return false;
+        for (const s of from.get(n)) {
+          if (s === name) return true;
+          if (path.includes(s)) continue;
+          path.push(s);
+          if (ring(s)) return true;
+          path.pop();
+        }
+        return false;
+      };
+      if (!ring(name) || path.some(x => said.has(x))) continue;
+      path.forEach(x => said.add(x));
+      out.push({ text: 'tag "' + name + '": "from" goes round: ' + path.join(' <- ') + ' <- ' + name, view: 'tags', index: index.get(name) });
+    }
+    // the tags a device reads (a row of a driver's "map" that is not write-only)
+    const device = new Map();
+    for (const d of Array.isArray(p.drivers) ? p.drivers : [])
+      if (d && Array.isArray(d.map)) for (const r of d.map) if (r && typeof r.tag === 'string' && r.tag && !device.has(r.tag)) device.set(r.tag, String(r.access || '').toLowerCase());
+    if (!device.size) return out;
+    const files = st.scriptFiles || {}, madeFrom = new Map(), by = new Map();
+    for (const s of Array.isArray(p.scripts) ? p.scripts : []) {
+      if (!s || typeof s !== 'object') continue;
+      const code = s.code !== undefined ? (typeof s.code === 'string' ? s.code : Array.isArray(s.code) ? s.code.filter(l => typeof l === 'string').map(l => l + '\n').join('') : '')
+        : typeof s.file === 'string' && typeof files[s.file] === 'string' ? files[s.file] : '';
+      const reads = new Set(), writes = new Set();
+      const re = /(^|[^A-Za-z0-9_.])tag(?:\.([A-Za-z0-9_]+)|\[(["'])([^"']*?)\3\])( *)(=?)(=?)/g;
+      for (let m; (m = re.exec(code));) {
+        const n = m[2] !== undefined ? m[2] : m[4];
+        re.lastIndex = m.index + m[1].length + 3;
+        if (!n || !names.has(n)) continue;
+        if (m[6] === '=' && m[7] !== '=') { if (!device.has(n)) writes.add(n); }
+        else if (device.has(n) && device.get(n) !== 'wo') reads.add(n);
+      }
+      if (!reads.size) continue;
+      for (const w of writes) {
+        if (!madeFrom.has(w)) madeFrom.set(w, new Set());
+        reads.forEach(r => madeFrom.get(w).add(r));
+        if (!by.has(w)) by.set(w, s.name || '?');
+      }
+    }
+    for (const w of [...madeFrom.keys()].sort()) {
+      const t = list[index.get(w)];
+      if (!t || t.from !== undefined) continue;
+      const r = [...madeFrom.get(w)].sort();
+      out.push({ advice: true, view: 'tags', index: index.get(w), text: 'tag "' + w + '": the script "' + by.get(w) + '" writes it and reads ' + r.join(', ')
+        + ' of a device: if its value is made from them, add "from": [' + r.map(x => '"' + x + '"').join(', ') + '] - it is greyed while they are (no connection, no value), and its alarms are not checked then' });
+    }
     return out;
   },
 

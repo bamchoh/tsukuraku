@@ -304,6 +304,15 @@ bool Tag::set_if_changed(const Value& v, const void* source)
     return store(coerce(v, false), source, false, false);
 }
 
+bool Tag::waiting_for_device() const { return waiting(0); }
+bool Tag::waiting(int depth) const
+{
+    if((device_fed_ && !device_seen_) || from_initial_) return true;
+    if(depth >= 8) return false;
+    for(const Tag* s : sources_) if(s->waiting(depth + 1)) return true;
+    return false;
+}
+
 bool Tag::set_from_device(const Value& v, const void* source)
 {
     if(refused(source)) return false;

@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <functional>
+#include <set>
 #include "check_internal.hpp"
 #include "alarm.hpp"
 #include "data_transfer.hpp"
@@ -428,19 +430,26 @@ void check_simulation(Checker& c, const json& root, const std::map<std::string, 
 // ---- scripts that write a value the device gives (read-only rows): the PLC's value would
 // come back at the next read, the screen flickers between the two. (Lua is only searched for
 // "tag.<name> =": what a script builds by other means is not found.)
+// the Lua code of a script: "code" (a text or lines), else its "file" inside the project
+static std::string script_code(Checker& c, const json& s)
+{
+    std::string code;
+    if(const json* cd = jget(s, "code")) {
+        if(cd->is_string()) code = cd->get<std::string>();
+        else if(cd->is_array()) for(const json& l : *cd) if(l.is_string()) code += l.get<std::string>() + "\n";
+    }
+    else if(const std::string f = jstr(s, "file", ""); !f.empty() && c.inside(f)) {      // (nothing outside the project is read)
+        if(auto t = read_file((c.dir / fs::u8path(f)).generic_u8string(), 1u << 20)) code = *t;
+    }
+    return code;
+}
+
 void check_script_writes(Checker& c, const json& root, const std::map<std::string, FromDevice>& from_device)
 {
     if(const json* sc = jget(root, "scripts"); sc && sc->is_array() && !from_device.empty()) {
         for(size_t i = 0; i < sc->size(); i++) {
             const json& s = (*sc)[i];
-            std::string code;
-            if(const json* cd = jget(s, "code")) {
-                if(cd->is_string()) code = cd->get<std::string>();
-                else if(cd->is_array()) for(const json& l : *cd) if(l.is_string()) code += l.get<std::string>() + "\n";
-            }
-            else if(const std::string f = jstr(s, "file", ""); !f.empty() && c.inside(f)) {      // (nothing outside the project is read)
-                if(auto t = read_file((c.dir / fs::u8path(f)).generic_u8string(), 1u << 20)) code = *t;
-            }
+            const std::string code = script_code(c, s);
             for(const auto& [tag, fd] : from_device) {
                 if(fd.access != "ro") continue;
                 for(size_t at = code.find("tag." + tag); at != std::string::npos; at = code.find("tag." + tag, at + 1)) {
@@ -454,6 +463,107 @@ void check_script_writes(Checker& c, const json& root, const std::map<std::strin
                 }
             }
         }
+    }
+}
+
+// ---- "from" of a tag (#718): the tags it is made from - they are tags, not itself, not in a ring. And a tag of the HMI a
+// script writes in a script that reads tags a device gives, without "from": advice (it stays bright while they are
+// greyed, its alarms are checked on a value made from old ones). Lua is only searched for tag.<name> and tag["<name>"]:
+// a read that only decides (if tag.auto then ...) is found too - the advice says "if it is made from them".
+void check_tag_from(Checker& c, const json& root, const std::map<std::string, FromDevice>& from_device)
+{
+    const json* tl = jget(root, "tags");
+    if(!tl || !tl->is_array()) return;
+    std::map<std::string, std::vector<std::string>> from;       // tag -> its "from"
+    std::map<std::string, size_t> index;                         // tag -> its place in "tags"
+    for(size_t i = 0; i < tl->size(); i++) {
+        const json& t = (*tl)[i];
+        if(!t.is_object()) continue;
+        const std::string name = jstr(t, "name", "");
+        index[name] = i;
+        const json* f = jget(t, "from");
+        if(!f) continue;
+        const std::string where = "tags[" + std::to_string(i) + "] (" + name + ")";
+        if(!f->is_array()) { c.add(where, "\"from\" is a list of tags: [\"flow\"]"); continue; }
+        for(const json& s : *f) {
+            if(!s.is_string()) { c.add(where, "\"from\": " + json_text(s) + " is not a tag name"); continue; }
+            const std::string n = s.get<std::string>();
+            if(n == name) c.add(where, "\"from\" names the tag itself");
+            else if(!c.tags.count(n)) c.add(where, "\"from\": no tag \"" + n + "\"");
+            else from[name].push_back(n);
+        }
+    }
+    // a ring (a from b, b from a): followed as far as 8 tags - said once, at the first tag of it
+    std::set<std::string> said;
+    for(const auto& [name, _] : from) {
+        std::vector<std::string> path{ name };
+        std::function<bool(const std::string&)> ring = [&](const std::string& n) -> bool {
+            auto it = from.find(n);
+            if(it == from.end() || path.size() > 8) return false;
+            for(const std::string& s : it->second) {
+                if(s == name) return true;
+                if(std::find(path.begin(), path.end(), s) != path.end()) continue;
+                path.push_back(s);
+                if(ring(s)) return true;
+                path.pop_back();
+            }
+            return false;
+        };
+        if(!ring(name) || std::any_of(path.begin(), path.end(), [&](const std::string& p) { return said.count(p) > 0; })) continue;
+        said.insert(path.begin(), path.end());
+        std::string chain;
+        for(const std::string& p : path) chain += p + " <- ";
+        c.add("tags[" + std::to_string(index[name]) + "] (" + name + ")", "\"from\" goes round: " + chain + name);
+    }
+    // the scripts: what each reads of the devices, what it writes of the HMI
+    const json* sc = jget(root, "scripts");
+    if(!sc || !sc->is_array() || from_device.empty()) return;
+    std::map<std::string, std::set<std::string>> made_from;      // HMI tag -> the device tags read by the scripts that write it
+    std::map<std::string, std::string> by;                       // HMI tag -> the first script that writes it
+    for(const json& s : *sc) {
+        if(!s.is_object()) continue;
+        const std::string code = script_code(c, s);
+        std::set<std::string> reads, writes;
+        for(size_t at = code.find("tag"); at != std::string::npos; at = code.find("tag", at + 1)) {
+            if(at > 0 && (std::isalnum(static_cast<unsigned char>(code[at - 1])) || code[at - 1] == '_' || code[at - 1] == '.')) continue;
+            size_t e = at + 3;
+            std::string n;
+            if(e < code.size() && code[e] == '.') {
+                for(e++; e < code.size() && (std::isalnum(static_cast<unsigned char>(code[e])) || code[e] == '_'); e++) n += code[e];
+            }
+            else if(e + 1 < code.size() && code[e] == '[' && (code[e + 1] == '"' || code[e + 1] == '\'')) {
+                const char q = code[e + 1];
+                const size_t end = code.find(q, e + 2);
+                if(end == std::string::npos) continue;
+                n = code.substr(e + 2, end - e - 2);
+                e = code.find(']', end);
+                if(e == std::string::npos) continue;
+                e++;
+            }
+            if(n.empty() || !c.tags.count(n)) continue;
+            while(e < code.size() && code[e] == ' ') e++;
+            const bool assign = e + 1 < code.size() && code[e] == '=' && code[e + 1] != '=';
+            const auto fd = from_device.find(n);
+            if(assign) { if(fd == from_device.end()) writes.insert(n); }
+            else if(fd != from_device.end() && fd->second.access != "wo") reads.insert(n);
+        }
+        if(reads.empty()) continue;
+        for(const std::string& w : writes) {
+            made_from[w].insert(reads.begin(), reads.end());
+            by.emplace(w, jstr(s, "name", "?"));
+        }
+    }
+    for(const auto& [w, reads] : made_from) {
+        auto i = index.find(w);
+        if(i == index.end() || jget((*tl)[i->second], "from")) continue;
+        std::string list, json_list;
+        for(const std::string& r : reads) {
+            list += (list.empty() ? "" : ", ") + r;
+            json_list += std::string(json_list.empty() ? "" : ", ") + "\"" + r + "\"";
+        }
+        c.advise("tags[" + std::to_string(i->second) + "] (" + w + ")",
+                 "the script \"" + by[w] + "\" writes it and reads " + list + " of a device: if its value is made from them, add \"from\": [" + json_list +
+                 "] - it is greyed while they are (no connection, no value), and its alarms are not checked then");
     }
 }
 

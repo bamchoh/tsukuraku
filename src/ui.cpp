@@ -164,7 +164,7 @@ void Ui::show_stale(const std::function<bool(const Tag&)>& offline)
         std::map<lv_obj_t*, bool> off;                    // widget -> one of its bindings is stale
         for(Binding* b : scr->bindings) {
             if(!b->obj || !b->tag || !binding_shows_stale(*b)) continue;
-            const bool stale = (b->tag->fed() && offline(*b->tag)) || (b->cmp_tag && b->cmp_tag->fed() && offline(*b->cmp_tag));
+            const bool stale = (b->tag->follows_device() && offline(*b->tag)) || (b->cmp_tag && b->cmp_tag->follows_device() && offline(*b->cmp_tag));
             auto it = off.emplace(stale_widget(b->obj), stale).first;          // (a button's text: the button)
             it->second = it->second || stale;
         }
@@ -191,7 +191,7 @@ void ui_shows_tags(lv_obj_t* widget, const std::vector<Tag*>& shown)
     Screen* scr = ui().impl_->building;
     if(!widget || !scr) return;
     std::vector<Tag*> device;
-    for(Tag* t : shown) if(t && t->fed() && std::find(device.begin(), device.end(), t) == device.end()) device.push_back(t);
+    for(Tag* t : shown) if(t && t->follows_device() && std::find(device.begin(), device.end(), t) == device.end()) device.push_back(t);
     if(device.empty()) return;
     if(scr->stale_objs.insert(widget).second) add_stale_styles(widget);
     scr->own_tags.emplace_back(widget, std::move(device));

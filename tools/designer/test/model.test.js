@@ -2008,6 +2008,27 @@ test('M trend widgets: group and tags are checked, tag renames follow', () => {
   deq(M.st.project.data_log.groups[0].tags, ['temperature', 'pressure']);
 });
 
+test('M findings: "from" of a tag - no tag, itself, a ring, not a list; a script\'s result without it is advised (as --check; #718)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.tags = [{ name: 'flow' }, { name: 'mode', type: 'bool' }, { name: 'total' }, { name: 'rate' }, { name: 'ok', from: ['flow'] },
+    { name: 'bad', from: ['ghost', 'bad'] }, { name: 'r1', from: ['r2'] }, { name: 'r2', from: ['r1'] }, { name: 'one', from: 'flow' }];
+  M.st.project.scripts = [{ name: 'sum', trigger: 'interval', code: 'tag.total = tag.flow * 60\ntag.ok = tag.flow\nif tag["mode"] then tag.rate = 1 end' },
+    { name: 'own', code: 'tag.rate = tag.rate + 1' }];
+  M.st.project.drivers = [{ type: 'modbus_tcp', host: '10.0.0.2', map: [{ tag: 'flow', area: 'holding', addr: 1 }, { tag: 'mode', area: 'coil', addr: 1 }] }];
+  const probs = M.problems().filter(p => /"from"/.test(p.text)).map(p => p.text);
+  deq(probs, ['tag "bad": "from": no tag "ghost"', 'tag "bad": "from" names the tag itself', 'tag "one": "from" is a list of tags: ["flow"]', 'tag "r1": "from" goes round: r1 <- r2 <- r1']);
+  const adv = M.advice().filter(p => /"from"/.test(p.text));
+  deq(adv.map(p => [p.index, p.text.slice(0, 95)]), [[3, 'tag "rate": the script "sum" writes it and reads flow, mode of a device: if its value is made f'],
+    [2, 'tag "total": the script "sum" writes it and reads flow, mode of a device: if its value is made ']]);
+  assert.ok(adv[1].text.includes('add "from": ["flow", "mode"]'));
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  for (const t of probs.concat(adv.map(p => p.text))) assert.notEqual(I18N.t(t), t, t);
+});
+
 test('M advice: a tag set twice in one action list is no pulse (as --check; #452 P8)', () => {
   const { M } = load();
   M.newProject('T', 800, 480);
