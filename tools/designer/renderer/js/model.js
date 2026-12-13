@@ -16,7 +16,7 @@ const M = {
     return {
       title: title || 'New HMI',
       display: { width: w || 800, height: h || 480 },
-      theme: { dark: true, primary: '#2196f3', secondary: '#ff9800', font: 16 },
+      theme: { dark: true, primary: '#1976d2', secondary: '#ff9800', font: 16 },
       start_screen: 'main',
       tags: [],
       drivers: [],

@@ -360,7 +360,7 @@
           "font": 18,
           "text_color": "#e5edf5"
          },
-         "x": 232,
+         "x": 208,
          "y": 4,
          "bind": {
           "enabled": {
@@ -387,7 +387,7 @@
           "font": 18,
           "text_color": "#e5edf5"
          },
-         "x": 320,
+         "x": 312,
          "y": 4,
          "bind": {
           "enabled": {
@@ -553,7 +553,7 @@
           "font": 18,
           "text_color": "#e5edf5"
          },
-         "x": 232,
+         "x": 208,
          "y": 4,
          "bind": {
           "enabled": {
@@ -580,7 +580,7 @@
           "font": 18,
           "text_color": "#e5edf5"
          },
-         "x": 320,
+         "x": 312,
          "y": 4,
          "bind": {
           "enabled": {
@@ -1283,7 +1283,7 @@
           "font": 18,
           "text_color": "#e5edf5"
          },
-         "x": 232,
+         "x": 208,
          "y": 4,
          "bind": {
           "enabled": {
@@ -1310,7 +1310,7 @@
           "font": 18,
           "text_color": "#e5edf5"
          },
-         "x": 320,
+         "x": 312,
          "y": 4,
          "bind": {
           "enabled": {
@@ -1406,7 +1406,7 @@
           "font": 18,
           "text_color": "#e5edf5"
          },
-         "x": 232,
+         "x": 208,
          "y": 4,
          "bind": {
           "enabled": {
@@ -1433,7 +1433,7 @@
           "font": 18,
           "text_color": "#e5edf5"
          },
-         "x": 320,
+         "x": 312,
          "y": 4,
          "bind": {
           "enabled": {

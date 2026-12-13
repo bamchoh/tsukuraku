@@ -466,7 +466,7 @@ in `font.file` (without it, it stays English).
 
 ```json
 "display": { "width": 800, "height": 480 },
-"theme":   { "dark": true, "primary": "#2196f3", "secondary": "#ff9800", "font": 16 },
+"theme":   { "dark": true, "primary": "#1976d2", "secondary": "#ff9800", "font": 16 },
 "font":    { "file": "assets/fonts/NotoSansJP-subset.otf" }
 ```
 
