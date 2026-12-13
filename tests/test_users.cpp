@@ -680,4 +680,41 @@ TEST_CASE("login screen: Back and Logout 48 px with 14 px text at 480x320; a col
     users().clear();
 }
 
+TEST_CASE("login screen at 480x320: the PIN keys are 48 px high, inside their panel, with a message shown (#730)")
+{
+    lv_display_set_resolution(hmltest::Lvgl::get().disp, 480, 320);
+    struct Back { ~Back() { lv_display_set_resolution(hmltest::Lvgl::get().disp, 320, 240); } } back;
+    Runtime rt;
+    json cfg = json::parse(kUsers);
+    users().load(&cfg, nullptr, "");
+    REQUIRE(users().enabled());
+    const std::vector<json> s = login_screens(480, 320);
+    REQUIRE(s.size() == 1);
+    lv_obj_t* scr = ui().build_screen(s[0], "");
+    REQUIRE(scr);
+    REQUIRE(ui().show_screen("__login", "none"));
+    Tag* msg = tags().find("sys.login.message");
+    REQUIRE(msg);
+    msg->set(Value::string("Wrong PIN. 2 more tries."), nullptr);   // a message on its line
+    rt.advance(100);
+    lv_obj_t* pad = lv_obj_get_child(scr, 2);                // the header, the users, the PIN pad
+    lv_area_t pa;
+    lv_obj_get_coords(pad, &pa);
+    lv_obj_t* keys = lv_obj_get_child(pad, lv_obj_get_child_count(pad) - 1);
+    REQUIRE(lv_obj_get_child_count(keys) == 12);
+    lv_obj_t* line = lv_obj_get_child(pad, 1);              // the message: one line, as high as its font's line
+    CHECK(lv_label_get_long_mode(line) == LV_LABEL_LONG_MODE_SCROLL_CIRCULAR);
+    CHECK(lv_obj_get_height(line) >= lv_font_get_line_height(lv_obj_get_style_text_font(line, LV_PART_MAIN)));
+    CHECK(std::string(lv_label_get_text(line)) == "Wrong PIN. 2 more tries.");
+    for(uint32_t i = 0; i < 12; i++) {
+        lv_obj_t* k = lv_obj_get_child(keys, i);
+        lv_area_t a;
+        lv_obj_get_coords(k, &a);
+        CHECK(lv_area_get_height(&a) >= 48);
+        CHECK(lv_area_get_width(&a) >= 48);
+        CHECK(a.y2 <= pa.y2);                                // not cut off at the bottom
+    }
+    users().clear();
+}
+
 } // TEST_SUITE
