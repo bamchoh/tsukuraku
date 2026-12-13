@@ -102,6 +102,7 @@ struct SystemLog::Impl {
     int           last_level = -1;
     std::string   last_source, last_message;
     int64_t       last_prune = 0;
+    std::atomic<bool> prune_more{ false };      // a prune is not done: the writer goes on with it (#750)
 
     // writer thread
     std::thread             writer;
@@ -118,26 +119,37 @@ struct SystemLog::Impl {
         return false;
     }
 
-    // dbmu held
+    // dbmu held. The old rows, a part at a time (#750: 2.9 M rows in one DELETE held the first screen 3 s on a PC - it
+    // was done in open(); now by the writer thread, which lets go of the database between the parts)
+    static constexpr int kPrunePart = 20000;
     void prune()
     {
         last_prune = now_ms();
+        prune_more = prune_part();
+    }
+    bool prune_part()
+    {
+        bool more = false;
         if(cfg.retention_days > 0) {
             sqlite3_stmt* st = nullptr;
-            if(sqlite3_prepare_v2(db, "DELETE FROM log WHERE last_ts < ?1", -1, &st, nullptr) == SQLITE_OK) {
-                sqlite3_bind_int64(st, 1, last_prune - static_cast<int64_t>(cfg.retention_days) * 86400 * 1000);
-                sqlite3_step(st);
+            if(sqlite3_prepare_v2(db, "DELETE FROM log WHERE id IN (SELECT id FROM log WHERE last_ts < ?1 ORDER BY id LIMIT ?2)", -1, &st, nullptr) == SQLITE_OK) {
+                sqlite3_bind_int64(st, 1, now_ms() - static_cast<int64_t>(cfg.retention_days) * 86400 * 1000);
+                sqlite3_bind_int(st, 2, kPrunePart);
+                if(sqlite3_step(st) == SQLITE_DONE) more = more || sqlite3_changes(db) >= kPrunePart;
             }
             sqlite3_finalize(st);
         }
         if(cfg.max_rows > 0) {
             sqlite3_stmt* st = nullptr;
-            if(sqlite3_prepare_v2(db, "DELETE FROM log WHERE id <= (SELECT id FROM log ORDER BY id DESC LIMIT 1 OFFSET ?1)", -1, &st, nullptr) == SQLITE_OK) {
+            if(sqlite3_prepare_v2(db, "DELETE FROM log WHERE id IN (SELECT id FROM log WHERE id <= (SELECT id FROM log ORDER BY id DESC LIMIT 1 OFFSET ?1) ORDER BY id LIMIT ?2)",
+                                  -1, &st, nullptr) == SQLITE_OK) {
                 sqlite3_bind_int(st, 1, cfg.max_rows);
-                sqlite3_step(st);
+                sqlite3_bind_int(st, 2, kPrunePart);
+                if(sqlite3_step(st) == SQLITE_DONE) more = more || sqlite3_changes(db) >= kPrunePart;
             }
             sqlite3_finalize(st);
         }
+        return more;
     }
 
     bool insert(const Pending& p)
@@ -353,7 +365,7 @@ bool SystemLog::open(const SystemLogConfig& cfg, bool read_only)
     m.opened = true;
     if(read_only) return true;
 
-    m.prune();
+    m.last_prune = 0;                                     // (the writer prunes first: not before the first screen - #750)
     dl.unlock();
     attach();
     m.read_failed = false;
@@ -370,6 +382,11 @@ bool SystemLog::open(const SystemLogConfig& cfg, bool read_only)
         while(!m.stop) {
             l.unlock();
             m.write_pending(true);
+            while(m.prune_more && !m.stopping) {
+                std::lock_guard<std::mutex> dl(m.dbmu);
+                if(!m.db) break;
+                m.prune_more = m.prune_part();
+            }
             l.lock();
             m.cv.wait_for(l, std::chrono::seconds(1), [&m] { return m.stop; });
         }
