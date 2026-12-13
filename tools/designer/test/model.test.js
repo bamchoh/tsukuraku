@@ -2029,7 +2029,7 @@ test('M findings: "from" of a tag - no tag, itself, a ring, not a list; a script
   for (const t of probs.concat(adv.map(p => p.text))) assert.notEqual(I18N.t(t), t, t);
 });
 
-test('M findings: an alarm value written as a text for a bool / number tag; enabled / ack not true or false (as --check; #720)', () => {
+test('M findings: an alarm value written as a text for a number tag ("true" is fine); enabled / ack not true or false (as --check; #720)', () => {
   const { M } = load();
   M.newProject('T', 800, 480);
   M.st.project.tags = [{ name: 'run', type: 'bool' }, { name: 'temp' }, { name: 'name', type: 'string' }];
@@ -2041,10 +2041,8 @@ test('M findings: an alarm value written as a text for a bool / number tag; enab
     { name: 'e1', tag: 'run', enabled: 'yes', ack: 1 }, { name: 'e2', tag: 'run', enabled: false }] };
   const probs = M.problems().filter(p => /^alarm "/.test(p.text)).map(p => p.text);
   deq(probs, [
-    'alarm "t1": value "true" is a text: it is read as the number 0, not as true - the alarm is turned round. Write true without quotes',
     'alarm "t2": value "x80" is not a number: the tag "temp" is float, and it is read as 0 - write the number without quotes (half-width digits)',
     'alarm "t4": value "80x" is not a number: the tag "temp" is float, and it is read as 80 - write the number without quotes (half-width digits)',
-    'alarm "s1": suppress_value "on" is a text: it is read as the number 0, not as true - the suppression is turned round. Write true without quotes',
     'alarm "e1": "enabled": "yes" is not true or false: it is taken as false',
     'alarm "e1": "ack": 1 is not true or false: it is taken as true']);
   const adv = M.advice().filter(p => /^alarm "/.test(p.text)).map(p => p.text);

@@ -1595,7 +1595,7 @@ TEST_CASE("check: \"from\" of a tag - a name that is no tag, the tag itself, a r
     CHECK_FALSE(has(a, "tags[4] (ok)"));
 }
 
-TEST_CASE("check: an alarm value written as a text for a bool / number tag - \"true\" is read as 0, \"x80\" as 0; enabled / ack not true or false (#720)")
+TEST_CASE("check: an alarm value written as a text for a bool / number tag - \"x80\" is read as 0 (\"true\" is 1); enabled / ack not true or false (#720)")
 {
     Proj p;
     p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ],
@@ -1616,14 +1616,14 @@ TEST_CASE("check: an alarm value written as a text for a bool / number tag - \"t
     std::vector<std::string> lines, a;
     for(const CheckProblem& x : check_project((p.dir / "project.json").generic_string(), nullptr, nullptr, &advice)) lines.push_back(x.line());
     for(const CheckProblem& x : advice) a.push_back(x.line());
-    CHECK(has(lines, "alarms.items[0] (t1): value \"true\" is a text: it is read as the number 0, not as true - the alarm is turned round. Write true without quotes"));
+    CHECK_FALSE(has(lines, "(t1)"));                             // ("true": 1 - alarm.cpp text_number)
     CHECK(has(lines, "alarms.items[1] (t2): value \"x80\" is not a number: the tag \"temp\" is float, and it is read as 0"));
     CHECK(has(lines, "alarms.items[2] (t3): value \"８０\" is not a number"));
     CHECK(has(lines, "alarms.items[3] (t4): value \"80x\" is not a number: the tag \"temp\" is float, and it is read as 80"));
     CHECK_FALSE(has(lines, "(ok1)"));
     CHECK_FALSE(has(lines, "(ok2)"));
     CHECK_FALSE(has(lines, "(ok3)"));
-    CHECK(has(lines, "alarms.items[7] (s1): suppress_value \"on\" is a text: it is read as the number 0, not as true"));
+    CHECK_FALSE(has(lines, "(s1)"));
     CHECK(has(lines, "alarms.items[8] (e1): \"enabled\": \"yes\" is not true or false: it is taken as false"));
     CHECK(has(lines, "alarms.items[8] (e1): \"ack\": 1 is not true or false: it is taken as true"));
     CHECK(has(a, "alarms.items[9] (e2): \"enabled\": false - the alarm is switched off"));

@@ -192,8 +192,8 @@ Object.assign(M, {
       if (a && typeof a === 'object' && !a.name) out.push({ text: 'alarm ' + (i + 1) + ' has no name (the runtime skips it)', view: 'logs' });
       // (as --check, from the table: a delay or a deadband below 0 is no setting, a delay above an hour is an hour)
       for (const v of SCHEMA.valueProblems('alarms.items', a)) out.push({ text: 'alarm "' + (a.name || i + 1) + '": ' + v.text, view: 'logs', advice: v.advice });
-      // (as --check, #720: a value written as a text for a tag that is no text is read as its number - "true", as the
-      // value field takes it, is 0: the alarm turned round; "enabled" / "ack" that are not true / false)
+      // (as --check, #720: a value written as a text for a tag that is no text is read as the number at its start - "x80"
+      // is 0; "enabled" / "ack" that are not true / false)
       if (a && typeof a === 'object') {
         const who = 'alarm "' + (a.name || i + 1) + '": ';
         const textValue = (key, tag) => {
@@ -202,12 +202,7 @@ Object.assign(M, {
           const type = String(def.type || 'float').toLowerCase();
           if (type === 'string' || type === 'text') return;
           const w = v.toLowerCase();
-          if (['true', 'false', 'on', 'off', 'yes', 'no'].includes(w)) {
-            const on = ['true', 'on', 'yes'].includes(w);
-            out.push({ text: who + key + ' "' + v + '" is a text: it is read as the number 0, not as ' + (on ? 'true' : 'false')
-              + (on && (type === 'bool' || type === 'boolean') ? (key === 'value' ? ' - the alarm is turned round' : ' - the suppression is turned round') : '') + '. Write ' + (on ? 'true' : 'false') + ' without quotes', view: 'logs' });
-            return;
-          }
+          if (['true', 'false', 'on', 'off', 'yes', 'no'].includes(w)) return;     // (read as 1 and 0: alarm.cpp text_number)
           if (/^\s*[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?\s*$/.test(v)) return;
           const n = parseFloat(v);
           out.push({ text: who + key + ' "' + v + '" is not a number: the tag "' + tag + '" is ' + (def.type || 'float') + ', and it is read as '
