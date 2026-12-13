@@ -489,11 +489,11 @@ def build():
         kids.append(image(alerts[i], bind={'visible': fault(i)}, animate={'preset': 'pulse', 'when': fault(i)}))
     for i in range(8):                                   # behind the conveyor
         if MACHINES[i][3] == 'back':
-            kids.append(image(bodies[i], on_click=go(i)))
+            kids.append(image(bodies[i]))
     kids.append(image(belts[0], animate={'prop': 'frames', 'files': [b['src'] for b in belts], 'time': 400, 'when': moving}))
     for i in range(8):                                   # the tunnels, behind what goes through them
         if MACHINES[i][3] == 'tunnel':
-            kids.append(image(bodies[i], on_click=go(i)))
+            kids.append(image(bodies[i]))
     # the products: one between each two stations; all move at once to the next station and start
     # again. At a station the one that arrives is replaced by the one that leaves: dough, pieces,
     # risen in the tin, baked, out of the tin, sliced.
@@ -508,7 +508,7 @@ def build():
     kids.append(image(blades[0], animate={'prop': 'frames', 'files': [b['src'] for b in blades], 'time': 500, 'when': run(6)}))
     for i in range(8):
         if MACHINES[i][3] == 'tunnel':
-            kids.append(image(fronts[i], on_click=go(i)))
+            kids.append(image(fronts[i]))
         else:
             kids.append(image(arms[i]))
     kids.append(image(stack))
@@ -523,13 +523,17 @@ def build():
         kids.append({'type': 'image', 'x': lx, 'y': ly, 'src': lamps['off']['src'],
                      'bind': {'src': {'tag': state(i), 'map': {'1': lamps['green']['src'], '3': lamps['yellow']['src'], '2': lamps['red']['src'], 'default': lamps['off']['src']}}},
                      'animate': {'preset': 'blink', 'when': fault(i)}})
-    for i in range(8):                                   # the name tags: state colour, quantity; tap = details
+    # The name tags: state colour, quantity; tap = details. The tags are what is pressed, not the pictures: the
+    # pictures of neighbouring machines overlap as rectangles (a press on the clear corner of one went to the other),
+    # so a tag is a finger high (48 px) and 8 px or more from the next one (--check --usability, #368).
+    nudge = {'divider': -18, 'oven': 5, 'packaging': 16}
+    for i in range(8):
         key, name, b, kind, _ = MACHINES[i]
         x0, x1, y0, y1, h = b
         top = {'feeder': 30, 'mixer': 48, 'divider': 24, 'proofing': 10, 'oven': 40, 'cooling': 12, 'slicer': 20, 'packaging': 20}[key]
         p = pt((x0 + x1) / 2, (y0 + y1) / 2, h + top)
-        tw, th = 96, 30
-        kids.append({'type': 'panel', 'x': int(p[0] - tw / 2 + 8), 'y': int(p[1] - th - 8), 'w': tw, 'h': th, 'scrollable': False,
+        tw, th = 96, 48
+        kids.append({'type': 'panel', 'x': int(p[0] - tw / 2 + 8) + nudge.get(key, 0), 'y': int(p[1] - 23 - th / 2), 'w': tw, 'h': th, 'scrollable': False,
                      'style': {'bg_color': STATE_BG['0'], 'radius': 6, 'border_width': 1, 'border_color': '#0d1420', 'pad_left': 8, 'pad_right': 8, 'pad_top': 0, 'pad_bottom': 0},
                      'bind': {'bg_color': {'tag': state(i), 'map': STATE_BG}},
                      'on_click': go(i),
@@ -558,7 +562,7 @@ def build():
                 *[w for k, (word, col) in enumerate((('Running', '#36c98f'), ('Warning', '#f5b942'), ('Fault', '#f06464'), ('Stopped', '#3b4a5e')))
                   for w in ({'type': 'panel', 'x': (k % 2) * 120, 'y': 436 + (k // 2) * 28, 'w': 14, 'h': 14, 'style': {'bg_color': col, 'radius': 7, 'border_width': 0}},
                             label(word, font=14, color=MUTED, x=(k % 2) * 120 + 22, y=433 + (k // 2) * 28))],
-                label('Tap a machine for its details.', font=14, color=MUTED, x=0, y=496),
+                label('Tap a name tag for its details.', font=14, color=MUTED, x=0, y=496),
             ]}
     kids.append(side)
     screen = {'name': 'live', 'template': 'frame', 'template_args': {'title': 'Live View'}, 'children': kids}

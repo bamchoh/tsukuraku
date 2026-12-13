@@ -256,6 +256,25 @@ bool never_together(const std::vector<Cond>& a, const std::vector<Cond>& b)
     return false;
 }
 
+// Two widgets that do the same when pressed (a picture and the one over it, both going to one screen): pressing the
+// wrong one of them does no harm.
+bool same_action(const BuiltWidget& a, const BuiltWidget& b)
+{
+    bool any = false;
+    for(const char* ev : kEvents) {
+        const bool ha = a.w.is_object() && a.w.contains(ev), hb = b.w.is_object() && b.w.contains(ev);
+        if(ha != hb) return false;
+        if(!ha) continue;
+        if(a.w[ev] != b.w[ev]) return false;
+        any = true;
+    }
+    return any;
+}
+bool covers(const lv_area_t& outer, const lv_area_t& in)
+{
+    return outer.x1 <= in.x1 && outer.y1 <= in.y1 && outer.x2 >= in.x2 && outer.y2 >= in.y2;
+}
+
 int gap(const lv_area_t& a, const lv_area_t& b)
 {
     const int dx = std::max(0, std::max(a.x1, b.x1) - std::min(a.x2, b.x2) - 1);
@@ -445,6 +464,10 @@ void UsabilityPass::look(const std::string& screen, const std::string& file, con
                 if(a->b->from_template && b->b->from_template) continue;     // (the template's own screen says it)
                 if(contains_obj(a->obj, b->obj) || contains_obj(b->obj, a->obj)) continue;
                 if(never_together(conds[a], conds[b])) continue;
+                if(same_action(*a->b, *b->b)) continue;
+                // a layer shown by a bind over the whole of the other (a "tap anywhere to stop the demo"): while it is
+                // shown it is meant to take every press
+                if((covers(a->box, b->box) && !conds[a].empty()) || (covers(b->box, a->box) && !conds[b].empty())) continue;
                 const int g = gap(a->box, b->box);
                 // the dangerous one is said (the one of this screen when the other comes from the template)
                 const Rec* d = danger[a] && !a->b->from_template ? a : danger[b] && !b->b->from_template ? b : nullptr;

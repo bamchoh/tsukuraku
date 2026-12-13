@@ -120,7 +120,9 @@ compared (whether they can be shown together is not known from the JSON).
       a tag (`set`, `toggle`, `inc`, `dec`, a script) or is `exit` / `restart`. A "Reset view" that only goes to a
       screen is not found.
 
-   Found when another pressable box (not "never shown together") is closer than the limit. **Guards**: not found when
+   Found when another pressable box (not "never shown together") is closer than the limit. Not compared either
+   (decided after the demo run, 2026-12-13): two that do the same when pressed (the same events), and a layer shown by
+   a `visible` bind that covers the whole of the other. **Guards**: not found when
    the widget opens a popup to confirm (`popup` action), or acts on a long press only (`on_long_press` without
    `on_click` / `on_press` / `on_release`).
    Start and Stop side by side on a motor panel is common and often meant: if the demo run shows that it is found
