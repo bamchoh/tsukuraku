@@ -109,10 +109,18 @@ struct Sender {
 };
 
 // a port nobody listens on right now
-int start_on_free_port(KeyService& ks)
+int start_on_free_port(KeyService& ks, int first = 48551)
 {
-    for(int port = 48551; port < 48600; port++) if(ks.start(port)) return port;
+    for(int port = first; port < first + 50; port++) if(ks.start(port)) return port;
     return 0;
+}
+// a port that is free now, for a project to name (#767: a fixed one was in use on a CI machine now and then)
+int free_port(int first)
+{
+    KeyService probe;
+    const int port = start_on_free_port(probe, first);
+    probe.stop();
+    return port;
 }
 
 } // namespace
@@ -305,11 +313,13 @@ TEST_CASE("keys page: mode switch, accepting an offered key, deleting a key with
 {
     Runtime rt;
     TempDir tmp;
+    const int port = free_port(48620);
+    REQUIRE(port != 0);
     {
         std::ofstream f(tmp.path("project.json"), std::ios::binary);
         f << R"json({ "tags": [ { "name": "x" } ],
                       "screens": [ { "name": "main", "children": [ { "type": "label", "text": "hi" } ] } ],
-                      "key_management": { "enabled": true, "port": 48620, "file": "authorized_keys" } })json";
+                      "key_management": { "enabled": true, "port": )json" << port << R"json(, "file": "authorized_keys" } })json";
     }
     {
         std::ofstream f(tmp.path("authorized_keys"), std::ios::binary);
@@ -337,12 +347,12 @@ TEST_CASE("keys page: mode switch, accepting an offered key, deleting a key with
     sys.command("keys", "mode");
     REQUIRE(key_service().listening());
     CHECK(tagon("mode"));
-    CHECK(tagstr("state").find("port 48620") != std::string::npos);
+    CHECK(tagstr("state").find("port " + std::to_string(port)) != std::string::npos);
 
     // ---- an offer arrives while another screen is shown: the page comes up and asks
     CHECK(ui().current_screen().value_or("") == "main");
     Sender c;
-    REQUIRE(c.connect_to(48620));
+    REQUIRE(c.connect_to(port));
     c.send_text(std::string("HML-KEY 1\n") + kEd + "\n");
     CHECK(c.line() == std::string("PENDING ") + kEdFp);
     KeyService::Offer offer;
