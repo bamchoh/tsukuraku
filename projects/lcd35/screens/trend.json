@@ -108,13 +108,13 @@
         "radius": 0,
         "border_width": 0,
         "pad": 0,
-        "pad_column": 4
+        "pad_column": 8
       },
       "children": [
         {
           "type": "button",
           "text": "Main",
-          "w": 64,
+          "w": 88,
           "h": 48,
           "style": {
             "radius": 6,
@@ -130,7 +130,7 @@
         {
           "type": "button",
           "text": "Trend",
-          "w": 64,
+          "w": 88,
           "h": 48,
           "style": {
             "radius": 6,
@@ -146,7 +146,7 @@
         {
           "type": "button",
           "text": "Alarms",
-          "w": 64,
+          "w": 88,
           "h": 48,
           "style": {
             "radius": 6,
@@ -162,7 +162,7 @@
         {
           "type": "button",
           "text": "Recipes",
-          "w": 64,
+          "w": 88,
           "h": 48,
           "style": {
             "radius": 6,
@@ -177,8 +177,8 @@
         },
         {
           "type": "button",
-          "text": "Widgets",
-          "w": 64,
+          "text": "More",
+          "w": 88,
           "h": 48,
           "style": {
             "radius": 6,
@@ -186,68 +186,9 @@
             "bg_color": "#37474f"
           },
           "on_click": {
-            "action": "goto",
-            "screen": "widgets",
-            "anim": "none"
+            "action": "popup",
+            "screen": "more"
           }
-        },
-        {
-          "type": "button",
-          "text": "Setup",
-          "w": 64,
-          "h": 48,
-          "style": {
-            "radius": 6,
-            "pad": 0,
-            "bg_color": "#37474f"
-          },
-          "on_click": {
-            "action": "goto",
-            "screen": "settings",
-            "anim": "none"
-          }
-        },
-        {
-          "type": "panel",
-          "w": 64,
-          "h": 48,
-          "scrollable": false,
-          "style": {
-            "bg_opa": 0,
-            "radius": 6,
-            "border_width": 1,
-            "border_color": "#3b4a5e",
-            "pad": 4
-          },
-          "style_pressed": {
-            "bg_opa": 255,
-            "bg_color": "#37474f"
-          },
-          "on_click": {
-            "action": "login"
-          },
-          "children": [
-            {
-              "type": "label",
-              "align": "center",
-              "w": "100%",
-              "long_mode": "dots",
-              "style": {
-                "font": 12,
-                "text_color": "#9fb3c8",
-                "text_align": "center"
-              },
-              "bind": {
-                "text": {
-                  "tag": "sys.user.name",
-                  "format": "%s",
-                  "map": {
-                    "": "Login"
-                  }
-                }
-              }
-            }
-          ]
         }
       ]
     }

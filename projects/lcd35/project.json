@@ -381,7 +381,8 @@
     "screens/widgets.json",
     "screens/widgets2.json",
     "screens/settings.json",
-    "screens/temp_detail.json"
+    "screens/temp_detail.json",
+    "screens/more.json"
   ],
   "recipes": {
     "level": 2,
