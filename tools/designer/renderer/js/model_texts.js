@@ -293,6 +293,30 @@ Object.assign(M, {
         });
       });
     }
+    // a widget a person presses under the corner sign of the runtime (as --check, #722: badge.cpp - the top right, 44 px
+    // on a display under 600 px wide, else 48): while a device is away a touch there opens the sign, not the widget
+    {
+      const p = this.st.project || {}, { w: W } = this.display();
+      if (Array.isArray(p.drivers) && p.drivers.length) {
+        const side = W < 600 ? 44 : 48, takes = ['button', 'switch', 'checkbox', 'slider', 'arc', 'dropdown', 'roller', 'textarea'];
+        this.st.screens.forEach((s, si) => {
+          if (!s.data || s.data.popup) return;
+          (s.data.children || []).forEach((w, i) => {
+            if (!w || typeof w !== 'object') return;
+            const presses = takes.includes(w.type) || ((w.type === 'numeric_display' || w.type === 'text_display') && w.input === true) || w.type === 'password_display'
+              || Object.keys(w).some(k => k.startsWith('on_'));
+            if (!presses) return;
+            if ((w.x !== undefined && typeof w.x !== 'number') || (w.y !== undefined && typeof w.y !== 'number') || typeof w.w !== 'number' || typeof w.h !== 'number') return;
+            const align = w.align === undefined ? 'top_left' : w.align, x = w.x || 0, top = w.y || 0;
+            const left = align === 'top_left' ? x : align === 'top_right' ? W - w.w + x : null;
+            if (left === null) return;
+            if (left < W && left + w.w > W - side && top < side && top + w.h > 0)
+              out.push({ advice: true, screen: si, path: [i], text: 'the corner sign of the runtime ("No connection", "Not sent": the top right, ' + side + ' x ' + side
+                + ' px) lies over it while a device is away - a touch there opens the sign, not this widget: keep it ' + side + ' px away from the top right corner' });
+          });
+        });
+      }
+    }
     // recipe tables need a book that exists
     this.st.screens.forEach((s, si) => {
       const walk = (w, path) => {

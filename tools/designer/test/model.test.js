@@ -2056,6 +2056,26 @@ test('M findings: an alarm value written as a text for a bool / number tag; enab
   for (const t of probs.concat(adv)) assert.notEqual(I18N.t(t), t, t);
 });
 
+test('M advice: the sound off from the start (#719); a pressed widget under the corner sign of the runtime (#722) - as --check', () => {
+  const { M } = load();
+  M.newProject('T', 480, 320);
+  M.st.project.sound = { mute: true };
+  M.st.project.drivers = [{ type: 'modbus_tcp', host: '10.0.0.2', map: [] }];
+  M.screen().children = [
+    { type: 'button', x: 400, y: 0, w: 80, h: 40, on_click: { action: 'goto', screen: 'main' } },
+    { type: 'button', x: 300, y: 0, w: 80, h: 40 },
+    { type: 'button', align: 'top_right', x: -10, y: 5, w: 60, h: 30 },
+    { type: 'label', x: 400, y: 0, w: 80, h: 40, text: 'x' }];
+  const adv = M.advice();
+  assert.ok(adv.some(p => p.text.startsWith('sound: "mute": true - the sound is off')));
+  deq(adv.filter(p => /corner sign/.test(p.text)).map(p => p.path), [[0], [2]]);
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  for (const t of adv.filter(p => /corner sign|^sound/.test(p.text)).map(p => p.text)) assert.notEqual(I18N.t(t), t, t);
+});
+
 test('M advice: a tag set twice in one action list is no pulse (as --check; #452 P8)', () => {
   const { M } = load();
   M.newProject('T', 800, 480);
