@@ -372,7 +372,12 @@ struct Picture {
     {
         std::map<uint32_t, int> count;
         for(int y = std::max<int>(a.y1, 0); y <= std::min<int>(a.y2, h - 1); y++)
-            for(int x = std::max<int>(a.x1, 0); x <= std::min<int>(a.x2, w - 1); x++) count[at(x, y)]++;
+            for(int x = std::max<int>(a.x1, 0); x <= std::min<int>(a.x2, w - 1); x++) {
+                // (not the mark of a stale widget - its dashed edge and the "?" in the top left corner, #735: the
+                // widget's own colours are read)
+                if(x < a.x1 + 3 || x > a.x2 - 3 || y < a.y1 + 3 || y > a.y2 - 3 || (x < a.x1 + 16 && y < a.y1 + 16)) continue;
+                count[at(x, y)]++;
+            }
         Read r;
         int most = 0;
         for(const auto& [c, n] : count) if(n > most) { most = n; r.back = c; }
@@ -625,11 +630,75 @@ TEST_CASE("review 5 U5: what a stale widget builds while it is stale - a row tha
         const Picture pic;
         CHECK(pic.read(box_of(row)).contrast >= 4.5);
         // the lamp: greyed, and still red - no text, nothing to put right
-        const uint32_t c = pic.at(box_of(lamp).x1 + 10, box_of(lamp).y1 + 10);
+        const uint32_t c = pic.at(box_of(lamp).x1 + 30, box_of(lamp).y1 + 20);   // (away from the mark in the corner: #735)
         CHECK(((c >> 16) & 255) > 180);
         CHECK(((c >> 16) & 255) < 240);
         CHECK(((c >> 8) & 255) < 80);
         CHECK(((c >> 8) & 255) > 0);
+    }
+    comm_watch_configure(nullptr);
+    ui().unload_all();
+    drivers().stop_all();
+}
+
+TEST_CASE("stale: a mark of its own - a magenta dashed edge and a \"?\" in the corner - so a stale grey button is not a live grey one (#735)")
+{
+    Runtime rt;
+    rt.tag("on", TagType::Bool, 1);
+    tags().find("on")->set_device_driver("plc");
+    LinkDriver* drv = add_link_driver("plc");
+    drv->link(true);
+    comm_watch_configure(nullptr);
+    // a grey screen of ISA-101: a live grey button, a stale one of the same grey, a small lamp
+    json scr = json::parse(R"j({ "name": "s", "scrollable": false, "style": { "bg_color": "#d0d0d0", "pad": 0 }, "children": [
+        { "type": "button", "x": 10, "y": 10, "w": 120, "h": 40, "text": "Start", "style": { "bg_color": "#4d4d4d", "radius": 0, "shadow_width": 0 } },
+        { "type": "button", "x": 10, "y": 60, "w": 120, "h": 40, "text": "Stop", "style": { "bg_color": "#4d4d4d", "radius": 0, "shadow_width": 0 }, "bind": { "enabled": "on" } },
+        { "type": "panel", "x": 10, "y": 110, "w": 16, "h": 16, "style": { "bg_color": "#00c853", "bg_opa": 100, "border_width": 0, "radius": 0 }, "bind": { "visible": "on" } } ] })j");
+    lv_obj_t* s = ui().build_screen(scr, "");
+    REQUIRE(s != nullptr);
+    REQUIRE(ui().show_screen("s", "none"));
+    lv_obj_t* live = lv_obj_get_child(s, 0);
+    lv_obj_t* stale = lv_obj_get_child(s, 1);
+    lv_obj_t* lamp = lv_obj_get_child(s, 2);
+    auto magenta = [](uint32_t c) { return c == 0xd000d0; };
+    auto count = [&](const Picture& pic, lv_obj_t* o) {
+        const lv_area_t a = box_of(o);
+        int n = 0;
+        for(int y = a.y1; y <= a.y2; y++) for(int x = a.x1; x <= a.x2; x++) n += magenta(pic.at(x, y));
+        return n;
+    };
+    comm_watch_poll(1000);
+    rt.advance(400);
+    {
+        const Picture pic;
+        CHECK(count(pic, stale) == 0);                         // live: no mark
+    }
+    drv->link(false);
+    comm_watch_poll(2000);
+    rt.advance(400);
+    {
+        const Picture pic;
+        REQUIRE(lv_obj_has_state(stale, LV_STATE_USER_4));
+        CHECK(count(pic, live) == 0);
+        const lv_area_t a = box_of(stale);
+        CHECK(magenta(pic.at(a.x1 + 2, a.y1 + 2)));             // the corner
+        CHECK(magenta(pic.at(a.x1 + 40, a.y1 + 1)));            // a dash of the top edge ...
+        int gaps = 0;
+        for(int x = a.x1 + 16; x < a.x2 - 2; x++) gaps += !magenta(pic.at(x, a.y1 + 1));
+        CHECK(gaps > 10);                                       // ... and the gaps between them: dashed, not a line
+        int right = 0, bottom = 0;                              // (the other edges too)
+        for(int y = a.y1 + 16; y < a.y2; y++) right += magenta(pic.at(a.x2 - 1, y));
+        for(int x = a.x1 + 16; x < a.x2; x++) bottom += magenta(pic.at(x, a.y2 - 1));
+        CHECK(right > 5);
+        CHECK(bottom > 20);
+        CHECK(count(pic, lamp) > 0);                            // a small one: the corner
+    }
+    drv->link(true);
+    comm_watch_poll(3000);
+    rt.advance(400);
+    {
+        const Picture pic;
+        CHECK(count(pic, stale) == 0);                         // back: no mark
     }
     comm_watch_configure(nullptr);
     ui().unload_all();
