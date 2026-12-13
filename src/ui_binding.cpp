@@ -683,8 +683,59 @@ lv_obj_t* stale_widget(lv_obj_t* obj)
     lv_obj_t* parent = obj ? lv_obj_get_parent(obj) : nullptr;
     return obj && lv_obj_check_type(obj, &lv_label_class) && is_button(parent) ? parent : obj;
 }
+// The mark of a stale widget, over it and what is in it: a dashed edge of a colour nothing else on a screen has (magenta)
+// and a "?" in its top left corner. The grey alone was one more grey: on a grey screen (ISA-101) a stale button looked
+// like a live button of a grey style (#735). A mark, not a colour of the widget, as other HMIs do (Ignition: a red edge
+// and an icon; FactoryTalk Optix: a red edge; zenon: a red square) - a shape too, not only a colour. Inside the widget
+// (nothing outside it is drawn over); a widget under 24 px gets the corner only, without the "?".
+static const lv_color_t kStaleMark = lv_color_hex(0xd000d0);   // (white on it: 4.6 : 1)
+static void stale_mark_draw(lv_event_t* e)
+{
+    lv_obj_t* obj = lv_event_get_current_target_obj(e);
+    if(!lv_obj_has_state(obj, LV_STATE_USER_4)) return;
+    lv_layer_t* layer = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(obj, &a);
+    const int32_t w = lv_area_get_width(&a), h = lv_area_get_height(&a);
+    if(w < 6 || h < 6) return;
+    const bool small = w < 24 || h < 24;
+    if(!small) {
+        lv_draw_line_dsc_t d;
+        lv_draw_line_dsc_init(&d);
+        d.color = kStaleMark;
+        d.width = 2;
+        d.dash_width = 6;
+        d.dash_gap = 4;
+        d.opa = LV_OPA_COVER;
+        const int32_t x1 = a.x1 + 1, y1 = a.y1 + 1, x2 = a.x2 - 1, y2 = a.y2 - 1;
+        const int32_t pts[4][4] = { { x1, y1, x2, y1 }, { x2, y1, x2, y2 }, { x2, y2, x1, y2 }, { x1, y2, x1, y1 } };
+        for(const auto& p : pts) {
+            d.p1.x = static_cast<lv_value_precise_t>(p[0]); d.p1.y = static_cast<lv_value_precise_t>(p[1]);
+            d.p2.x = static_cast<lv_value_precise_t>(p[2]); d.p2.y = static_cast<lv_value_precise_t>(p[3]);
+            lv_draw_line(layer, &d);
+        }
+    }
+    const int32_t side = small ? std::min<int32_t>(8, std::min(w, h)) : 14;
+    lv_draw_rect_dsc_t r;
+    lv_draw_rect_dsc_init(&r);
+    r.bg_color = kStaleMark;
+    r.bg_opa = LV_OPA_COVER;
+    lv_area_t c{ a.x1, a.y1, a.x1 + side - 1, a.y1 + side - 1 };
+    lv_draw_rect(layer, &r, &c);
+    if(small) return;
+    lv_draw_label_dsc_t t;
+    lv_draw_label_dsc_init(&t);
+    t.color = lv_color_white();
+    t.font = &lv_font_montserrat_12;
+    t.align = LV_TEXT_ALIGN_CENTER;
+    t.text = "?";
+    lv_area_t tc{ c.x1, c.y1 + 1, c.x2, c.y2 };
+    lv_draw_label(layer, &t, &tc);
+}
+
 void add_stale_styles(lv_obj_t* obj)
 {
+    lv_obj_add_event_cb(obj, stale_mark_draw, LV_EVENT_DRAW_POST, nullptr);
     if(is_button(obj)) { lv_obj_add_style(obj, stale_button_style(), LV_STATE_USER_4); return; }
     lv_obj_add_style(obj, stale_style(), LV_STATE_USER_4);
     lv_obj_add_style(obj, stale_faint_style(), static_cast<lv_state_t>(LV_STATE_USER_3 | LV_STATE_USER_4));   // (both: then it is the one that counts)
