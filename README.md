@@ -1611,7 +1611,7 @@ The driver reads and writes a MELSEC CPU or Ethernet module with SLMP (3E / 4E f
 | -------------------- | ------------------------------------------------------------------------------------------------------ |
 | `host` / `port` | The address of the CPU (or the Ethernet module) and the SLMP port: the port opened in "External Device Configuration" of GX Works |
 | `frame` | `3e` (default) / `4e` (every request carries a serial number, which prevents mixing up responses) |
-| `transport` | `tcp` (default) / `udp`: as the port is set in the PLC (UDP: one request and one answer per datagram; after no answer the driver takes a new local port, so a late answer is never taken for the next request. 4E is safer over UDP) |
+| `transport` | `tcp` (default) / `udp`: as the port is set in the PLC (UDP: one request and one answer per datagram; after no answer the driver takes a new local port, so a late answer is never taken for the next request. 4E is safer over UDP). `local_port`: this side's UDP port, fixed (default: any free one; #715) - use it with `"frame": "4e"` |
 | `reconnect_ms` | The first wait before connecting again (default 500, 100 .. 30000). It doubles at each failure up to 5 seconds and starts again from this value once the PLC was read on a connection (not when the TCP connection alone came) |
 | `network` `pc` `io` `station` | The route (default 0 / 255 / 0x3FF / 0 = the CPU of the connected station) |
 | `write_ranges` | The ranges where writes are allowed (as in `"D0-D999"`). When omitted, everything except SM / SD can be written |
@@ -1625,7 +1625,7 @@ The driver reads and writes a MELSEC CPU or Ethernet module with SLMP (3E / 4E f
 - **UDP: the PLC must answer whatever port the HMI sends from.** After no answer the driver opens a new socket, and its port changes.
   Use the auto-open UDP port (QJ71E71: 5000, iQ-R: 5005), the MC protocol connection of the built-in port of QnUDE, or set the port of
   the external device to 65535 ("all ports") in the External Device Configuration. A connection that names one port of the HMI (an
-  "Open Setting" of QJ71E71 with a destination port) does not answer: the HMI's port is not fixed (any free one).
+  "Open Setting" of QJ71E71 with a destination port) answers only when the HMI's port is fixed: set `local_port` to that port and `"frame": "4e"` (a new socket keeps the port; what waits on it is thrown away before each request, and the serial number of 4E tells a late answer).
 - Reads are grouped per device into batch reads (in words, up to 960 words at a time; a gap of up to 32 words is read through),
   so even 1000 points take only a few requests. Bit devices are read in words, 16 points at a time.
 - Writes are batch writes: in words for word devices, in bits for bit devices. A bit of a word (`D10.3`) is
@@ -1660,7 +1660,7 @@ The driver reads and writes the memory of an OMRON PLC (CS / CJ / CP / NJ / NX) 
 
 | Key | Description |
 | -------------------- | ------------------------------------------------------------------------------------------------------ |
-| `host` / `port` | The address of the CPU (or the Ethernet unit) and the FINS port (default 9600). `transport`: `tcp` (default) / `udp` |
+| `host` / `port` | The address of the CPU (or the Ethernet unit) and the FINS port (default 9600). `transport`: `tcp` (default) / `udp`. `local_port`: FINS/UDP, this side's port, fixed (default: any free one) - for a PLC that answers one port only |
 | `dest_network` `dest_node` `dest_unit` | The route (default 0 / 0 / 0 = the CPU of the connected PLC. The node address is received from the PLC on connecting; FINS/UDP: the last byte of the PLC's IP address) |
 | `node` | The node address of this side (default 0 = the PLC assigns it; FINS/UDP: the last byte of this side's IP address, as the PLC's "automatic" address conversion expects) |
 | `reconnect_ms` | The first wait before connecting again (default 500, 100 .. 30000). It doubles at each failure up to 5 seconds and starts again from this value once the PLC was read on a connection (not when the TCP connection and the node address alone came) |

@@ -47,7 +47,10 @@ std::unique_ptr<ModbusStream> make_serial_stream(const SerialSettings& s);
 // UDP (SLMP, FINS): one write() is one datagram (a whole request); read() hands out the bytes of the datagrams that
 // came, as a stream would. "open" binds a socket of its own to the PLC's address: a new one after a failure, so that a
 // late answer to an old request goes to the old port and is never taken for the next one.
-std::unique_ptr<ModbusStream> make_udp_stream(const std::string& host, uint16_t port);
+// local_port: this side's UDP port (0 = any the system gives; #715 - a PLC whose connection names the HMI's port
+// answers only that one). Fixed, the datagrams still waiting are thrown away before each request (a late answer is not
+// taken for the next one: a new socket no longer gets a new port).
+std::unique_ptr<ModbusStream> make_udp_stream(const std::string& host, uint16_t port, uint16_t local_port = 0);
 
 // ---- frames. "adu" below = unit id + PDU (function code and data), without any checksum.
 uint16_t modbus_crc16(const uint8_t* data, size_t len);

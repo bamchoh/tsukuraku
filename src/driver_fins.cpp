@@ -215,7 +215,11 @@ FinsDriver::FinsDriver(const json& cfg)
     const uint16_t port = static_cast<uint16_t>(driver_number(cfg, "fins", "port", 9600));
     if(!iequals(transport, "tcp") && !iequals(transport, "udp")) HML_WARN("fins: \"transport\": \"%s\" is not tcp or udp: tcp is used", transport.c_str());
     udp_ = iequals(transport, "udp");
-    stream_ = udp_ ? make_udp_stream(host, port) : make_tcp_stream(host, port, timeout_ms_);
+    // this side's UDP port (#715): for a PLC that answers one port only - a new socket keeps it (a late answer: its
+    // service ID is an older one, let go)
+    const uint16_t local_port = static_cast<uint16_t>(driver_number(cfg, "fins", "local_port", 0));
+    if(local_port && !udp_) HML_WARN("fins: \"local_port\" is for \"transport\": \"udp\" only: not used");
+    stream_ = udp_ ? make_udp_stream(host, port, local_port) : make_tcp_stream(host, port, timeout_ms_);
 
     // "default_swap_words" of the driver: the word order of every 32-bit value of this device; a row may say its own
     // ("swap_words"). The driver's own "swap_words" is not read, as it never was - and said (driver.hpp; review 5, Q2)

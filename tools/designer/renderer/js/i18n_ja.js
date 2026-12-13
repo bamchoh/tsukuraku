@@ -658,6 +658,9 @@ I18N.PATTERNS_JA.push(
   [/^the start screen "(.*)" is a popup$/, '開始画面「$1」がポップアップになっています'],
   [/^"(.*)" is set twice in one action list \((.*)\): only the last value is written to the device - for a pulse let the PLC program clear the bit, or write 1 in on_press and 0 in on_release$/,
     '「$1」を 1 つのアクション列で 2 回書いています ($2)。機器に書かれるのは最後の値だけです。パルスにするには PLC のプログラムでビットを落とすか、on_press で 1、on_release で 0 を書きます'],
+  // this side's UDP port (#715)
+  [/^(.*): "local_port" is for "transport": "udp" only: it is not used$/, '$1: "local_port" は "transport": "udp" のときだけ使います。今の設定では使われません'],
+  [/^(.*): "local_port" with "frame": "3e": an answer that comes late can be taken for the next request - use "4e"$/, '$1: "local_port" と "frame": "3e" の組み合わせでは、遅れて届いた答えを次の要求の答えと取り違えることがあります。"4e" にしてください'],
   // a widget under the corner sign (#722)
   [/^the corner sign of the runtime \("No connection", "Not sent": the top right, (\d+) x (\d+) px\) lies over it while a device is away - a touch there opens the sign, not this widget: keep it (\d+) px away from the top right corner$/,
     'ランタイムの隅の印（「通信断」「送れなかった」: 右上の $1 x $2 px）が、機器がいない間この部品に重なります。そこを触ると印が開き、この部品には届きません。右上の角から $3 px 離してください'],
