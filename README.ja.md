@@ -3697,7 +3697,7 @@ hml_runtime --export-alarm-log alarms.csv projects/demo/project.json
 | `books`      | レシピブック: `name`（1〜32 文字、`/ \ : * ? " < > | .` は不可）、`items`（タグ。`{ "tag": "temp_sp", "label": "温度", "unit": "°C" }` と書くと、レシピ表に「温度 (°C)」と出ます。`label` は `@ID` も可）、`recipes`（初期のレシピ） |
 
 - **書き込み**: 先にすべての値を、型とタグの `min` / `max` で確かめます。1 つでも外れていれば何も書きません。今は書かれない項目が 1 つでもあるときも、何も書きません - ランタイムが知らせるタグ、その PLC の行が書かない（`"access": "ro"`、`write_ranges` の外）、そのアドレスに値が収まらない、その PLC がつながっていない、つないでからまだ読んでいない: `sys.recipe.status` に項目と理由が出ます（`recipe 'A' not written: 'temp_sp': 'plc' does not write it (not in write_ranges)`）。
-  書いたあと `verify_ms` 経ったら値を比べ、PLC が受け付けなかった値があれば `sys.recipe.status` に出します。比べるのは、書いたあとに PLC から読んだ値だけです（全体を 2 回読むまで。最大であと 10 秒待ちます）。その間に通信が切れたときは「NOT checked: connection lost」と、確認できていない項目を出します（「written and checked」にはなりません）。PLC が戻ったら改めて比べ、届かなかった値を出します。
+  書いたあと `verify_ms` 経ったら値を比べ、PLC が受け付けなかった値があれば `sys.recipe.status` に出します。比べるのは、書いたあとに PLC から読んだ値だけです（全体を 2 回読むまで。最大であと 10 秒待ちます）。その間に通信が切れたときは「NOT checked: connection lost」と、確認できていない項目を出します（「written and checked」にはなりません）。PLC が戻ったら改めて比べ、届かなかった値を出します。項目は 1 つずつ書くので、PLC がその 1 つを断ると、PLC には前のレシピと新しいレシピの値が混ざって残ります。書き戻しはせず、知らせるだけです。比べた結果（一致した、違う値、確認できない）は、操作ログ（`kind` が `recipe`）にも残ります。画面の表示が次の操作で消えても、後から追えます。
 - **装置での保存**: 装置で保存、変更、削除したレシピは、project.json の隣の `recipes/<ブック名>.json` に保存します
   （一時ファイルに書いてから置き換えるので、保存中に電源が切れても壊れません。形式は `{ "version": 1, "recipes": [...] }`）。
   このファイルができてからは、プロジェクトのレシピではなくこちらを使います。デプロイでは上書きされません（`logs/` と同じ）。

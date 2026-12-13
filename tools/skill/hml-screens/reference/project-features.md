@@ -197,7 +197,7 @@ Holds named sets of tags (the setpoints of each product); choose one in `recipe_
 | `books[].items` | Tags the recipe holds (required. Use setpoint tags: writing sends them to the equipment). A tag name or `{ "tag", "label", "unit" }`: `recipe_table` shows "label (unit)" (`label` may also be `"@ID"`. If omitted, the tag name). **Always give a readable name and a unit** |
 | `books[].recipes` | Recipes that are there from the start: `{ "name", "values": { tag name: value } }` (names must be unique) |
 | `level` | Level of the user who can write, save and delete (when there is `users`. 0 = anyone) |
-| `verify_ms` | Time to check, after writing, that the value of the equipment became the same (default 2000, 0 = do not check). Only values read from the PLC after the write count: a lost connection gives "NOT checked", never "checked" |
+| `verify_ms` | Time to check, after writing, that the value of the equipment became the same (default 2000, 0 = do not check). Only values read from the PLC after the write count: a lost connection gives "NOT checked", never "checked". A value the PLC refuses leaves a mix of recipes (nothing is written back); the result also goes into the operation log |
 | `messages` | The texts of `sys.recipe.status` (default English): `written` `written_checking` `checked` `differs` `not_checked` `saved` `deleted` `not_written` `not_saved` `not_deleted` `no_recipe` `unknown_book` `bad_name` `too_many`. `{name}` `{book}` `{error}` `{values}` `{count}` are filled in. Use `"@ID"` of `texts` in a project with languages |
 | `path` | Folder for the recipes changed on the device (default `recipes`. If there is a file there, it takes priority over the `recipes` of the project) |
 
