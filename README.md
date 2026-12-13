@@ -1612,6 +1612,10 @@ The driver reads and writes a MELSEC CPU or Ethernet module with SLMP (3E / 4E f
 | `access` | `rw` (default) / `ro` / `wo` (another value: `ro`, as for Modbus) |
 | `swap_words` | In a row of the map: the high word of this 32-bit value comes first (the default is low word first, as in MELSEC). `"default_swap_words": true` among the settings of the driver holds for every row that does not say `swap_words` itself; the driver's own `"swap_words"` is not used (see Modbus) |
 
+- **UDP: the PLC must answer whatever port the HMI sends from.** After no answer the driver opens a new socket, and its port changes.
+  Use the auto-open UDP port (QJ71E71: 5000, iQ-R: 5005), the MC protocol connection of the built-in port of QnUDE, or set the port of
+  the external device to 65535 ("all ports") in the External Device Configuration. A connection that names one port of the HMI (an
+  "Open Setting" of QJ71E71 with a destination port) does not answer: the HMI's port is not fixed (any free one).
 - Reads are grouped per device into batch reads (in words, up to 960 words at a time; a gap of up to 32 words is read through),
   so even 1000 points take only a few requests. Bit devices are read in words, 16 points at a time.
 - Writes are batch writes: in words for word devices, in bits for bit devices. A bit of a word (`D10.3`) is
