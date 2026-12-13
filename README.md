@@ -566,7 +566,7 @@ sudo ./tools/rpi/install_service.sh [project.json] [--splash] [--sudoers]
 
 It installs `hml.service` for the user who runs it with sudo, with this folder and the project (default `examples/lcd35`),
 enables and starts it. `--splash` adds the boot splash, `--sudoers` lets the runtime reboot the Pi and apply System > Network
-without a password (`systemctl reboot`, and `/usr/local/sbin/hml-net`, which sets the IPv4 settings of a connection only). The files in `tools/rpi` are templates (`@USER@`, `@HML@`, `@PROJECT@`); run the script again to change the
+without a password (`systemctl reboot`, `/usr/local/sbin/hml-net`, which sets the IPv4 settings of a connection only, and `/usr/local/sbin/hml-time`, which switches NTP or sets the clock only - System > Date and time). The files in `tools/rpi` are templates (`@USER@`, `@HML@`, `@PROJECT@`); run the script again to change the
 project. `sudo systemctl reload hml` reloads the screen JSON; the log is `hml.log` in the runtime's folder (10 MB at most: at that size its content moves to `hml.log.1`, replacing the one before, and it starts again).
 
 ## Running
@@ -2798,6 +2798,7 @@ names, fingerprints) are shown as they are.
 |---|---|
 | About | Host name, IP address, project, display backend, build information (display only) |
 | Network | On Linux with NetworkManager (`nmcli`): sets the interface, DHCP / static IP, address (CIDR), gateway and DNS. Apply runs `nmcli connection modify` + `up` (for an ordinary user polkit asks for authentication, so it then asks root's helper `hml-net` through `sudo -n`, which takes these values only. `install_service.sh --sudoers` installs both). Changing the IP of the connection in use cuts SSH. On Windows, display only The values are checked first; Apply has to be pressed a second time to change the address (the device may be reached at another address then) |
+| Date and time | The clock of the device (also: touch the clock in the head of a system screen). On Linux with systemd: the time zone, whether the time is synchronised, Automatic (NTP) on / off, and the date and time by hand while Automatic is off - Apply a second time sets it (logs, alarms and schedules go by the new time). It asks root's helper `hml-time` through `sudo -n`, which takes only `ntp on\|off` and `set <date> <time>` (`install_service.sh --sudoers` installs it). Both changes go into the operation log. Without a battery clock (RTC, a Raspberry Pi has none) the page says that the time is lost at power off. On Windows, display only |
 | Keys | Management of the SSH keys (shown with the fbdev / drm backends on Linux). Registers and deletes the keys used for deploys → "Key management (the Keys page)" |
 | Users | Adds, changes and deletes users (when project.json has `users`) → "Users" |
 | Driver: … | Each driver of project.json (one page per driver). Edits `enabled` and scalar settings such as `host` / `port` / `poll_ms`. Apply saves to `project.local.json` and restarts all drivers |

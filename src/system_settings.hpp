@@ -167,6 +167,8 @@ SystemSettings& system_settings();
 // driver configuration and the overlay path (project.local.json) from that Project.
 std::unique_ptr<SettingsPage> make_about_page(Project& proj);
 std::unique_ptr<SettingsPage> make_network_page();
+std::unique_ptr<SettingsPage> make_time_page();      // System > Date and time (system_time.cpp)
+bool clock_entry_ok(const std::string& date, std::string& time);   // "2026-12-13", "08:30" (time gets its seconds)
 // SSH key management (system_keys.cpp): "key_management": { "enabled", "port", "file" } in
 // project.json. Shown by default on the Linux console backends only.
 std::unique_ptr<SettingsPage> make_keys_page(Project& proj);

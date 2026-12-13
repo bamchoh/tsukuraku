@@ -38,6 +38,7 @@ const char* icon_of(const std::string& id)
 {
     if(id == "about") return LV_SYMBOL_HOME;
     if(id == "network") return LV_SYMBOL_WIFI;
+    if(id == "time") return LV_SYMBOL_REFRESH;
     if(id == "display") return LV_SYMBOL_IMAGE;
     if(id == "sound" || id == "soundcfg") return LV_SYMBOL_VOLUME_MAX;
     if(id == "users") return LV_SYMBOL_EYE_OPEN;
@@ -216,7 +217,7 @@ std::vector<json> SystemSettings::screens(int width, int height) const
     const std::string accent = accent_;
 
     // "back", the title and - for a form - Apply: always there, never in what scrolls
-    auto header = [&](const std::string& title, const std::string& apply_page) {
+    auto header = [&](const std::string& title, const std::string& apply_page, const std::string& page_id) {
         json children = json::array({
             json{ { "type", "button" }, { "align", "left_mid" }, { "text", LV_SYMBOL_LEFT }, { "w", header_h + 4 }, { "h", header_h - 6 },
                   { "style", { { "bg_color", tile }, { "radius", 8 }, { "shadow_width", 0 } } }, { "style_label", { { "font", font + 2 } } },
@@ -236,8 +237,13 @@ std::vector<json> SystemSettings::screens(int width, int height) const
         const int title_w = std::max(60, col_w - 2 * margin - (header_h + 16) - right_w - sign_w - 8);
         children.push_back(json{ { "type", "label" }, { "align", "left_mid" }, { "x", header_h + 16 }, { "w", title_w }, { "long_mode", "dots" }, { "text", sys_text(title) },
                                  { "style", { { "font", title_font }, { "text_color", text } } } });
-        children.push_back(json{ { "type", "label" }, { "align", "right_mid" }, { "x", -(apply_w ? apply_w + 8 : 0) }, { "bind", { { "text", compact ? "sys.time" : "sys.datetime" } } },
-                                 { "style", { { "font", font }, { "text_color", "#9fb3c8" } } } });
+        json clock{ { "type", "label" }, { "align", "right_mid" }, { "x", -(apply_w ? apply_w + 8 : 0) }, { "bind", { { "text", compact ? "sys.time" : "sys.datetime" } } },
+                    { "style", { { "font", font }, { "text_color", "#9fb3c8" } } } };
+        // a touch on it opens System > Date and time (#181) - not on that page itself
+        if(page_id != "time" && page("time"))
+            clock["on_click"] = json::array({ { { "action", "call" }, { "fn", "system.refresh" }, { "arg", "time" } },
+                                              { { "action", "goto" }, { "screen", page_screen("time") }, { "anim", "slide_left" } } });
+        children.push_back(std::move(clock));
         if(!apply_page.empty())
             children.push_back(json{ { "type", "button" }, { "align", "right_mid" }, { "text", sys_text("Apply") }, { "w", apply_w }, { "h", header_h - 6 },
                                      { "style", { { "bg_color", accent }, { "radius", 8 }, { "shadow_width", 0 } } }, { "style_label", { { "font", font + 2 } } },
@@ -300,7 +306,7 @@ std::vector<json> SystemSettings::screens(int width, int height) const
             return json{ { "type", "panel" }, { "x", 0 }, { "y", y }, { "w", "100%" }, { "h", h }, { "scrollable", false }, { "flex", "row" },
                          { "style", { { "bg_color", bar }, { "radius", 0 }, { "border_width", 0 }, { "pad", 0 }, { "pad_left", col_x }, { "pad_right", col_x }, { "pad_column", 0 } } }, { "children", std::move(row) } };
         };
-        json children = json::array({ header("System", ""), strip(header_h, tabs_h, tabs), strip(header_h + tabs_h, line_h, marks) });
+        json children = json::array({ header("System", "", ""), strip(header_h, tabs_h, tabs), strip(header_h + tabs_h, line_h, marks) });
         const int top = header_h + tabs_h + line_h + gap;
         for(int g : used)
             children.push_back(json{ { "type", "panel" }, { "x", col_x + margin }, { "y", top }, { "w", list_w }, { "h", height - top - margin },
@@ -386,7 +392,7 @@ std::vector<json> SystemSettings::screens(int width, int height) const
             return b;
         };
         json children = json::array({
-            header(p->title(), p->has_apply() ? id : ""),             // "back" pops the history: menu, then the caller
+            header(p->title(), p->has_apply() ? id : "", id),             // "back" pops the history: menu, then the caller
             json{ { "type", "panel" }, { "x", col_x + margin }, { "y", header_h + margin }, { "w", col_w - 2 * margin }, { "h", body_h - (footer_h ? gap : 0) },
                   { "flex", "column" }, { "flex_cross", "start" }, { "scrollbar", "auto" },
                   { "style", { { "bg_opa", 0 }, { "radius", 0 }, { "border_width", 0 }, { "pad", 0 }, { "pad_right", gutter }, { "pad_row", gap } } },

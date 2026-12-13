@@ -7,9 +7,10 @@
 # installed before (run again after an update), else examples/lcd35/project.json, else projects/lcd35/project.json,
 # else the first examples/*/project.json.
 #   --splash   also the boot splash (hml-splash.service: draws display.splash very early in the boot)
-#   --sudoers  also lets the runtime reboot the Pi and apply System > Network without a password
+#   --sudoers  also lets the runtime reboot the Pi and apply System > Network and System > Date and time without a password
 #              (/etc/sudoers.d/hml: systemctl reboot, and /usr/local/sbin/hml-net - tools/rpi/hml-net, which sets
-#              the IPv4 settings of a connection with nmcli)
+#              the IPv4 settings of a connection with nmcli; /usr/local/sbin/hml-time - tools/rpi/hml-time, which
+#              switches NTP or sets the clock with timedatectl)
 # The units in tools/rpi are templates (@USER@, @HML@, @PROJECT@): they are filled in here, so they
 # work for any user and folder. Run it again to change the project; the service is restarted.
 set -e
@@ -77,6 +78,7 @@ if [ "$SUDOERS" = "1" ]; then
         # the rule never names a program that is not there.
         install -d -o root -g root -m 755 /usr/local/sbin
         install -o root -g root -m 755 "$HERE/hml-net" /usr/local/sbin/hml-net
+        install -o root -g root -m 755 "$HERE/hml-time" /usr/local/sbin/hml-time
         install -o root -g root -m 440 "$TMP" /etc/sudoers.d/hml
         # (the file of the versions before 0.8: only the reboot, which the rule above has as well)
         rm -f /etc/sudoers.d/hml-reboot

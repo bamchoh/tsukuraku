@@ -440,6 +440,7 @@ void register_builtin_pages(SystemSettings& s, Project& proj)
     }
     s.add_page(make_about_page(proj));
     s.add_page(make_network_page());
+    s.add_page(make_time_page());
     s.add_page(make_display_page());
     if(auto up = make_users_page()) s.add_page(std::move(up));
     if(auto keys = make_keys_page(proj)) s.add_page(std::move(keys));

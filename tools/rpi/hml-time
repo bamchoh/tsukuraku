@@ -1,0 +1,38 @@
+#!/bin/sh
+# System > Date and time > Apply of the HML runtime, as root: switches the network time (NTP) on or off, or sets the
+# clock. Installed as /usr/local/sbin/hml-time (root's, not writable by anybody else) by
+# tools/rpi/install_service.sh --sudoers; /etc/sudoers.d/hml lets the runtime's user run it without a password.
+#
+#   hml-time ntp on|off
+#   hml-time set <YYYY-MM-DD> <HH:MM:SS>
+#
+# It takes exactly these values and checks each one: a sudoers rule on timedatectl itself would also let the user
+# change the time zone, the RTC mode ... Nothing here is read from the environment or from a file the user can write.
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+TIMEDATECTL=/usr/bin/timedatectl
+
+refuse() { echo "hml-time: $*" >&2; exit 2; }
+
+case "$1" in
+    ntp)
+        [ "$#" -eq 2 ] || refuse "usage: hml-time ntp on|off"
+        case "$2" in
+            on) exec "$TIMEDATECTL" set-ntp true ;;
+            off) exec "$TIMEDATECTL" set-ntp false ;;
+            *) refuse "ntp: on or off" ;;
+        esac ;;
+    set)
+        [ "$#" -eq 3 ] || refuse "usage: hml-time set YYYY-MM-DD HH:MM:SS"
+        case "$2" in
+            20[0-9][0-9]-[01][0-9]-[0-3][0-9]) ;;
+            *) refuse "the date is like 2026-12-13" ;;
+        esac
+        case "$3" in
+            [012][0-9]:[0-5][0-9]:[0-5][0-9]) ;;
+            *) refuse "the time is like 08:30:00" ;;
+        esac
+        # (timedatectl refuses a date that does not exist, and a time set while NTP is on)
+        exec "$TIMEDATECTL" set-time "$2 $3" ;;
+    *) refuse "usage: hml-time ntp on|off | hml-time set YYYY-MM-DD HH:MM:SS" ;;
+esac
