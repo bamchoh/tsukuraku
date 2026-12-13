@@ -693,8 +693,8 @@ Object.assign(I18N.TEXT_JA, {
     '部品のテキスト（text、placeholder、options、labels）やアラームのメッセージに「@ID」と書くと、装置はその言語のテキストを表示します。言語はタグ sys.lang で、動作「表示言語を切り替える」（または sys.lang に連動した部品）で切り替えます。日本語や中国語などには、その文字があるフォントが必要です（プロジェクト タブ > フォント）。',
   'language codes, the first is the default (and what a missing translation falls back to), e.g. ja, en': '言語コード。最初のものが既定です（訳がないときもこれを表示）。例: ja, en',
   'the language at start': '起動時の言語',
-  'a TTF / OTF file in the project for every text (any size); empty = the built-in font (Latin letters only). tools/subset_font.py makes a small copy with the characters the project needs':
-    'すべてのテキストに使う、プロジェクト内の TTF / OTF ファイル（どの大きさでも可）。空欄 = 組み込みフォント（ラテン文字のみ）。tools/subset_font.py で、必要な文字だけの小さなファイルを作れます',
+  'a TTF / OTF file in the project for every text (any size); empty = the built-in font (English letters only: no ä, é, €). tools/subset_font.py makes a small copy with the characters the project needs':
+    'すべてのテキストに使う、プロジェクト内の TTF / OTF ファイル（どの大きさでも可）。空欄 = 組み込みフォント（英字のみ。ä、é、€ は出ません）。tools/subset_font.py で、必要な文字だけの小さなファイルを作れます',
   'Keep the license of the font next to it (Noto Sans JP: SIL Open Font License, OFL.txt).': 'フォントのライセンスはファイルの隣に置いてください（Noto Sans JP は SIL Open Font License。OFL.txt）。',
   'Texts: import / export': '多言語テキストの取り込み / 書き出し',
   'One text per line: id, then one column per language (the first line names them). Copy this into a spreadsheet for the translators, or paste their lines here (commas or tabs) and press Import: the texts are replaced, new languages are added.':
@@ -1664,3 +1664,9 @@ I18N.PATTERNS_JA.push(
   [/^cut in ([\w-]+): "(.*)" needs (\d+) px( high)?, (?:it|the .*) has (\d+)$/, '$1 で切れます: 「$2」には $3 px 要ります。あるのは $5 px'],
   [/^cut: "(.*)" needs (\d+) px( high)?, (?:it|the .*) has (\d+)$/, '切れます: 「$1」には $2 px 要ります。あるのは $4 px'],
 );
+// (#728: the colours of the alarm list and the banner, edited as a list of colours - not as JSON)
+Object.assign(I18N.TEXT_JA, {
+  'the colours of the rows, to match the project (empty: the built-in ones)': '行の色。プロジェクトの色に合わせるとき（空欄: 組み込みの色）',
+  'the colours of the banner, to match the project (empty: the built-in ones)': 'バナーの色。プロジェクトの色に合わせるとき（空欄: 組み込みの色）',
+});
+Object.assign(I18N.KEYS_JA, { colors: '色' });

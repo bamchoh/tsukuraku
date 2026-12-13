@@ -69,6 +69,10 @@ h4 { margin: 8px 0 4px; font-size: 14px; color: var(--dim); }
   #toolbar > #zoom-label { display: none; }
   #sel-screen { max-width: 92px; }
   #toolbar > #sel-grid { max-width: 76px; }
+  /* (#728: with "Check usability" the ... menu was off the right edge at 1024 px in Japanese) */
+  #toolbar > button { padding-left: 6px; padding-right: 6px; }
+  #toolbar > #b-usability { max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #toolbar > #sel-lang { max-width: 66px; }
 }
 #toolbar label { display: inline-flex; align-items: center; gap: 4px; }
 #zoom-label { min-width: 42px; text-align: center; }
@@ -199,7 +203,7 @@ table.grid.win tr.win-gap, table.grid.win tr.win-gap td { height: 0; padding: 0;
 .page table.grid td input, .page table.grid td select { padding: 4px 6px; }
 .page table.grid td select { min-width: 96px; }
 .page table.grid tr:hover td { background: var(--bg2); }
-.page table.grid td.idx { color: var(--dim); font-size: 11px; text-align: right; width: 32px; }
+.page table.grid td.idx { color: var(--dim); font-size: 12px; text-align: right; width: 32px; }
 .page table.grid td.act { width: 30px; }
 .drv-page { display: flex; gap: 16px; padding: 0; }
 .drv-side { width: 280px; flex: none; padding: 12px; border-right: 1px solid var(--line); background: var(--bg2); overflow: auto; }
