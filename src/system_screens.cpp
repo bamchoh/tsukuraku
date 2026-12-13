@@ -420,7 +420,8 @@ std::vector<json> SystemSettings::screens(int width, int height) const
             header(p->title(), p->has_apply() ? id : "", id),             // "back" pops the history: menu, then the caller
             json{ { "type", "panel" }, { "x", col_x + margin }, { "y", header_h + margin }, { "w", col_w - 2 * margin }, { "h", body_h - (footer_h ? gap : 0) },
                   { "flex", "column" }, { "flex_cross", "start" }, { "scrollbar", "auto" },
-                  { "style", { { "bg_opa", 0 }, { "radius", 0 }, { "border_width", 0 }, { "pad", 0 }, { "pad_right", gutter }, { "pad_row", gap } } },
+                  // (pad_bottom, #729: the page's message lies over the end of the list - the last rows scroll up above it)
+                  { "style", { { "bg_opa", 0 }, { "radius", 0 }, { "border_width", 0 }, { "pad", 0 }, { "pad_right", gutter }, { "pad_row", gap }, { "pad_bottom", compact ? 56 : 64 } } },
                   { "children", rows } },
         });
         if(footer_h) {
