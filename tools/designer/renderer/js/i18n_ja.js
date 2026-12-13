@@ -659,12 +659,6 @@ I18N.PATTERNS_JA.push(
   [/^"(.*)" is set twice in one action list \((.*)\): only the last value is written to the device - for a pulse let the PLC program clear the bit, or write 1 in on_press and 0 in on_release$/,
     '「$1」を 1 つのアクション列で 2 回書いています ($2)。機器に書かれるのは最後の値だけです。パルスにするには PLC のプログラムでビットを落とすか、on_press で 1、on_release で 0 を書きます'],
   // an alarm value written as a text (#720)
-  [/^alarm "(.*)": (value|suppress_value) "(.*)" is a text: it is read as the number 0, not as (true|false) - the alarm is turned round\. Write (true|false) without quotes$/,
-    'アラーム「$1」: $2 の "$3" は文字です。$4 ではなく数の 0 として読まれ、アラームが逆になります。引用符を付けずに $5 と書いてください'],
-  [/^alarm "(.*)": suppress_value "(.*)" is a text: it is read as the number 0, not as (true|false) - the suppression is turned round\. Write (true|false) without quotes$/,
-    'アラーム「$1」: suppress_value の "$2" は文字です。$3 ではなく数の 0 として読まれ、抑制が逆になります。引用符を付けずに $4 と書いてください'],
-  [/^alarm "(.*)": (value|suppress_value) "(.*)" is a text: it is read as the number 0, not as (true|false)\. Write (true|false) without quotes$/,
-    'アラーム「$1」: $2 の "$3" は文字です。$4 ではなく数の 0 として読まれます。引用符を付けずに $5 と書いてください'],
   [/^alarm "(.*)": (value|suppress_value) "(.*)" is not a number: the tag "(.*)" is (.*), and it is read as (.*) - write the number without quotes \(half-width digits\)$/,
     'アラーム「$1」: $2 の "$3" は数ではありません。タグ「$4」は $5 なので、$6 として読まれます。引用符を付けずに、半角の数字で書いてください'],
   [/^alarm "(.*)": "(enabled|ack)": (.*) is not true or false: it is taken as (true|false)$/, 'アラーム「$1」: "$2" の $3 は true でも false でもありません。$4 として扱われます'],

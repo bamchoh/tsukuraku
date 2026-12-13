@@ -161,6 +161,18 @@ struct Alarm {
     }
 };
 
+// The number an alarm's "value" / "suppress_value" written as a text compares with, for a tag that is no text. "true" / "on"
+// / "yes" are 1 and "false" / "off" / "no" 0, in any case: the designer's value field writes what is typed as a text, and
+// atof made "true" 0 - `eq "true"` on a bool tag was raised when the tag was false (#720). Else the number at its start.
+static double text_number(const std::string& text, const Tag* tag)
+{
+    if(tag && tag->type() != TagType::String) {
+        for(const char* w : { "true", "on", "yes" }) if(iequals(text, w)) return 1;
+        for(const char* w : { "false", "off", "no" }) if(iequals(text, w)) return 0;
+    }
+    return std::atof(text.c_str());
+}
+
 bool parse_cond(const std::string& s, Cond& out)
 {
     static const struct { const char* a; const char* b; Cond c; } tbl[] = {
@@ -694,7 +706,7 @@ int Alarms::load(const json* section, const std::string& base_dir, bool read_onl
                 if(!a->value_tag) { HML_WARN("alarm '%s': unknown value_tag '%s'", a->name.c_str(), vt->c_str()); continue; }
             }
             else if(const json* v = jget(aj, "value")) {
-                if(v->is_string()) { a->value_is_str = true; a->value_str = v->get<std::string>(); a->value_num = std::atof(a->value_str.c_str()); }
+                if(v->is_string()) { a->value_is_str = true; a->value_str = v->get<std::string>(); a->value_num = text_number(a->value_str, a->tag); }
                 else a->value_num = jscalar_to_number(*v);
             }
             a->message = jstr(aj, "message", a->name);
@@ -727,7 +739,7 @@ int Alarms::load(const json* section, const std::string& base_dir, bool read_onl
                 const std::string sc = jstr(aj, "suppress_condition", "true");
                 if(a->sup_tag && !parse_cond(sc, a->sup_cond)) { HML_WARN("alarm '%s': unknown suppress_condition '%s' (never suppressed)", a->name.c_str(), sc.c_str()); a->sup_tag = nullptr; }
                 if(const json* v = jget(aj, "suppress_value")) {
-                    if(v->is_string()) { a->sup_is_str = true; a->sup_str = v->get<std::string>(); a->sup_num = std::atof(a->sup_str.c_str()); }
+                    if(v->is_string()) { a->sup_is_str = true; a->sup_str = v->get<std::string>(); a->sup_num = text_number(a->sup_str, a->sup_tag); }
                     else a->sup_num = jscalar_to_number(*v);
                 }
             }

@@ -90,6 +90,7 @@ add_executable(hml_tests
   test_show_read_values.cpp
   test_slider_write_release.cpp
   test_tag_from.cpp
+  test_alarm_text_value.cpp
   test_held_buttons.cpp
   test_held_feedback_alarm.cpp
   test_heartbeat.cpp

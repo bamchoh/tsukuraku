@@ -103,23 +103,16 @@ void check_alarms(Checker& c, const json& root)
                     if(const json* ct = jget(*p, "contact")) c.text_id(where, "procedure.contact", *ct);
                 }
             }
-            // a value written as a text for a tag that is no text (#720): the alarm reads its number - "true" (as the
-            // designer's text field writes it) and "８０" were 0, an alarm turned round or one that is never raised; "80x"
-            // was 80 by luck
+            // a value written as a text for a tag that is no text (#720): the alarm reads the number at its start - "x80"
+            // and "８０" are 0, an alarm always raised or never; "80x" is 80 by luck
             auto text_value = [&](const char* key, const std::string& tag) {
                 const json* v = jget(a, key);
                 if(!v || !v->is_string()) return;
                 auto t = c.tag_types.find(tag);
                 if(t == c.tag_types.end() || iequals(t->second, "string") || iequals(t->second, "text")) return;
                 const std::string text = v->get<std::string>();
-                const bool is_bool = iequals(t->second, "bool") || iequals(t->second, "boolean");
-                for(const char* w : { "true", "false", "on", "off", "yes", "no" })
-                    if(iequals(text, w)) {
-                        const bool on = iequals(text, "true") || iequals(text, "on") || iequals(text, "yes");
-                        c.add(where, std::string(key) + " \"" + text + "\" is a text: it is read as the number 0, not as " + (on ? "true" : "false") +
-                                     (on && is_bool ? (std::string(key) == "value" ? " - the alarm is turned round" : " - the suppression is turned round") : "") + ". Write " + (on ? "true" : "false") + " without quotes");
-                        return;
-                    }
+                // ("true" / "on" / "yes", "false" / "off" / "no": read as 1 and 0 - alarm.cpp text_number)
+                for(const char* w : { "true", "false", "on", "off", "yes", "no" }) if(iequals(text, w)) return;
                 char* end = nullptr;
                 std::strtod(text.c_str(), &end);
                 while(end && *end == ' ') end++;
