@@ -148,6 +148,9 @@ TEST_CASE("recipes: after a write, the values are checked against what the PLC h
     f.speed->set_number_from_device(1100, nullptr);                                        // the PLC did not take it
     f.clock += 1100; recipes().poll();
     CHECK(status() == "'A': the PLC holds other values: speed_sp = 1100 (not 1200)");
+    // ... and the operation log keeps it, after the status has moved on (#724)
+    CHECK(oplog_has("write A: checked"));
+    CHECK(oplog_has("write A: the PLC holds other values: speed_sp = 1100 (not 1200)"));
 }
 
 // ================================================================ reliability

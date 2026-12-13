@@ -402,9 +402,18 @@ void Recipes::poll()
         return out;
     };
     RecipeBook* b = book_mut(verify_.book);
+    // the result goes into the operation log too: the status is gone with the next button, and a recipe the PLC took
+    // only in part leaves a mix that is looked for afterwards (#724). Every value, not the first five.
+    auto all = [](const std::vector<std::string>& names) {
+        std::string out;
+        for(const std::string& n : names) out += (out.empty() ? "" : ", ") + n;
+        return out;
+    };
+    auto record = [&](const std::string& what) { operation_log().record("recipe", verify_.book, "", "write " + verify_.name + ": " + what); };
     if(!unread.empty()) {
         if(!wrong.empty()) unread.insert(unread.end(), wrong.begin(), wrong.end());
         fail(say("not_checked", { { "name", verify_.name }, { "error", sys_text(lost ? "connection lost" : "no answer from the device") }, { "values", list(unread) } }));
+        record(std::string("NOT checked (") + (lost ? "connection lost" : "no answer from the device") + ") - not confirmed: " + all(unread));
         gen_++;
         verify_.late = true;                                     // (looked at again when the values can be read)
         return;
@@ -412,9 +421,11 @@ void Recipes::poll()
     if(wrong.empty()) {
         if(b && b->written != verify_.name) { b->written = verify_.name; update_tags(*b); }
         ok(say("checked", { { "name", verify_.name } }));
+        record("checked");
         return;
     }
     fail(say("differs", { { "name", verify_.name }, { "values", list(wrong) } }));
+    record("the PLC holds other values: " + all(wrong));
     gen_++;
 }
 
