@@ -185,9 +185,13 @@ const SCHEMA = {
                         { k: 'row_height', t: 'number', d: 40 }, { k: 'columns', t: 'csv', hint: 'in this order, from: time, severity, equipment, message, state' }, { k: 'ack_on_tap', t: 'bool' },
                         { k: 'shelve_on_hold', t: 'bool', d: true, hint: 'holding a row offers to shelve the alarm' },
                         { k: 'procedure', t: 'bool', d: true, hint: 'alarms with a procedure get a mark; a tap on it opens the steps' },
-                        { k: 'severity', t: 'text' }, { k: 'days', t: 'number', d: 0 }] },
+                        { k: 'severity', t: 'text' }, { k: 'days', t: 'number', d: 0 },
+                        { k: 'colors', t: 'map', vt: 'color', hint: 'the colours of the rows, to match the project (empty: the built-in ones)',
+                          keys: () => ['critical', 'warning', 'info', 'text', 'cleared', 'history', 'history_text'] }] },
     alarm_banner: { label: 'Alarm banner', def: { w: '100%', h: 36 },
-                props: [{ k: 'blink', t: 'bool' }, { k: 'ack_on_tap', t: 'bool' }, { k: 'procedure', t: 'bool', d: true, hint: 'alarms with a procedure get a mark; a tap on it opens the steps' }] },
+                props: [{ k: 'blink', t: 'bool' }, { k: 'ack_on_tap', t: 'bool' }, { k: 'procedure', t: 'bool', d: true, hint: 'alarms with a procedure get a mark; a tap on it opens the steps' },
+                        { k: 'colors', t: 'map', vt: 'color', hint: 'the colours of the banner, to match the project (empty: the built-in ones)',
+                          keys: () => ['critical', 'warning', 'info', 'text'] }] },
   },
 
   // keys of the widget object that are not "props" (handled by dedicated editors)
@@ -205,7 +209,7 @@ const SCHEMA = {
   // (src/check_schema.inc, made from this file) say so.
   widgetKeys: ['type', 'name', 'children', 'bind', 'labels', 'checked', 'checkable', 'animate', 'held_feedback', 'usability'],
   screenKeys: ['name', 'children', 'popup', 'dim', 'template', 'template_args'],
-  typeExtraKeys: { alarm_list: ['colors'], alarm_banner: ['colors'] },
+  typeExtraKeys: {},
   // ---- Every key the runtime reads in project.json, place by place: THE table of `hml_runtime --check` for misspelled
   // keys (src/check_schema.inc "keys", made from this file; a key that is not here is "unknown key ... (ignored by the
   // runtime)"). A place is a section ("mail"), the rows of a list in it ("alarms.items") or an object of a widget
