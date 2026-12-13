@@ -1737,7 +1737,8 @@ TEST_CASE("enip: the flow's classification - CIP status, encapsulation status an
         CAPTURE(text);
         const int c0 = srv.connections;
         refuse(true);
-        REQUIRE(wait_for([&] { return v->device_refused() && w->device_refused(); }));
+        // (the tags are greyed and the line said one after the other, on the driver's thread: wait for both - #585)
+        REQUIRE(wait_for([&] { return v->device_refused() && w->device_refused() && lines_with(text) >= 1; }));
         CHECK(lines_with(text) == 1);                        // said once, not at every read
         wait_for([] { return false; }, 200);
         CHECK(lines_with(text) == 1);
