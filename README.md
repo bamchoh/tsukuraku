@@ -3972,6 +3972,7 @@ you turn the pages to see older rows. You can check on the spot, without exporti
   17 ms for filtering by text. SD card of a Raspberry Pi 4: 34 ms, 56 ms, 373 ms). A widget on a screen that is not shown reads nothing.
 - When the width is narrow (a 480 px screen and so on), the columns are reduced to fit across: for `system`, `time` `level` `message`; for `operation`, `time` `user` `target` `new`
   (if you write `columns`, they are shown exactly so, and what does not fit scrolls sideways inside the table).
+- For `operation` without the `kind` column, a row says what was done in the language of the system screens: `Screen: alarms`, `Alarm: All alarms` / `Acknowledged`, `User: maint` / `Logged out automatically` (a write stays the tag and its values, which are never translated). Each row is one line: a text wider than its column is cut with `…` (the whole text is in the CSV export). The log itself keeps its keys (`screen`, `(all)`, `acked`)
 - Warnings and errors can be told apart both by the text of the `level` column (`WARN` / `ERROR`) and by the color of the row.
 - Line breaks, control characters and broken UTF-8 in a log string are replaced by spaces or `?` so that it is shown on one line (long strings are cut at 200 characters).
 - The filter text is compared as it is, by "contains or not" (`%` and `'` are ordinary characters too. It is not interpreted as SQL).

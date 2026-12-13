@@ -4,6 +4,7 @@
 #include "data_log.hpp"
 #include "logdb.hpp"
 #include "operation_log.hpp"
+#include "system_i18n.hpp"
 #include "system_log.hpp"
 #include "util.hpp"
 
@@ -31,6 +32,45 @@ std::string json_cell(const json& v)
     if(v.is_number()) return number_text(shown_number(v.get<double>()));     // (a cell on a screen; "%.6g" showed 1234567.5 as 1.23457e+06)
     if(v.is_string()) return v.get<std::string>();
     return "";
+}
+
+// #729: the operation log without a "kind" column (System > Operation log) said what was done in the keys of the log
+// ("alarms", "alarm.ack_all", "(all)" / "acked"): now in the words of the system screens - "Screen: alarms",
+// "Alarm: All alarms" / "Acknowledged". The log itself (and its CSV) keeps its keys. A write stays the tag and its values
+// (the most rows; the name of the tag says it).
+std::string op_kind_word(const std::string& k)
+{
+    if(k == "screen") return sys_text("Screen");
+    if(k == "call") return sys_text("Action");
+    if(k == "script") return sys_text("Script");
+    if(k == "alarm") return sys_text("Alarm");
+    if(k == "user") return sys_text("User");
+    if(k == "system") return sys_text("System");
+    if(k == "recipe") return sys_text("Recipe");
+    if(k == "schedule") return sys_text("Schedule");
+    if(k == "deploy") return sys_text("Deploy");
+    return k;
+}
+std::string op_target(const std::string& kind, const std::string& target)
+{
+    if(kind == "write") return target;
+    std::string t = target;
+    if(t == "(back)") t = sys_text("Back");
+    else if(t == "(all)") t = sys_text("All alarms");
+    const std::string k = op_kind_word(kind);
+    return t.empty() ? k : k.empty() ? t : k + ": " + t;
+}
+std::string op_value(const std::string& kind, const std::string& v)
+{
+    if(kind != "user" && kind != "alarm") return v;
+    static const char* const words[] = { "acked", "Acknowledged", "unshelved", "Unshelved", "procedure opened", "Procedure opened",
+                                         "procedure done", "Procedure done", "login", "Logged in", "login (card)", "Logged in (card)",
+                                         "logout", "Logged out", "auto logout", "Logged out automatically",
+                                         "screen off", "Logged out: screen off", "login failed", "Login failed", "locked", "Locked",
+                                         "removed", "Removed" };
+    for(size_t i = 0; i + 1 < sizeof(words) / sizeof(words[0]); i += 2)
+        if(v == words[i]) return sys_text(words[i + 1]);
+    return v;
 }
 
 } // namespace
@@ -117,17 +157,19 @@ LogViewPage log_view_fetch(const LogViewQuery& q, int64_t now_ms)
         const LogRow binds{ from, q.text };
         LogDb& db = operation_log().db();
         page.total = db.count(where, binds);
+        const bool kind_shown = std::find(cols.begin(), cols.end(), "kind") != cols.end();
         for(const LogRow& row : db.query(where, binds, limit, true, offset)) {       // id, ts, user, screen, kind, target, old, new
             if(row.size() < 8) continue;
             LogViewRow r;
+            const std::string kind = row[4].str();
             for(const std::string& c : cols) {
                 if(c == "time") r.cells.push_back(short_time(row[1].i));
                 else if(c == "user") r.cells.push_back(log_view_text(row[2].str(), 32));
                 else if(c == "screen") r.cells.push_back(log_view_text(row[3].str(), 48));
                 else if(c == "kind") r.cells.push_back(log_view_text(row[4].str(), 24));
-                else if(c == "target") r.cells.push_back(log_view_text(row[5].str()));
+                else if(c == "target") r.cells.push_back(log_view_text(kind_shown ? row[5].str() : op_target(kind, row[5].str())));
                 else if(c == "old") r.cells.push_back(log_view_text(row[6].str(), 64));
-                else if(c == "new") r.cells.push_back(log_view_text(row[7].str(), 64));
+                else if(c == "new") r.cells.push_back(log_view_text(kind_shown ? row[7].str() : op_value(kind, row[7].str()), 64));
                 else r.cells.emplace_back();
             }
             page.rows.push_back(std::move(r));

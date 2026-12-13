@@ -256,6 +256,43 @@ TEST_CASE("log_view: a log that is not recorded, and a source that does not exis
 
 TEST_SUITE("usability") {
 
+TEST_CASE("log_view: without a \"kind\" column an operation is said in the words of the system screens, on one line (#729)")
+{
+    Runtime rt;
+    Logs logs(false);
+    const int64_t now = LogDb::now_ms();
+    logs.op(now - 5000, "", "screen", "alarms");
+    logs.op(now - 4000, "", "screen", "(back)");
+    logs.op(now - 3000, "", "alarm", "(all)", "", "acked");
+    logs.op(now - 2000, "maint", "user", "maint", "", "auto logout");
+    logs.op(now - 1000, "op", "write", "speed_sp", "1.25", "acked");          // (a value is never translated)
+    LogViewQuery q = op_q();
+    q.columns = { "target", "new" };
+    set_system_language("ja");
+    LogViewPage p = log_view_fetch(q);
+    set_system_language("en");
+    REQUIRE(p.rows.size() == 5);
+    CHECK(p.rows[0].cells == std::vector<std::string>{ "speed_sp", "acked" });
+    CHECK(p.rows[1].cells == std::vector<std::string>{ "ユーザー: maint", "自動ログアウト" });
+    CHECK(p.rows[2].cells == std::vector<std::string>{ "アラーム: すべてのアラーム", "確認済み" });
+    CHECK(p.rows[3].cells[0] == "画面: 戻る");
+    CHECK(p.rows[4].cells[0] == "画面: alarms");
+    q.columns = { "kind", "target", "new" };                    // (with the kind: the keys of the log, as before)
+    p = log_view_fetch(q);
+    CHECK(p.rows[2].cells == std::vector<std::string>{ "alarm", "(all)", "acked" });
+
+    // on a small display (the system page: 480 x 320) a row is one line - a text too wide is cut with "..."
+    logs.op(now, "op", "write", "a_tag_with_a_name_much_too_long_for_its_column", "1.234", "5.678");
+    lv_obj_t* v = show_view("oplog_small", R"({ "type": "log_view", "w": 440, "h": 240, "source": "operation", "rows": 4, "style": { "font": 14 } })");
+    settle(rt);
+    REQUIRE(rows_of(v) >= 2);
+    const std::string cut = cell(v, 1, 2);
+    CAPTURE(cut);
+    CHECK(cut.size() < std::string("a_tag_with_a_name_much_too_long_for_its_column").size());
+    CHECK((cut.find("...") != std::string::npos || cut.find("\xE2\x80\xA6") != std::string::npos));
+    ui().unload_all();
+}
+
 TEST_CASE("log_view: a log that is not recorded is said in the language of the system screens, without keys of project.json (review 3 U9)")
 {
     Runtime rt;

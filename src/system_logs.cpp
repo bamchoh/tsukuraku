@@ -26,6 +26,9 @@ public:
                         { "source", sys_text("Source") }, { "message", sys_text("Message") } };
         json w = { { "type", "log_view" }, { "source", source_ }, { "w", "100%" }, { "h", "100%" }, { "rows", compact ? 4 : 7 },
                    { "columns", cols }, { "labels", labels }, { "style", { { "font", font } } } };
+        // (#729: on a small display the room goes to what was done - "Screen: alarms" - not to a user column that is
+        // often empty)
+        if(op && compact) w["widths"] = { { "user", 80 }, { "new", 96 } };
         return json::array({ w });
     }
 

@@ -437,6 +437,8 @@ colours of `alarm_list`, the history rows, the write button of `recipe_table`) c
   **Height 200 or more, width 440 or more**. One row is about 32px, so as a guide `rows` is "(height − 90) ÷ 32" (a long message wraps and makes the row taller. What overflows scrolls inside the table).
 - `columns`: for `system`, `time` `level` `source` `message` `count`; for `operation`, `time` `user` `screen` `kind` `target` `old` `new`;
   for `data`, `time` and the tag names of the group. When omitted, the commonly used columns (if the width is under 560, `system` is `time` `level` `message`, `operation` is `time` `user` `target` `new`).
+- `operation` without the `kind` column says what was done in the language of the system screens (`Screen: alarms`, `Alarm: All alarms` / `Acknowledged`;
+  a write stays the tag and its values), and each of its rows is one line: what does not fit is cut with `…`.
 - The column headings are English (`Time` `Message` …). To make them Japanese or another language, write them in `labels`: `"labels": { "time": "時刻", "level": "種類", "message": "内容", "empty": "記録なし" }`
   (`"@ID"` in a project with `languages`). The column headings of `data` stay as the tag names.
 - To let the user filter by text, make a string tag, bind a `text_display` (`"input": true`) to that tag, and write `"filter_tag": "<tag>"` (the screen needs a `keyboard`).
