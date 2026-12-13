@@ -1594,3 +1594,37 @@ TEST_CASE("check: \"from\" of a tag - a name that is no tag, the tag itself, a r
     CHECK(has(a, "tags[3] (rate):"));
     CHECK_FALSE(has(a, "tags[4] (ok)"));
 }
+
+TEST_CASE("check: an alarm value written as a text for a bool / number tag - \"true\" is read as 0, \"x80\" as 0; enabled / ack not true or false (#720)")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ],
+      "tags": [ { "name": "run", "type": "bool" }, { "name": "temp" }, { "name": "name", "type": "string" } ],
+      "alarms": { "items": [
+        { "name": "t1", "tag": "run", "condition": "eq", "value": "true" },
+        { "name": "t2", "tag": "temp", "condition": "gt", "value": "x80" },
+        { "name": "t3", "tag": "temp", "condition": "gt", "value": "８０" },
+        { "name": "t4", "tag": "temp", "condition": "gt", "value": "80x" },
+        { "name": "ok1", "tag": "temp", "condition": "gt", "value": "80" },
+        { "name": "ok2", "tag": "run", "condition": "eq", "value": true },
+        { "name": "ok3", "tag": "name", "condition": "eq", "value": "true" },
+        { "name": "s1", "tag": "temp", "condition": "gt", "value": 80, "suppress_tag": "run", "suppress_condition": "eq", "suppress_value": "on" },
+        { "name": "e1", "tag": "run", "enabled": "yes", "ack": 1 },
+        { "name": "e2", "tag": "run", "enabled": false } ] } })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [ { "type": "label", "bind": "run" }, { "type": "label", "bind": "temp" }, { "type": "label", "bind": "name" } ] })json");
+    std::vector<CheckProblem> advice;
+    std::vector<std::string> lines, a;
+    for(const CheckProblem& x : check_project((p.dir / "project.json").generic_string(), nullptr, nullptr, &advice)) lines.push_back(x.line());
+    for(const CheckProblem& x : advice) a.push_back(x.line());
+    CHECK(has(lines, "alarms.items[0] (t1): value \"true\" is a text: it is read as the number 0, not as true - the alarm is turned round. Write true without quotes"));
+    CHECK(has(lines, "alarms.items[1] (t2): value \"x80\" is not a number: the tag \"temp\" is float, and it is read as 0"));
+    CHECK(has(lines, "alarms.items[2] (t3): value \"８０\" is not a number"));
+    CHECK(has(lines, "alarms.items[3] (t4): value \"80x\" is not a number: the tag \"temp\" is float, and it is read as 80"));
+    CHECK_FALSE(has(lines, "(ok1)"));
+    CHECK_FALSE(has(lines, "(ok2)"));
+    CHECK_FALSE(has(lines, "(ok3)"));
+    CHECK(has(lines, "alarms.items[7] (s1): suppress_value \"on\" is a text: it is read as the number 0, not as true"));
+    CHECK(has(lines, "alarms.items[8] (e1): \"enabled\": \"yes\" is not true or false: it is taken as false"));
+    CHECK(has(lines, "alarms.items[8] (e1): \"ack\": 1 is not true or false: it is taken as true"));
+    CHECK(has(a, "alarms.items[9] (e2): \"enabled\": false - the alarm is switched off"));
+}

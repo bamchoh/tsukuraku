@@ -103,6 +103,38 @@ void check_alarms(Checker& c, const json& root)
                     if(const json* ct = jget(*p, "contact")) c.text_id(where, "procedure.contact", *ct);
                 }
             }
+            // a value written as a text for a tag that is no text (#720): the alarm reads its number - "true" (as the
+            // designer's text field writes it) and "８０" were 0, an alarm turned round or one that is never raised; "80x"
+            // was 80 by luck
+            auto text_value = [&](const char* key, const std::string& tag) {
+                const json* v = jget(a, key);
+                if(!v || !v->is_string()) return;
+                auto t = c.tag_types.find(tag);
+                if(t == c.tag_types.end() || iequals(t->second, "string") || iequals(t->second, "text")) return;
+                const std::string text = v->get<std::string>();
+                const bool is_bool = iequals(t->second, "bool") || iequals(t->second, "boolean");
+                for(const char* w : { "true", "false", "on", "off", "yes", "no" })
+                    if(iequals(text, w)) {
+                        const bool on = iequals(text, "true") || iequals(text, "on") || iequals(text, "yes");
+                        c.add(where, std::string(key) + " \"" + text + "\" is a text: it is read as the number 0, not as " + (on ? "true" : "false") +
+                                     (on && is_bool ? (std::string(key) == "value" ? " - the alarm is turned round" : " - the suppression is turned round") : "") + ". Write " + (on ? "true" : "false") + " without quotes");
+                        return;
+                    }
+                char* end = nullptr;
+                std::strtod(text.c_str(), &end);
+                while(end && *end == ' ') end++;
+                if(!text.empty() && end && *end == '\0') return;                    // ("80": a number as a text - read as one)
+                c.add(where, std::string(key) + " \"" + text + "\" is not a number: the tag \"" + tag + "\" is " + t->second + ", and it is read as " +
+                             vformat("%g", std::atof(text.c_str())) + " - write the number without quotes (half-width digits)");
+            };
+            text_value("value", jstr(a, "tag", ""));
+            if(a.contains("suppress_tag")) text_value("suppress_value", jstr(a, "suppress_tag", ""));
+            // "enabled" / "ack" are true or false: a text other than "true" was false without a word
+            for(const char* k : { "enabled", "ack" })
+                if(const json* v = jget(a, k); v && !v->is_boolean())
+                    c.add(where, std::string("\"") + k + "\": " + json_text(*v) + " is not true or false: it is taken as " + (jbool(a, k, true) ? "true" : "false"));
+            if(const json* v = jget(a, "enabled"); v && v->is_boolean() && !v->get<bool>())
+                c.advise(where, "\"enabled\": false - the alarm is switched off: it is never raised");
             const std::string cond = jstr(a, "condition", "true");
             if(!conds.count(cond)) { c.add(where, "condition: \"" + cond + "\" is not true, false, eq, ne, gt, lt, ge or le"); continue; }
             const bool compare = cond != "true" && cond != "false";
