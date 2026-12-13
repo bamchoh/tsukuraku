@@ -1,4 +1,5 @@
 #include "deploy_link.hpp"
+#include "net_connect.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -472,42 +473,10 @@ std::intptr_t tcp_connect_within(const std::string& host, int port, int timeout_
     if(getaddrinfo(host.c_str(), std::to_string(port).c_str(), &hints, &res) != 0 || !res) { fail(error, "unknown host '" + host + "'"); return -1; }
     dsock_t s = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
     if(s == kNoSock) { freeaddrinfo(res); fail(error, "cannot create a socket"); return -1; }
-    // connect with a time limit: not blocking, wait until it can be written to
-#ifdef _WIN32
-    u_long nb = 1;
-    ioctlsocket(s, FIONBIO, &nb);
-#else
-    const int fl = fcntl(s, F_GETFL, 0);
-    fcntl(s, F_SETFL, fl | O_NONBLOCK);
-#endif
-    bool ok = ::connect(s, res->ai_addr, static_cast<int>(res->ai_addrlen)) == 0;
+    const int err = socket_connect_within(static_cast<std::intptr_t>(s), res->ai_addr, static_cast<int>(res->ai_addrlen), timeout_ms > 0 ? static_cast<unsigned>(timeout_ms) : 0u,
+                                          [cancel] { return !(cancel && cancel->load()); });
     freeaddrinfo(res);
-    if(!ok) {
-        const auto until = Clock::now() + std::chrono::milliseconds(timeout_ms);
-        while(!ok && Clock::now() < until && !(cancel && cancel->load())) {
-            fd_set w, e;
-            FD_ZERO(&w); FD_ZERO(&e);
-            FD_SET(s, &w); FD_SET(s, &e);
-            timeval tv{ 0, 200 * 1000 };
-            if(select(static_cast<int>(s) + 1, nullptr, &w, &e, &tv) <= 0) continue;
-            int so_err = 0;
-#ifdef _WIN32
-            int len = sizeof(so_err);
-#else
-            socklen_t len = sizeof(so_err);
-#endif
-            getsockopt(s, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&so_err), &len);
-            if(so_err != 0 || FD_ISSET(s, &e)) break;
-            ok = FD_ISSET(s, &w) != 0;
-        }
-    }
-    if(!ok) { dsock_close(s); fail(error, "cannot connect to " + host + ":" + std::to_string(port)); return -1; }
-#ifdef _WIN32
-    nb = 0;
-    ioctlsocket(s, FIONBIO, &nb);
-#else
-    fcntl(s, F_SETFL, fl);
-#endif
+    if(err != 0) { dsock_close(s); fail(error, "cannot connect to " + host + ":" + std::to_string(port)); return -1; }
     return static_cast<std::intptr_t>(s);
 }
 

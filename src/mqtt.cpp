@@ -1,6 +1,7 @@
 #include "mqtt.hpp"
 #include <chrono>
 #include <cstring>
+#include "net_connect.hpp"
 #include "util.hpp"
 
 #ifdef _WIN32
@@ -265,41 +266,12 @@ int connect_with_timeout(const std::string& host, uint16_t port, uint32_t timeou
 #ifdef _WIN32
         SOCKET so = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
         if(so == INVALID_SOCKET) continue;
-        u_long nb = 1;
-        ioctlsocket(so, FIONBIO, &nb);
-        int rc = ::connect(so, a->ai_addr, static_cast<int>(a->ai_addrlen));
-        bool ok = rc == 0;
-        if(!ok && WSAGetLastError() == WSAEWOULDBLOCK) {
-            for(uint32_t waited = 0; waited < timeout_ms && (!keep_going || keep_going()); waited += 50) {
-                fd_set w, e; FD_ZERO(&w); FD_ZERO(&e); FD_SET(so, &w); FD_SET(so, &e);
-                timeval tv{ 0, 50 * 1000 };
-                const int n = select(0, nullptr, &w, &e, &tv);
-                if(n == 0) continue;
-                ok = n > 0 && FD_ISSET(so, &w);
-                break;
-            }
-        }
-        if(ok) { nb = 0; ioctlsocket(so, FIONBIO, &nb); fd = static_cast<int>(so); }
+        if(socket_connect_within(static_cast<std::intptr_t>(so), a->ai_addr, static_cast<int>(a->ai_addrlen), timeout_ms, keep_going) == 0) fd = static_cast<int>(so);
         else closesocket(so);
 #else
         int so = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
         if(so < 0) continue;
-        const int fl = fcntl(so, F_GETFL, 0);
-        fcntl(so, F_SETFL, fl | O_NONBLOCK);
-        int rc = ::connect(so, a->ai_addr, a->ai_addrlen);
-        bool ok = rc == 0;
-        if(!ok && errno == EINPROGRESS) {
-            for(uint32_t waited = 0; waited < timeout_ms && (!keep_going || keep_going()); waited += 50) {
-                pollfd pf{ so, POLLOUT, 0 };
-                const int n = poll(&pf, 1, 50);
-                if(n == 0) continue;
-                int soerr = 0;
-                socklen_t sl = sizeof(soerr);
-                ok = n == 1 && getsockopt(so, SOL_SOCKET, SO_ERROR, &soerr, &sl) == 0 && soerr == 0;
-                break;
-            }
-        }
-        if(ok) { fcntl(so, F_SETFL, fl); fd = so; }
+        if(socket_connect_within(so, a->ai_addr, static_cast<int>(a->ai_addrlen), timeout_ms, keep_going) == 0) fd = so;
         else ::close(so);
 #endif
     }

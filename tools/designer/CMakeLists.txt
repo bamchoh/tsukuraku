@@ -48,7 +48,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_S
 add_executable(hml_designer WIN32
   host/main.cpp host/bindings.cpp host/project.cpp host/run.cpp host/deploy_ssh.cpp host/deploy_direct.cpp
   host/compare.cpp host/window.cpp host/util.cpp host/save.cpp host/host.hpp
-  ${CMAKE_SOURCE_DIR}/src/project_archive.cpp ${CMAKE_SOURCE_DIR}/src/deploy_link.cpp)
+  ${CMAKE_SOURCE_DIR}/src/project_archive.cpp ${CMAKE_SOURCE_DIR}/src/deploy_link.cpp ${CMAKE_SOURCE_DIR}/src/net_connect.cpp)
 hml_version_resource(hml_designer "Tsukuraku designer")
 target_include_directories(hml_designer PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(hml_designer PRIVATE webview::core hml_json hml_miniz hml_mbedtls)
@@ -74,7 +74,7 @@ endif()
 # into, which document is the designer's page): test/host_test.cpp, run by ctest (tests/CMakeLists.txt adds it).
 if(HML_TESTS)
   add_executable(hml_designer_host_tests test/host_test.cpp host/util.cpp host/save.cpp host/host.hpp
-    ${CMAKE_SOURCE_DIR}/src/project_archive.cpp ${CMAKE_SOURCE_DIR}/src/deploy_link.cpp)
+    ${CMAKE_SOURCE_DIR}/src/project_archive.cpp ${CMAKE_SOURCE_DIR}/src/deploy_link.cpp ${CMAKE_SOURCE_DIR}/src/net_connect.cpp)
   target_include_directories(hml_designer_host_tests PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_CURRENT_BINARY_DIR}/generated)
   target_link_libraries(hml_designer_host_tests PRIVATE webview::core hml_json hml_miniz hml_mbedtls)
   if(MSVC)
