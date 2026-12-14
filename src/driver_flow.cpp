@@ -305,6 +305,8 @@ FlowDriver::Step FlowDriver::round()
         const int unit = read_unit(i);
         if(skip.count(unit) || resting.count(unit)) { all_answered = false; continue; }
         pace();
+        // (#779: the wait ends at once when the driver is stopped - no read of the round goes out after that, without its wait)
+        if(!running_) return Step::Stopped;
         const uint32_t sent = millis();
         wire_ = (static_cast<uint64_t>(sent) << 32) | static_cast<uint32_t>(unit + 2);
         const Answer a = read(i);
