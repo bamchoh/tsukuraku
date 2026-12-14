@@ -1450,6 +1450,11 @@ How to use it:
   A tag of a device can have `from` too - a setpoint a script computes from another PLC's value: `{ "name": "sp2", "from": ["temp1"] }`. Then a script's
   value for it is not written while one of them is not current (no connection, not read yet, no value, old values): the PLC keeps the last one, as without a
   connection, and the next run after they are current writes it (0.16.0 and before wrote a value made from an old one after a reconnect). The log says it once.
+- **A tag that keeps its value (`retain`).** `{ "name": "sp", "retain": true }`: the value of a tag of the HMI stays over a restart and a power cut
+  (a setpoint typed on the screen, a counter the HMI keeps, the product chosen last). It is in `logs/retain.json` next to project.json, written
+  at most every 5 s while it changes and when the runtime ends, as a whole file (a power cut leaves the old one or the new one); a deploy keeps it.
+  The next start takes it instead of `init` - unless the tag's type changed or the value is outside its `min` / `max` now. Not for a tag of a
+  device (a PLC's map, an MQTT `subscribe`): the device keeps that value; `--check` and the designer say so. `--check` and `--test` never write the file.
 
 ### Simulation (`simulation`)
 

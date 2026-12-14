@@ -230,7 +230,7 @@ const SCHEMA = {
     'display.touch': ['calibration', 'swap_axes', 'jitter', 'smooth', 'settle', 'release', 'lift_ms', 'scroll_limit', 'log'],
     theme: ['dark', 'primary', 'secondary', 'font'],
     font: ['file'],
-    tags: ['name', 'type', 'init', 'min', 'max', 'from', 'comment'],
+    tags: ['name', 'type', 'init', 'min', 'max', 'from', 'retain', 'comment'],
     alarms: ['items', 'ack_level', 'flood_count', 'flood_minutes', 'shelve_level', 'shelve_minutes', 'shelve_reasons'],
     'alarms.items': ['name', 'tag', 'condition', 'value', 'value_tag', 'message', 'severity', 'equipment', 'ack', 'enabled', 'delay_ms', 'clear_delay_ms', 'deadband',
                      'shelvable', 'first_out', 'suppress_tag', 'suppress_condition', 'suppress_value', 'procedure'],

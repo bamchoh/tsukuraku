@@ -119,6 +119,7 @@ add_executable(hml_tests
   test_capabilities.cpp
   test_system_i18n.cpp
   test_log_cache.cpp
+  test_retain.cpp
   test_security_input.cpp
   test_security_actions.cpp
   test_screen_build.cpp

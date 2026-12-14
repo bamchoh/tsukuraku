@@ -3,6 +3,8 @@
 'use strict';
 
 const Panels = {
+  // (#794) what "retain" of a tag does - the column's title and its boxes
+  RETAIN_HINT: 'keep the value over a restart and a power cut (a tag of the HMI: a device keeps its own)',
   tab: 'widgets', view: 'screen', driverSel: 0, scriptSel: 0, tagFilter: '', tableWins: {}, tagsShown: [],
 
   init() {
@@ -183,7 +185,7 @@ const Panels = {
     el.append(U.el('div', { class: 'page-head' }, U.el('h3', { style: { margin: 0 } }, 'Tags'), U.el('span', { class: 'dim' }, tags.length + ' tags'),
       U.el('span', { class: 'grow' }), filter, U.el('button', { onclick: () => App.tagsCsvDialog() }, 'Import / export …'), U.el('button', { onclick: () => App.plcImportDialog() }, 'From a PLC file …'), U.el('button', { class: 'primary', onclick: add }, '+ Add tag')));
     const tbl = U.el('table', { class: 'grid' });
-    tbl.append(U.el('tr', null, ...['#', 'name', 'type', 'init', 'min', 'max', 'used', ''].map(h => U.el('th', null, I18N.label(h)))));
+    tbl.append(U.el('tr', null, ...['#', 'name', 'type', 'init', 'min', 'max', 'retain', 'used', ''].map(h => U.el('th', h === 'retain' ? { title: I18N.t(this.RETAIN_HINT) } : null, I18N.label(h)))));
     const uses = M.tagUses();
     const shown = [];                                             // the tags the filter lets through, by their place in the list
     tags.forEach((t, i) => { if (!q || (t.name || '').toLowerCase().includes(q)) shown.push(i); });
@@ -211,6 +213,7 @@ const Panels = {
         } })),
         U.el('td', null, Props.editor(t, 'min', { t: 'number' }, fk)),
         U.el('td', null, Props.editor(t, 'max', { t: 'number' }, fk)),
+        U.el('td', { title: I18N.t(this.RETAIN_HINT) }, Props.editor(t, 'retain', { t: 'bool' }, fk)),
         U.el('td', { class: 'uses' }, (uses.get(t.name) || []).length
           ? U.el('button', { class: 'mini', title: 'Show where this tag is used', onclick: () => App.usesDialog(t.name) }, String(uses.get(t.name).length))
           : U.el('span', { class: 'dim', title: 'This tag is not used anywhere' }, '0')),

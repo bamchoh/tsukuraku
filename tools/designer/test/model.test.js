@@ -2008,6 +2008,22 @@ test('M trend widgets: group and tags are checked, tag renames follow', () => {
   deq(M.st.project.data_log.groups[0].tags, ['temperature', 'pressure']);
 });
 
+test('M findings: "retain" of a tag - not on a tag of a device (a map row, an MQTT subscribe), true or false (as --check; #794)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.tags = [{ name: 'pv', retain: true }, { name: 'msg', retain: true }, { name: 'sp', retain: true }, { name: 'n', retain: 'yes' }, { name: 'off', retain: false }];
+  M.st.project.drivers = [{ type: 'modbus_tcp', host: '10.0.0.2', map: [{ tag: 'pv', area: 'holding', addr: 1 }, { tag: 'off', area: 'holding', addr: 2 }] },
+    { type: 'mqtt', host: '10.0.0.3', subscribe: [{ tag: 'msg', topic: 'a/b' }] }];
+  const probs = M.problems().filter(p => /"retain"/.test(p.text));
+  deq(probs.map(p => [p.index, p.text]), [[0, 'tag "pv": "retain" on a tag of a device: the device keeps its value, the HMI does not'],
+    [1, 'tag "msg": "retain" on a tag of a device: the device keeps its value, the HMI does not'], [3, 'tag "n": "retain" is true or false']]);
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  for (const p of probs) assert.notEqual(I18N.t(p.text), p.text, p.text);
+});
+
 test('M findings: "from" of a tag - no tag, itself, a ring, not a list; a script\'s result without it is advised (as --check; #718)', () => {
   const { M } = load();
   M.newProject('T', 800, 480);

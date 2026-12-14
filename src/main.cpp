@@ -32,6 +32,7 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include "retain.hpp"
 #include "lvgl.h"
 #include "alarm.hpp"
 #include "data_log.hpp"
@@ -838,11 +839,12 @@ int main(int argc, char** argv)
     hml::scanner().start_devices();                  // IC card readers (PC/SC), when the project asks
     hml::sound().start();
     hml::mail().start();
+    hml::retain().start();                           // retained tags are written from now on (retain.hpp)
     hml::log_jobs().start();                         // exports, the files of an upload, a backup: beside the UI (log_jobs.hpp)
     hml::uploads().start();
     hml::transfers().start();
     // pages that follow outside events; auto logout
-    lv_timer_create([](lv_timer_t*) { hml::system_settings().poll(); hml::users().poll(); hml::recipes().poll(); hml::screen_saver().poll(); hml::sound().poll(); hml::mail().poll(); hml::log_jobs().poll(); hml::uploads().poll(); hml::poll_clock_tags(); }, 250, nullptr);
+    lv_timer_create([](lv_timer_t*) { hml::system_settings().poll(); hml::users().poll(); hml::recipes().poll(); hml::screen_saver().poll(); hml::sound().poll(); hml::mail().poll(); hml::log_jobs().poll(); hml::uploads().poll(); hml::poll_clock_tags(); hml::retain().poll(hml::millis()); }, 250, nullptr);
     // ("system_log.export" and the other actions of the logs: Project::start_logs)
 
     hml::project().start_drivers();

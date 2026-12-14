@@ -1,5 +1,6 @@
 #include <map>
 #include <set>
+#include "retain.hpp"
 #include "locale_fmt.hpp"
 #include "logdb.hpp"
 #include "log_jobs.hpp"
@@ -449,6 +450,8 @@ bool Project::load(const std::string& path)
     if(!tag_list || !tag_list->is_array()) HML_WARN("project has no \"tags\" array");
     else {
         int n = 0;
+        // "retain": the values kept in logs/retain.json start the tags instead of "init" (retain.hpp, #794)
+        retain().load(info_.dir + "/logs/retain.json");
         for(const json& tj : *tag_list) {
             auto name = jstr_opt(tj, "name");
             if(!name) { HML_WARN("tag without \"name\" skipped"); continue; }
@@ -461,6 +464,14 @@ bool Project::load(const std::string& path)
             else init = Value::number(iv ? jscalar_to_number(*iv) : 0);
             bool has_limits = jhas(tj, "min") || jhas(tj, "max");
             double min = jnum(tj, "min", -1e300), max = jnum(tj, "max", 1e300);
+            Value kept;
+            if(jbool(tj, "retain", false)) retain().mark(*name);
+            if(retain().initial(*name, type, kept)) {
+                // (limits made narrower since: the kept value outside them is not taken)
+                if(has_limits && !kept.is_string() && (kept.num < min || kept.num > max))
+                    HML_WARN("tag '%s': the retained value %s is outside min / max now: it starts from \"init\"", name->c_str(), kept.format().c_str());
+                else init = kept;
+            }
             if(tags().create(*name, type, &init, has_limits, min, max)) n++;
         }
         HML_INFO("%d tags created", n);
@@ -758,6 +769,8 @@ Project::~Project() { stop_build_timer(); }
 void Project::unload()
 {
     stop_build_timer();
+    retain().save_now();                             // (what changed in the last seconds: kept over a quit and a reload)
+    retain().clear();
     set_display_locale(nullptr);
     screen_saver().clear();
     system_access().clear();

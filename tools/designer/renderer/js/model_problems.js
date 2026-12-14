@@ -679,6 +679,15 @@ Object.assign(M, {
     const device = new Map();
     for (const d of Array.isArray(p.drivers) ? p.drivers : [])
       if (d && Array.isArray(d.map)) for (const r of d.map) if (r && typeof r.tag === 'string' && r.tag && !device.has(r.tag)) device.set(r.tag, String(r.access || '').toLowerCase());
+    // "retain" (#794): the HMI keeps the value of its own tags - a device keeps its own (an MQTT subscribe counts too)
+    const ofDevice = new Set(device.keys());
+    for (const d of Array.isArray(p.drivers) ? p.drivers : [])
+      if (d && Array.isArray(d.subscribe)) for (const r of d.subscribe) if (r && typeof r.tag === 'string') ofDevice.add(r.tag);
+    list.forEach((t, i) => {
+      if (!t || typeof t !== 'object' || t.retain === undefined) return;
+      if (typeof t.retain !== 'boolean') out.push({ text: 'tag "' + t.name + '": "retain" is true or false', view: 'tags', index: i });
+      else if (t.retain && ofDevice.has(t.name)) out.push({ text: 'tag "' + t.name + '": "retain" on a tag of a device: the device keeps its value, the HMI does not', view: 'tags', index: i });
+    });
     if (!device.size) return out;
     const files = st.scriptFiles || {}, madeFrom = new Map(), by = new Map();
     for (const s of Array.isArray(p.scripts) ? p.scripts : []) {
