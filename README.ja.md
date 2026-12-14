@@ -447,7 +447,7 @@ sudo ./build-fbdev/bin/hml_runtime projects/demo/project.json
   `hml.service` は `TTYReset` / `TTYVTDisallocate` を使いません（テキストモードに戻してスプラッシュが消えるため）。
 - コンソールのカーソル点滅が画面に残る場合は `echo 0 | sudo tee /sys/class/graphics/fbcon/cursor_blink`。
 - 画面サイズは framebuffer の解像度が使われます。`project.json` の `display.width/height` は
-  画面 JSON の座標基準なので、Pi の解像度に合わせておくか `rotation` と合わせて調整してください。
+  画面を描く大きさで、`rotation` で**回した後**の大きさです。800x480 のパネルを 90 度回すなら `"width": 480, "height": 800` にします（デザイナー、`--render`、PC の窓も同じ大きさで描きます。PC の窓は、取り付けたパネルと同じ向きです）。回したパネルの大きさと合わないときは、起動時に警告が出ます。
 - fbdev/drm ドライバーはカーネルが返す物理サイズから DPI を計算しますが、HDMI ではでたらめな値
   （Pi 4 で 1280 px = 70 mm → 464 dpi）が返ることがあり、テーマの余白や角丸が数倍に膨らみます。
   ランタイムは `display.dpi`（既定 130）で必ず上書きするので、通常は何もしなくて大丈夫です。
@@ -508,7 +508,7 @@ Linux 用の `display` 設定:
 ```json
 "display": {
   "width": 800, "height": 480,
-  "rotation": 0,                       // 0 / 90 / 180 / 270
+  "rotation": 0,                       // 0 / 90 / 180 / 270（width / height は回した後の大きさ）
   "dpi": 130,                          // テーマの余白・角丸の基準（省略時 130 = Windows/SDL と同じ）
   "max_fps": 60,                       // 1 秒に描く回数の上限（省略時 60）
   "draw_share": 50,                    // 描画に使ってよい時間の割合 %（省略時 50。100 = 制限なし）。下の「描画が重いとき」

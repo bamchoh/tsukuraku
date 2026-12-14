@@ -181,7 +181,11 @@ lv_display_t* init(const ProjectInfo& info, Callbacks cb, lv_indev_t** kb_out)
     // accelerated renderer, and LVGL 9.6 refuses to start without one: ask for SDL's software renderer.
     const char* video = SDL_getenv("SDL_VIDEODRIVER");
     if(video && SDL_strcasecmp(video, "dummy") == 0) SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
-    lv_display_t* disp = lv_sdl_window_create(info.width, info.height);
+    // #751: "width" / "height" are the size the screens are drawn at - after the rotation, as in the designer and in
+    // --render. The window is the panel as it is mounted: turned by 90 / 270 it is the other way round (it was the
+    // project's size, and the screens were drawn 320 x 480 for a 480 x 320 project: what lay beyond x 320 was gone).
+    const bool turned = info.rotation == 90 || info.rotation == 270;
+    lv_display_t* disp = turned ? lv_sdl_window_create(info.height, info.width) : lv_sdl_window_create(info.width, info.height);
     if(!disp) { HML_ERROR("cannot create SDL window"); explain_no_window(); return nullptr; }
     lv_sdl_window_set_title(disp, info.title.c_str());
     lv_display_set_dpi(disp, info.dpi);
