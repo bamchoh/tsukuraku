@@ -157,6 +157,35 @@ void Ui::set_light_theme(bool light)
 // Every kind of binding (review 4 SAF14: only text / value / checked were - a lamp made with bind.bg_color, a colour
 // map, "visible" or an animation "when" stayed bright on the old value). A widget is greyed when any of its bindings
 // - or the tag a condition compares with - is stale.
+void Ui::flash(const std::string& text, uint32_t ms)
+{
+    static lv_obj_t* s_band = nullptr;
+    static lv_timer_t* s_band_timer = nullptr;
+    if(s_band_timer) { lv_timer_delete(s_band_timer); s_band_timer = nullptr; }
+    if(s_band && lv_obj_is_valid(s_band)) lv_obj_delete(s_band);
+    s_band = nullptr;
+    if(text.empty() || !lv_is_initialized()) return;
+    s_band = lv_label_create(lv_layer_top());
+    lv_label_set_text(s_band, text.c_str());
+    lv_label_set_long_mode(s_band, LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_set_width(s_band, LV_SIZE_CONTENT);
+    lv_obj_set_style_max_width(s_band, lv_pct(90), LV_PART_MAIN);
+    lv_obj_set_clickable(s_band, false);
+    lv_obj_set_style_bg_opa(s_band, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(s_band, lv_color_hex(0x37474F), LV_PART_MAIN);
+    lv_obj_set_style_text_color(s_band, lv_color_white(), LV_PART_MAIN);
+    lv_obj_set_style_pad_hor(s_band, 12, LV_PART_MAIN);
+    lv_obj_set_style_pad_ver(s_band, 8, LV_PART_MAIN);
+    lv_obj_set_style_radius(s_band, 6, LV_PART_MAIN);
+    lv_obj_align(s_band, LV_ALIGN_TOP_MID, 0, 8);
+    s_band_timer = lv_timer_create([](lv_timer_t*) {
+        s_band_timer = nullptr;
+        if(s_band && lv_obj_is_valid(s_band)) lv_obj_delete(s_band);
+        s_band = nullptr;
+    }, ms, nullptr);
+    lv_timer_set_repeat_count(s_band_timer, 1);
+}
+
 void Ui::show_stale(const std::function<bool(const Tag&)>& offline)
 {
     for(auto& scr : impl_->screens) {

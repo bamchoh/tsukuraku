@@ -452,3 +452,5 @@
 { "Login failed", "登录失败" },
 { "Locked", "已锁定" },
 { "Removed", "已删除" },
+// ---- an automatic logout (#729)
+{ "Logged out: nothing was operated for a while.", "一段时间没有操作，已自动注销。" },

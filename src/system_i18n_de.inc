@@ -452,3 +452,5 @@
 { "Login failed", "Anmeldung fehlgeschlagen" },
 { "Locked", "Gesperrt" },
 { "Removed", "Entfernt" },
+// ---- an automatic logout (#729)
+{ "Logged out: nothing was operated for a while.", "Abgemeldet: eine Weile wurde nichts bedient." },

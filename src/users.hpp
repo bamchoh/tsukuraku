@@ -168,5 +168,6 @@ void reset_login_screen();           // nobody picked, nothing typed (Users::cle
 bool login_screen_touched();         // a user is picked or something is typed (tests: what a test leaves behind)
 void login_tick();                   // the countdown of a lock on the login screen (Users::poll)
 void refresh_login_tags();          // after the user list or the login state changed
+void login_screen_say(const std::string& english);   // the message line of the login screen (until a key; system_users.cpp)
 
 } // namespace hml
