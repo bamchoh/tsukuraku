@@ -797,7 +797,12 @@ bool VncServer::start(const json* section, const json* local, lv_display_t* disp
 #endif
     m.listen_sock = socket(AF_INET, SOCK_STREAM, 0);
     if(m.listen_sock == kBadSock) { HML_ERROR("remote: cannot create a socket"); return false; }
-#ifndef _WIN32
+    // (Windows: without SO_EXCLUSIVEADDRUSE a bind to every address works on a port another program holds on one address -
+    // 127.0.0.1 - and connections to that address go to the other program, #733)
+#ifdef _WIN32
+    BOOL excl = TRUE;
+    setsockopt(m.listen_sock, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char*>(&excl), sizeof(excl));
+#else
     int one = 1;
     setsockopt(m.listen_sock, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
 #endif
