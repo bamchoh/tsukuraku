@@ -17,6 +17,8 @@
 #include <vector>
 #include "jsonutil.hpp"
 
+struct sqlite3;
+
 namespace hml {
 
 struct LogCell {
@@ -40,6 +42,12 @@ using LogRow = std::vector<LogCell>;
 // The fewest rows a log keeps when "max_rows" limits it (0 = no limit): a project that asks for less - "max_rows": 1
 // for the operation log - would forget who did what at once. `--check` says so; the runtime keeps this many.
 constexpr int kMinLogRows = 1000;
+
+// The page cache of each connection to a log, in KiB (#727). SQLite's default, 2000 KiB a connection, was filled bit by
+// bit as a log grew (a Raspberry Pi's runtime with a data log every second: about 0.9 MB more a day); a log is written at
+// its end and read in ranges, which a small cache serves as well. Set on every connection the logs open.
+constexpr int kLogDbCacheKiB = 512;
+void log_db_limit_cache(sqlite3* db);
 // "max_rows" as the runtime uses it; *problem: what --check says when it was raised.
 int log_max_rows(const json& section, int dflt, std::string* problem = nullptr);
 

@@ -473,6 +473,7 @@ struct LogDb::Impl {
         }
         bool ok = rc == SQLITE_OK;
         err = ok ? "" : sqlite3_errmsg(db);
+        if(ok) log_db_limit_cache(db);
         if(ok && !ro) {
             sqlite3_busy_timeout(db, 3000);
             sqlite3_exec(db, "PRAGMA journal_mode=WAL", nullptr, nullptr, nullptr);
@@ -928,6 +929,7 @@ bool LogDb::scan(const std::string& where, const LogRow& binds, int passes, cons
             }
         }
         sqlite3_busy_timeout(db, 3000);
+        log_db_limit_cache(db);
         m.scans++;
         if(stop) sqlite3_progress_handler(db, 1000, stop_progress, const_cast<std::atomic<bool>*>(stop));
         // one read transaction around every pass: they see the same rows, whatever is written or trimmed meanwhile
@@ -1008,6 +1010,11 @@ std::string LogDb::format_time(int64_t ms)
     std::snprintf(buf, sizeof buf, "%04d-%02d-%02d %02d:%02d:%02d.%03d", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
                   tm.tm_hour, tm.tm_min, tm.tm_sec, static_cast<int>(ms % 1000));
     return buf;
+}
+
+void log_db_limit_cache(sqlite3* db)
+{
+    sqlite3_exec(db, ("PRAGMA cache_size=-" + std::to_string(kLogDbCacheKiB)).c_str(), nullptr, nullptr, nullptr);
 }
 
 std::string LogDb::utc_offset(int64_t ms)

@@ -228,6 +228,7 @@ struct SystemLog::Impl {
         err = ok ? "" : sqlite3_errmsg(db);
         if(ok) {
             sqlite3_busy_timeout(db, 3000);
+            log_db_limit_cache(db);
             if(!read_only) {
                 // WAL + synchronous=NORMAL: a commit does not wait for the disk (kind to SD cards),
                 // and the file stays consistent after a power cut (the last second may be lost).
@@ -547,6 +548,7 @@ LogExport SystemLog::export_job(const std::string& csv_path, const SystemLogQuer
                 }
             }
             sqlite3_busy_timeout(db, 3000);
+            log_db_limit_cache(db);
             sqlite3_exec(db, "SELECT COUNT(*) FROM sqlite_master", nullptr, nullptr, nullptr);
         }
         // (a stop ends one long step too)
