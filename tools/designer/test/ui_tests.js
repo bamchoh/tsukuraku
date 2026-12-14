@@ -3327,9 +3327,14 @@
 
   await test('drawing a line / polygon by clicks: points, double click / Enter / first corner ends, Esc drops (#694)', async () => {
     const n0 = M.screen().children.length, rr = () => Canvas.root.getBoundingClientRect(), z = () => M.st.zoom;
-    const click = (x, y, more) => { const r = rr(); mouse(Canvas.root, 'mousedown', r.left + x * z(), r.top + y * z(), Object.assign({ altKey: true, detail: 1 }, more || {})); mouse(document, 'mouseup', r.left + x * z(), r.top + y * z()); };
+    // (a mouse event's clientX / clientY are whole pixels and the canvas's edge may not be: the first whole pixel that the
+    // designer rounds to the screen pixel x, y - there is one at zoom 1 and above, which reset() gives; #789: r.top + y
+    // cut down was one pixel short when the edge was at .5 or more)
+    const at = (edge, v) => Math.ceil(edge + (v - 0.5) * z());
+    const click = (x, y, more) => { const r = rr(), cx = at(r.left, x), cy = at(r.top, y); mouse(Canvas.root, 'mousedown', cx, cy, Object.assign({ altKey: true, detail: 1 }, more || {})); mouse(document, 'mouseup', cx, cy); };
     const pal = sel => document.querySelector('#tab-widgets ' + sel);
     try {
+      ok(z() >= 1, 'zoom 1 or more (a click reaches every screen pixel)');
       // the palette's "Line": three clicks, the third a double click
       [...document.querySelectorAll('#tab-widgets .pal')].find(b => /線: /.test(b.title)).click();
       ok(Canvas.drawing && Canvas.drawing.kind === 'line', 'drawing a line');
