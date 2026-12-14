@@ -797,6 +797,22 @@
     eq(M.get(p).columns.length, 2);
     M.deleteWidget(p); App.doRefresh();
 
+    // ---- trend: its lines - a tag name, or with a colour and a name (#726: an object was "[object Object]" and lost)
+    App.addWidget('trend'); await frame();
+    p = M.st.sel; fk = 'w:' + U.pathStr(p);
+    M.mutate(() => { M.get(p).tags = ['temp', { tag: 'press', color: '#e91e63', label: 'Pressure' }]; }); App.doRefresh();
+    eq(field(fk + '.tags.0.tag').value, 'temp', 'a line written as its tag');
+    eq(field(fk + '.tags.1.tag').value, 'press', 'a line written as an object');
+    eq(field(fk + '.tags.1.label').value, 'Pressure');
+    type(fk + '.tags.0.tag', tag);
+    eq(M.get(p).tags[0], tag, 'a line that is only a tag stays a name');
+    type(fk + '.tags.1.label', 'P');
+    eq(M.get(p).tags[1], { tag: 'press', color: '#e91e63', label: 'P' }, 'the colour stays');
+    press(fk + '.tags.add');
+    type(fk + '.tags.2.tag', tag);
+    eq(M.get(p).tags[2], tag);
+    M.deleteWidget(p); App.doRefresh();
+
     // ---- log view: titles and widths of the columns it shows
     App.addWidget('log_view'); await frame();
     p = M.st.sel; fk = 'w:' + U.pathStr(p);
@@ -1805,8 +1821,12 @@
     const btn = () => document.querySelector('#props button.rec-group');
     ok(btn() && btn().disabled, 'offered, but off until there are tags');
     ok(App.problems.some(x => /^trend: choose a data log group/.test(x.text)), 'a problem until then');
-    const tags = document.querySelector('#props input[data-fk$=".tags"]');
-    tags.value = 'temp, level'; tags.dispatchEvent(new Event('change')); await frame();
+    // (its lines: a list - #726)
+    for(const name of ['temp', 'level']) {
+      document.querySelector('#props [data-fk$=".tags.add"]').click(); App.doRefresh(); await frame();
+      const f = [...document.querySelectorAll('#props input[data-fk$=".tag"]')].filter(i => /\.tags\.\d+\.tag$/.test(i.dataset.fk)).pop();
+      f.value = name; f.dispatchEvent(new Event('input', { bubbles: true })); f.dispatchEvent(new Event('change', { bubbles: true })); App.doRefresh(); await frame();
+    }
     const before = (M.st.project.data_log.groups || []).length;
     btn().click(); await frame();
     const g = M.st.project.data_log.groups[before];
@@ -2483,7 +2503,7 @@
         { type: 'button', text: 'lua', x: 5, y: 5, on_click: { action: 'script', code: '' } },
         { type: 'button', text: 'set', x: 5, y: 60, on_click: { action: 'set', tag: '', value: 1 } },
         { type: 'dropdown', x: 5, y: 120, options: ['a'] },
-        { type: 'trend', x: 200, y: 5, w: 200, h: 120 }); });
+        { type: 'alarm_list', x: 200, y: 5, w: 400, h: 120 }); });
       // (the page is drawn before the field is taken: the one that is typed into is the one that stays)
       const widget = (i, sel) => async () => { Panels.showView('screen'); App.select([base + i]); App.doRefresh(); await settle(); return document.querySelector(sel); };
       // the fields that take their text when they are left
@@ -2491,7 +2511,7 @@
         ['the Lua of an event', widget(0, '#props textarea.code')],
         ['a tag field', widget(1, '#props input[list="dl-tags"]')],
         ['a list of lines', widget(2, '#props textarea:not(.code)')],
-        ['a list with commas', widget(3, '#props [data-fk$=".tags"]')],
+        ['a list with commas', widget(3, '#props [data-fk$=".columns"]')],
         ['the initial value of a tag', async () => { Panels.showView('tags'); App.doRefresh(); await settle(); return document.querySelector('[data-fk="tag.0.init"]'); }],
       ];
       // (each command is waited for until it has come to its end - a box, a dialog of Windows: an answer of the host that

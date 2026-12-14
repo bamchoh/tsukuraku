@@ -252,12 +252,13 @@ const Props = {
   // ---- properties that are lists and tables ------------------------------
   // { k, t: 'list', fields: [...], item: {...} | () => ({...}), wrap: 'title', max }: a list of objects, one line of
   // small editors per item. "wrap": an item may also be written as a bare value (a column of a table as
-  // its title); it becomes an object when one of its other fields is filled in.
+  // its title); it becomes an object when one of its other fields is filled in (with "bare": only then).
   listEditor(obj, f, fk) {
     const list = Array.isArray(obj[f.k]) ? obj[f.k] : [];
     const holder = i => new Proxy({}, {
       get: (t, k) => { const it = list[i]; return it && typeof it === 'object' ? it[k] : (f.wrap && k === f.wrap ? it : undefined); },
-      set: (t, k, v) => { const it = list[i]; if (it && typeof it === 'object') it[k] = v; else list[i] = f.wrap && k !== f.wrap && it !== undefined && it !== null ? { [f.wrap]: it, [k]: v } : { [k]: v }; return true; },
+      // (f.bare: a bare item stays bare while only its wrapped field is set - a trend line that is only a tag name stays "temp")
+      set: (t, k, v) => { const it = list[i]; if (it && typeof it === 'object') it[k] = v; else if (f.bare && k === f.wrap) list[i] = v; else list[i] = f.wrap && k !== f.wrap && it !== undefined && it !== null && it !== '' ? { [f.wrap]: it, [k]: v } : { [k]: v }; return true; },
       deleteProperty: (t, k) => { const it = list[i]; if (it && typeof it === 'object') delete it[k]; else if (f.wrap && k === f.wrap) list[i] = ''; return true; },
     });
     const one = (i, sf) => { const e = this.editor(holder(i), sf.k, sf, fk + '.' + f.k + '.' + i); e.title = [I18N.label(sf.label || sf.k), sf.hint ? I18N.t(sf.hint) : '', this.specLine(sf)].filter(Boolean).join('\n');
