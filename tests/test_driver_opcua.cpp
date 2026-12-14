@@ -288,6 +288,57 @@ TEST_CASE("opcua server: SourceTimestamp is when the value was read from the PLC
     UA_DataValue_clear(&d);
 }
 
+namespace {
+// a device driver the test connects and drops by hand (#713)
+class StatusPlc final : public Driver {
+public:
+    const char* type() const override { return "fake"; }
+    bool start() override { return true; }
+    void stop() override {}
+    bool link_polls_cyclically() const override { return true; }
+    void up() { link_set(true); link_polled(); }
+    void down() { link_set(false); }
+};
+} // namespace
+
+TEST_CASE("opcua server: the status of a value says what the HMI knows of it - not Good when the screen greys it (#713)")
+{
+    Runtime rt;
+    Tag* plc = rt.tag("plc", TagType::Int, 0);
+    Tag* hmi = rt.tag("hmi", TagType::Int, 0);
+    auto d = std::make_unique<StatusPlc>();
+    StatusPlc* dev = d.get();
+    dev->set_name("line");
+    drivers().add(std::move(d));
+    plc->set_device({ "line", true, true });
+    plc->set_device_fed(true);
+    uint16_t port = start_opcua(rt, json::object());
+    REQUIRE(port != 0);
+    Client cl(port);
+    auto status = [&](const char* name) {
+        UA_DataValue v = read_stamped(cl, name);
+        const UA_StatusCode st = v.hasStatus ? v.status : UA_STATUSCODE_GOOD;
+        CHECK(bool(v.hasValue));                                  // (the value is given all the same)
+        UA_DataValue_clear(&v);
+        return st;
+    };
+    CHECK(status("hmi") == UA_STATUSCODE_GOOD);                    // a tag of the HMI: always
+    dev->up();
+    CHECK(status("plc") == UA_STATUSCODE_BADWAITINGFORINITIALDATA);  // connected, not read yet
+    plc->set_number_from_device(5, dev);
+    CHECK(status("plc") == UA_STATUSCODE_GOOD);
+    plc->set_device_refused(true);                                 // the PLC refuses the address
+    CHECK(status("plc") == UA_STATUSCODE_BADDEVICEFAILURE);
+    plc->set_number_from_device(6, dev);                           // (the next value takes it back)
+    CHECK(status("plc") == UA_STATUSCODE_GOOD);
+    dev->down();                                                   // the connection is gone: the last value read
+    CHECK(status("plc") == UA_STATUSCODE_UNCERTAINLASTUSABLEVALUE);
+    dev->up();
+    CHECK(status("plc") == UA_STATUSCODE_GOOD);
+    (void)hmi;
+    drivers().stop_all();
+}
+
 TEST_CASE("opcua: client writes are coerced to the tag type")
 {
     Runtime rt;

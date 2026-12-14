@@ -2063,6 +2063,7 @@ reaches the screens and the other drivers (Modbus and so on). The implementation
   has `"allow_insecure_write": true`. Use `none` for trying things out on a closed network; for a SCADA that writes, use security.
 - A read fetches the value from the tag store each time, so Subscription / MonitoredItem also get the latest value.
 - **SourceTimestamp is when the value was read from the PLC** (every read, also of the same value; for a tag no device reads: its last change, else the start), not when the client asks. A client that wrote a node and reads it back before the next read of the PLC gets the old value - and sees by this time that it is older than its write. ServerTimestamp is the time of the answer.
+- **The status of a value says what the HMI knows of it** (not always Good): never read from its device yet (the start, a reconnect) `Bad_WaitingForInitialData`; the device refuses its address `Bad_DeviceFailure`; its device is not connected `Uncertain_LastUsableValue` (the last value read). A tag of the HMI is always Good; a tag made from others (`from`) takes the worst of them. The value is given with every status.
 - With security, the `None` endpoint is only there for finding the endpoints (GetEndpoints): a session needs a secure channel.
   Security policies are those of open62541 with mbedTLS (Basic256Sha256, Aes128_Sha256_RsaOaep, Aes256_Sha256_RsaPss ...).
 - Connecting a SCADA or UaExpert: put its certificate (DER) into the project and list it in `client_certs` (or copy it to `pki/trusted/` on the device),

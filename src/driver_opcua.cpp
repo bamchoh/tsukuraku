@@ -193,6 +193,27 @@ UA_StatusCode opcua_write_status(const WriteResult& r)
     }
 }
 
+// #713: the status of a value, from what the HMI knows of it (any thread: the flags of the tag and its driver's state) -
+// every value was Good, also one greyed on the screen. A tag of the HMI: Good. A tag made from others ("from"): the
+// worst of them.
+//   never read from its device (the start, a reconnect before the first read)   Bad_WaitingForInitialData
+//   the device refuses it (an address it does not have)                        Bad_DeviceFailure
+//   its device is not connected: the last value read                            Uncertain_LastUsableValue
+UA_StatusCode opcua_value_status(const Tag& t, int depth)
+{
+    if(t.waiting_for_device()) return UA_STATUSCODE_BADWAITINGFORINITIALDATA;
+    if(t.device_refused()) return UA_STATUSCODE_BADDEVICEFAILURE;
+    UA_StatusCode worst = UA_STATUSCODE_GOOD;
+    if(depth < 8)
+        for(const Tag* src : t.sources()) {
+            const UA_StatusCode c = opcua_value_status(*src, depth + 1);
+            if(UA_StatusCode_isBad(c)) return c;
+            if(c != UA_STATUSCODE_GOOD) worst = c;
+        }
+    if(worst == UA_STATUSCODE_GOOD && tag_device_offline(t)) worst = UA_STATUSCODE_UNCERTAINLASTUSABLEVALUE;
+    return worst;
+}
+
 UA_StatusCode OpcUaServerDriver::on_read(UA_Server*, const UA_NodeId*, void*, const UA_NodeId*, void* ctx,
                                          UA_Boolean with_timestamp, const UA_NumericRange*, UA_DataValue* out)
 {
@@ -214,6 +235,7 @@ UA_StatusCode OpcUaServerDriver::on_read(UA_Server*, const UA_NodeId*, void*, co
     }
     if(rc != UA_STATUSCODE_GOOD) return rc;
     out->hasValue = true;
+    if(const UA_StatusCode st = opcua_value_status(*node->tag, 0); st != UA_STATUSCODE_GOOD) { out->hasStatus = true; out->status = st; }
     // SourceTimestamp: when the value was read from the PLC (or last changed on the HMI side) - not now: a client that
     // wrote a node and reads it back before the next read of the PLC gets the value from before, and sees by this time
     // that it is older than its write (#574). The initial value: when the tag was made. ServerTimestamp: open62541.
