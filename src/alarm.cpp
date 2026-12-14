@@ -1066,9 +1066,9 @@ int64_t Alarms::history_count(const std::string& severity, int64_t since_ms)
 LogExport Alarms::export_job(std::string path)
 {
     if(path.empty() && impl_->db.is_open()) path = impl_->db.export_path("alarm-log");
-    return impl_->db.export_job(path, { "time", "name", "event", "severity", "message", "value", "user" }, [](const LogRow& r, std::vector<std::string>& cells) {
+    return impl_->db.export_job(path, { "time", "name", "event", "severity", "message", "value", "user", "utc_offset" }, [](const LogRow& r, std::vector<std::string>& cells) {
         const AlarmEvent e = to_event(r);
-        cells = { LogDb::format_time(e.ts_ms), e.name, e.event, e.severity, e.message, e.value, e.user };
+        cells = { LogDb::format_time(e.ts_ms), e.name, e.event, e.severity, e.message, e.value, e.user, LogDb::utc_offset(e.ts_ms) };
     });
 }
 

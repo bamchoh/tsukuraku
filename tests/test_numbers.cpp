@@ -256,8 +256,8 @@ TEST_CASE("numbers: the data log's CSV has the digits the database holds (it was
     const std::string csv = t.file("g.csv");
     REQUIRE(data_log().export_csv("g", csv) == 2);
     const std::string text = read_all(csv);
-    CHECK(text.find(",1234567.891,0.30000000000000004,12345678901\r\n") != std::string::npos);
-    CHECK(text.find(",12345678.125,1e+21,1000000000000000\r\n") != std::string::npos);
+    CHECK(text.find(",1234567.891,0.30000000000000004,12345678901,UTC") != std::string::npos);
+    CHECK(text.find(",12345678.125,1e+21,1000000000000000,UTC") != std::string::npos);
 }
 
 TEST_CASE("numbers on a screen: a label, a numeric display and a text field show an int tag in full and a float unrounded; a format stays" * doctest::test_suite("functional suitability"))

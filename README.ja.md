@@ -3454,7 +3454,7 @@ bool タグは Lua の真偽値です。`if tag.run then` と書いてくださ�
 | `tag`              | `trigger_tag` がオフ（0 / 空）からオン（0 以外）になったとき                                     |
 | `manual`           | `{ "action": "call", "fn": "data_log.sample", "arg": "report" }`（Lua: `call("data_log.sample", "report")`）で記録 |
 
-CSV はグループごとに、時刻 + タグごとの列になります（bool は 1 / 0）。
+CSV はグループごとに、時刻 + タグごとの列になります（bool は 1 / 0）。どのログの CSV（データ、アラーム、操作、システム）も、最後の列は `utc_offset` で、その行の現地時刻の UTC との差（`UTC+09:00`）です。夏時間が終わるときに 2 回来る 1 時間を、この列で見分けられます。
 
 ```
 hml_runtime --export-data-log process.csv projects/demo/project.json --group process
@@ -4024,7 +4024,7 @@ HMI の実行中でも別プロセスとして実行できます。HMI の画面
 ```
 
 Lua からは `call("system_log.export", "/media/usb/system-log.csv")` です。CSV は UTF-8（BOM 付き）で、Excel でそのまま
-開けます。列は `time,level,source,message,count,last_time` です。データベースは SQLite なので、`sqlite3` コマンドや
+開けます。列は `time,level,source,message,count,last_time,utc_offset` です。データベースは SQLite なので、`sqlite3` コマンドや
 DB Browser for SQLite でも直接見られます（テーブル `log`）。
 
 ## ソース構成

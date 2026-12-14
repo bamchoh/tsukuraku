@@ -1,2 +1,6 @@
 # mb_datalog: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
+- *header: time,a,f | changelog.d/csv-offset-723.md (every CSV of the logs ends with utc_offset)
++ *header: time,a,f,utc_offset | changelog.d/csv-offset-723.md (every CSV of the logs ends with utc_offset)
+- *row: T,*,20.1 | changelog.d/csv-offset-723.md (every CSV of the logs ends with utc_offset)
++ *row: T,*,20.1,UTC* | changelog.d/csv-offset-723.md (every CSV of the logs ends with utc_offset)

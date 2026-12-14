@@ -292,9 +292,9 @@ LogExport OperationLog::export_job(std::string path)
 {
     impl_->commit();                    // (a write that still waits to be merged with the next one)
     if(path.empty() && impl_->db.is_open()) path = impl_->db.export_path("operation-log");
-    return impl_->db.export_job(path, { "time", "user", "screen", "kind", "target", "old_value", "new_value" }, [](const LogRow& r, std::vector<std::string>& cells) {
+    return impl_->db.export_job(path, { "time", "user", "screen", "kind", "target", "old_value", "new_value", "utc_offset" }, [](const LogRow& r, std::vector<std::string>& cells) {
         if(r.size() < 8) return;        // id, ts, user, screen, kind, target, old, new
-        cells = { LogDb::format_time(r[1].i), r[2].s, r[3].s, r[4].s, r[5].s, r[6].str(), r[7].str() };
+        cells = { LogDb::format_time(r[1].i), r[2].s, r[3].s, r[4].s, r[5].s, r[6].str(), r[7].str(), LogDb::utc_offset(r[1].i) };
     });
 }
 

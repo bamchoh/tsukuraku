@@ -174,6 +174,9 @@ public:
 
     static int64_t     now_ms();
     static std::string format_time(int64_t ts_ms);
+    // The difference of the local time at that moment from UTC: "UTC+09:00", "UTC-05:00". The last column of every CSV of the
+    // logs (#723): the hour that comes twice when summer time ends is told apart by it.
+    static std::string utc_offset(int64_t ts_ms);
     // A log that cannot be written now (a full disk, an SD card gone read-only ...): "<file>: <why>", "" when all are
     // written. Said on System > About and in the tag sys.log.error (1 while it lasts) - one ERROR in the console was all.
     static std::string write_problem();
