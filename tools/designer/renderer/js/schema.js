@@ -119,7 +119,12 @@ const SCHEMA = {
     spinner:  { label: 'Spinner', def: { w: 60, h: 60 }, props: [{ k: 'time', t: 'number', d: 1000, unit: 'ms' }, { k: 'angle', t: 'number', d: 60 }] },
     keyboard: { label: 'Keyboard', def: { align: 'bottom_mid', w: '100%', h: '45%' }, props: [] },
     trend: { label: 'Trend', def: { w: '100%', h: 300, range_s: 3600 },
-             props: [{ k: 'group', t: 'loggroup' }, { k: 'tags', t: 'csv' }, { k: 'range_s', t: 'number', d: 3600, min: 60, max: 31622400, unit: 's', out: 'advice', ok: [60, null], loose: true },
+             props: [{ k: 'group', t: 'loggroup' },
+                     // (#726: a line written as { "tag", "color", "label" } was shown as "[object Object]" in a text field and
+                     // lost at the next save - now a list: a line is a tag name until its colour or name is set)
+                     { k: 'tags', t: 'list', wrap: 'tag', bare: true, max: 8, hint: 'the lines, at most 8 (empty: every tag of the group); a colour and a name are optional',
+                       fields: [{ k: 'tag', t: 'tag' }, { k: 'color', t: 'color' }, { k: 'label', t: 'text' }], item: () => '' },
+                     { k: 'range_s', t: 'number', d: 3600, min: 60, max: 31622400, unit: 's', out: 'advice', ok: [60, null], loose: true },
                      { k: 'min', t: 'number', d: 0 }, { k: 'max', t: 'number' }, { k: 'buckets', t: 'number', d: 200 },
                      { k: 'refresh_ms', t: 'number', d: 2000, min: 250, max: 600000, unit: 'ms', hint: 'how often it reads the log again while it shows now' },
                      { k: 'legend', t: 'bool', d: true, hint: 'the names under the chart; a name that does not fit next to the buttons goes on below' }] },
