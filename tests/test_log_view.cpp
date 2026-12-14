@@ -377,7 +377,10 @@ TEST_CASE("log_view: control characters, endless texts and broken UTF-8 in a log
     lv_obj_t* v = show_view("nasty", R"({ "type": "log_view", "w": 700, "h": 300, "source": "system", "refresh_ms": 0 })");
     settle(rt);
     REQUIRE(rows_of(v) >= 2);
-    CHECK(cell(v, 1, 1) == "ERROR");
+    // (its row: a WARN that an earlier test's thread said late may be newer - CI saw it first)
+    bool shown = false;
+    for(uint32_t r = 1; r < rows_of(v); r++) shown = shown || (cell(v, r, 1) == "ERROR" && cell(v, r, 3).rfind("row ", 0) == 0);
+    CHECK(shown);
     ui().unload_all();
 }
 
