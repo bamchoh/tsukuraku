@@ -1,5 +1,6 @@
 #include <doctest.h>
 #include "system_log.hpp"
+#include "logdb.hpp"
 #include "lvgl_fixture.hpp"
 #include "project.hpp"
 #include "script.hpp"
@@ -216,10 +217,11 @@ TEST_CASE("system_log: CSV export")
     std::string text = read_all(csv);
     REQUIRE(text.size() > 3);
     CHECK(text.substr(0, 3) == "\xEF\xBB\xBF");
-    CHECK(text.find("time,level,source,message,count,last_time\r\n") == 3);
-    CHECK(text.find(",warn,system,plain,1,\r\n") != std::string::npos);
-    CHECK(text.find(",error,script,\"a \"\"quoted\"\", comma\nand a new line\",1,\r\n") != std::string::npos);
+    CHECK(text.find("time,level,source,message,count,last_time,utc_offset\r\n") == 3);
+    CHECK(text.find(",warn,system,plain,1,,UTC") != std::string::npos);
+    CHECK(text.find(",error,script,\"a \"\"quoted\"\", comma\nand a new line\",1,,UTC") != std::string::npos);
     CHECK(text.find(",error,script,twice,2,20") != std::string::npos);    // last_time filled in
+    CHECK(text.find(LogDb::utc_offset(LogDb::now_ms()) + "\r\n") != std::string::npos);    // (#723: the offset last)
 
     SystemLogQuery q;
     q.min_level = LogLevel::Error;

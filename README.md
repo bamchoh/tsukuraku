@@ -3454,7 +3454,7 @@ all tags of the group at that moment.
 | `tag`              | When `trigger_tag` goes from off (0 / empty) to on (not 0)                                       |
 | `manual`           | Recorded by `{ "action": "call", "fn": "data_log.sample", "arg": "report" }` (Lua: `call("data_log.sample", "report")`) |
 
-The CSV is one per group: the time plus a column for each tag (a bool is 1 / 0).
+The CSV is one per group: the time plus a column for each tag (a bool is 1 / 0). The last column of every log's CSV (data, alarms, operations, system) is `utc_offset`, the difference of that row's local time from UTC (`UTC+09:00`): the hour that comes twice when summer time ends is told apart by it.
 
 ```
 hml_runtime --export-data-log process.csv projects/demo/project.json --group process
@@ -4023,7 +4023,7 @@ It can run as a separate process even while the HMI is running. To export from a
 ```
 
 From Lua it is `call("system_log.export", "/media/usb/system-log.csv")`. The CSV is UTF-8 (with BOM) and opens in Excel as it
-is. The columns are `time,level,source,message,count,last_time`. The database is SQLite, so you can also look at it directly with the `sqlite3` command or
+is. The columns are `time,level,source,message,count,last_time,utc_offset`. The database is SQLite, so you can also look at it directly with the `sqlite3` command or
 DB Browser for SQLite (table `log`).
 
 ## Source layout

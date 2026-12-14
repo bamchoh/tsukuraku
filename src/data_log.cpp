@@ -444,6 +444,7 @@ LogExport DataLog::export_job(const std::string& group, std::string path)
             f = std::make_unique<CsvFile>(path);
             std::vector<std::string> header{ "time" };
             header.insert(header.end(), cols.begin(), cols.end());
+            header.push_back("utc_offset");                             // (#723: last, after the tags)
             f->line(header);
         };
         std::vector<std::string> cells;
@@ -461,11 +462,12 @@ LogExport DataLog::export_job(const std::string& group, std::string path)
             }
             file();
             if(!f->ok()) return false;
-            cells.resize(cols.size() + 1);
+            cells.resize(cols.size() + 2);
             for(std::string& c : cells) c.clear();
             SampleSax values{ index, nullptr, &cells };
             if(!json::sax_parse(r[3].s, &values) || !values.object) return true;
             cells[0] = LogDb::format_time(r[1].i);
+            cells.back() = LogDb::utc_offset(r[1].i);
             f->line(cells);
             rows++;
             return true;

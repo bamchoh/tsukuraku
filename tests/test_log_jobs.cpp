@@ -309,9 +309,9 @@ TEST_CASE("data log export through the action: beside the UI when the job thread
     CHECK(ui().call_action("data_log.export", "g," + t.file("d.csv")));
     log_jobs().wait_idle();
     const std::string csv = read_all(t.file("d.csv"));
-    CHECK(csv.find("time,temp,name,old\r\n") == 3);
-    CHECK(csv.find(",1.5,,7\r\n") != std::string::npos);
-    CHECK(csv.find(",39,'=1+1,\r\n") != std::string::npos);     // (a formula is made harmless, as before)
+    CHECK(csv.find("time,temp,name,old,utc_offset\r\n") == 3);
+    CHECK(csv.find(",1.5,,7,UTC") != std::string::npos);
+    CHECK(csv.find(",39,'=1+1,,UTC") != std::string::npos);     // (a formula is made harmless, as before)
     CHECK(lines_of(csv) == 22);
     CHECK(text("sys.export.status") == "Data log g: 21 rows written");
     // a group nobody knows: said, and no file

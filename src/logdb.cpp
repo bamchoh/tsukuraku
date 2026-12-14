@@ -1010,6 +1010,22 @@ std::string LogDb::format_time(int64_t ms)
     return buf;
 }
 
+std::string LogDb::utc_offset(int64_t ms)
+{
+    const std::time_t t = static_cast<std::time_t>(ms / 1000);
+    std::tm tm = local_tm(ms);
+#if defined(_WIN32)
+    const long off = static_cast<long>(_mkgmtime(&tm) - t);       // (the local fields read as UTC, less the moment)
+#else
+    const long off = tm.tm_gmtoff;
+#endif
+    const long a = off < 0 ? -off : off;
+    // ("UTC" first: a cell that starts with "+" or "-" is a formula to a spreadsheet - csv_field would quote it)
+    char buf[16];
+    std::snprintf(buf, sizeof buf, "UTC%c%02ld:%02ld", off < 0 ? '-' : '+', a / 3600, a / 60 % 60);
+    return buf;
+}
+
 LogExport LogDb::export_job(std::string path, std::vector<std::string> header, CellsFn cells, std::string where, LogRow binds)
 {
     return [this, path = std::move(path), header = std::move(header), cells = std::move(cells), where = std::move(where), binds = std::move(binds)]

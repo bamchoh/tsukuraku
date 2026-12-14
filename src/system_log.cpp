@@ -1,4 +1,5 @@
 #include "system_log.hpp"
+#include "logdb.hpp"
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -552,7 +553,7 @@ LogExport SystemLog::export_job(const std::string& csv_path, const SystemLogQuer
         if(stop) sqlite3_progress_handler(db, 1000, [](void* p) { return static_cast<const std::atomic<bool>*>(p)->load() ? 1 : 0; }, const_cast<std::atomic<bool>*>(stop));
         CsvFile f(csv_path);
         if(!f.ok()) { sqlite3_close(db); return fail("cannot write '" + csv_path + "'"); }
-        f.text("time,level,source,message,count,last_time\r\n");
+        f.text("time,level,source,message,count,last_time,utc_offset\r\n");
         int64_t rows = 0;
         std::string why;
         sqlite3_stmt* st = nullptr;
@@ -572,7 +573,8 @@ LogExport SystemLog::export_job(const std::string& csv_path, const SystemLogQuer
                 const int lv = sqlite3_column_int(st, 3), count = sqlite3_column_int(st, 6);
                 f.text(format_time(sqlite3_column_int64(st, 1)) + ',' + log_level_name(lv <= 0 ? LogLevel::Info : lv == 1 ? LogLevel::Warn : LogLevel::Error) + ','
                        + csv_field(text(4)) + ',' + csv_field(text(5)) + ',' + std::to_string(count) + ','
-                       + (count > 1 ? format_time(sqlite3_column_int64(st, 2)) : std::string()) + "\r\n");
+                       + (count > 1 ? format_time(sqlite3_column_int64(st, 2)) : std::string()) + ','
+                       + LogDb::utc_offset(sqlite3_column_int64(st, 1)) + "\r\n");
                 rows++;
             }
             if(rc != SQLITE_ROW && rc != SQLITE_DONE && !(stop && *stop)) { why = sqlite3_errmsg(db); m.read_error(db); ok = false; }

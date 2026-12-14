@@ -256,9 +256,9 @@ TEST_CASE("data log: interval, change, tag and manual groups")
     std::string csv = t.file("states.csv");
     CHECK(data_log().export_csv("states", csv) == 2);
     std::string text = read_all(csv);
-    CHECK(text.find("time,run,mode\r\n") == 3);
-    CHECK(text.find(",1,5\r\n") != std::string::npos);
-    CHECK(text.find(",1,6\r\n") != std::string::npos);
+    CHECK(text.find("time,run,mode,utc_offset\r\n") == 3);
+    CHECK(text.find(",1,5,UTC") != std::string::npos);
+    CHECK(text.find(",1,6,UTC") != std::string::npos);
     CHECK(data_log().export_csv("unknown", t.file("x.csv")) == -1);
     CHECK(data_log().export_csv("report") == 1);            // default file name next to the database
     bool found = false;
@@ -270,7 +270,7 @@ TEST_CASE("data log: interval, change, tag and manual groups")
     REQUIRE(reader.load(&cfg, t.base(), true) == 5);        // every valid group of the file (tags are not checked)
     CHECK(reader.query("states").size() == 2);
     CHECK(reader.export_csv("process", t.file("p.csv")) >= 3);
-    CHECK(read_all(t.file("p.csv")).find("time,temp,run,mode,state\r\n") == 3);
+    CHECK(read_all(t.file("p.csv")).find("time,temp,run,mode,state,utc_offset\r\n") == 3);
     reader.clear();
 
     // after clear() nothing is recorded any more
@@ -370,8 +370,8 @@ TEST_CASE("alarms: raise and clear are recorded")
     std::string csv = t.file("alarms.csv");
     CHECK(alarms().export_csv(csv) == 6);
     std::string text = read_all(csv);
-    CHECK(text.find("time,name,event,severity,message,value,user\r\n") == 3);
-    CHECK(text.find(",temp_high,raised,warning,Temperature high,31,\r\n") != std::string::npos);
+    CHECK(text.find("time,name,event,severity,message,value,user,utc_offset\r\n") == 3);
+    CHECK(text.find(",temp_high,raised,warning,Temperature high,31,,UTC") != std::string::npos);
 
     alarms().clear();
     CHECK(alarms().count() == 0);
@@ -461,8 +461,8 @@ TEST_CASE("operation log: actions and widget writes")
     std::string csv = t.file("ops.csv");
     CHECK(operation_log().export_csv(csv) == 7);
     std::string text = read_all(csv);
-    CHECK(text.find("time,user,screen,kind,target,old_value,new_value\r\n") == 3);
-    CHECK(text.find(",alice,main,write,sp,40,70\r\n") != std::string::npos);
+    CHECK(text.find("time,user,screen,kind,target,old_value,new_value,utc_offset\r\n") == 3);
+    CHECK(text.find(",alice,main,write,sp,40,70,UTC") != std::string::npos);
     CHECK(text.find("secret") == std::string::npos);
 
     // a write that is not followed by anything is stored after a moment (timer)
@@ -541,10 +541,10 @@ TEST_CASE("logs: started from project.json, exported through call actions")
     CHECK(ui().call_action("data_log.export", "g," + t.file("d.csv")));
     CHECK(ui().call_action("alarm_log.export", t.file("a.csv")));
     CHECK(ui().call_action("operation_log.export", t.file("o.csv")));
-    CHECK(read_all(t.file("d.csv")).find("time,temp,run\r\n") == 3);
-    CHECK(read_all(t.file("d.csv")).find(",26,0\r\n") != std::string::npos);
-    CHECK(read_all(t.file("a.csv")).find(",hot,raised,warning,hot,26,\r\n") != std::string::npos);
-    CHECK(read_all(t.file("o.csv")).find(",screen,x,,\r\n") != std::string::npos);
+    CHECK(read_all(t.file("d.csv")).find("time,temp,run,utc_offset\r\n") == 3);
+    CHECK(read_all(t.file("d.csv")).find(",26,0,UTC") != std::string::npos);
+    CHECK(read_all(t.file("a.csv")).find(",hot,raised,warning,hot,26,,UTC") != std::string::npos);
+    CHECK(read_all(t.file("o.csv")).find(",screen,x,,,UTC") != std::string::npos);
 
     project().stop_logs();
     CHECK_FALSE(data_log().enabled());
