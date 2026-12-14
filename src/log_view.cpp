@@ -126,6 +126,7 @@ struct Ctx {
                 lv_table_set_cell_value(table, static_cast<uint32_t>(r + 1), static_cast<uint32_t>(c), c < p.rows[r].cells.size() ? p.rows[r].cells[c].c_str() : "");
         }
         layout();
+        if(q.source == "operation") one_line(p);
         const bool none = p.rows.empty();
         // (in the language of the system screens: in Japanese it was an English sentence with the keys of project.json - review 3 U9)
         lv_label_set_text(info, !p.problem.empty() ? sys_text(p.problem).c_str() : labels["empty"].c_str());
@@ -135,6 +136,37 @@ struct Ctx {
         lv_obj_set_state(prev, LV_STATE_DISABLED, page <= 0);
         lv_obj_set_state(next, LV_STATE_DISABLED, static_cast<int64_t>(page + 1) * q.limit >= total);
         lv_obj_scroll_to_y(table, 0, LV_ANIM_OFF);
+    }
+
+    // #729: an operation a row - a text too wide for its column is cut with "…" instead of wrapped: a value of 3 decimals
+    // was split over two lines on 480 x 320 and the page showed 3 operations of 4. (The whole text: the CSV export.)
+    void one_line(const LogViewPage& p)
+    {
+        const lv_font_t* font = lv_obj_get_style_text_font(table, LV_PART_ITEMS);
+        const int32_t pad = lv_obj_get_style_pad_left(table, LV_PART_ITEMS) + lv_obj_get_style_pad_right(table, LV_PART_ITEMS);
+        const int32_t space = lv_obj_get_style_text_letter_space(table, LV_PART_ITEMS);
+        lv_font_glyph_dsc_t g;
+        const std::string dots = font && lv_font_get_glyph_dsc(font, &g, 0x2026, 0) ? "\xE2\x80\xA6" : "...";
+        auto width = [&](const std::string& t) {
+            lv_point_t size;
+            lv_text_get_size(&size, t.c_str(), font, space, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+            return size.x;
+        };
+        for(size_t r = 0; r <= p.rows.size(); r++)                // (0: the titles - "ユーザー" took two lines too)
+            for(size_t c = 0; c < cols.size() && (r == 0 || c < p.rows[r - 1].cells.size()); c++) {
+                const uint32_t row = static_cast<uint32_t>(r), col = static_cast<uint32_t>(c);
+                lv_table_set_cell_ctrl(table, row, col, LV_TABLE_CELL_CTRL_TEXT_CROP);
+                std::string t = r == 0 ? title(cols[c]) : p.rows[r - 1].cells[c];
+                const int32_t room = lv_table_get_column_width(table, col) - pad;
+                if(!font || t.find('\n') == std::string::npos && width(t) <= room) continue;
+                if(size_t nl = t.find('\n'); nl != std::string::npos) t.resize(nl);
+                while(!t.empty() && width(t + dots) > room) {
+                    size_t cut = t.size() - 1;
+                    while(cut > 0 && (static_cast<unsigned char>(t[cut]) & 0xC0) == 0x80) cut--;      // (a whole UTF-8 character)
+                    t.resize(cut);
+                }
+                lv_table_set_cell_value(table, row, col, (t + dots).c_str());
+            }
     }
 
     void tick()
