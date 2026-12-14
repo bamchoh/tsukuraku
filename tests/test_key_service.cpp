@@ -214,6 +214,49 @@ TEST_CASE("keys: authorized_keys is listed, extended and pruned without touching
     CHECK(ks.list().empty());
 }
 
+// a port held by another program on one address only (127.0.0.1): a listener on every address must not start on it too
+// (#733: on Windows the bind to 0.0.0.0 worked, and a connection to 127.0.0.1 went to the other program)
+TEST_CASE("keys: a port another program holds on 127.0.0.1 only is in use")
+{
+    KeyService probe;
+    const int port = start_on_free_port(probe, 48651);
+    REQUIRE(port != 0);
+    probe.stop();
+    tsock_t other = socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in a{};
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    a.sin_port = htons(static_cast<uint16_t>(port));
+    REQUIRE(bind(other, reinterpret_cast<sockaddr*>(&a), sizeof(a)) == 0);
+    REQUIRE(listen(other, 1) == 0);
+    KeyService ks;
+    std::string error;
+    CHECK_FALSE(ks.start(port, &error));
+    CHECK(error.find("in use") != std::string::npos);
+    ks.stop();
+    TSOCK_CLOSE(other);
+}
+
+// ... and the port it held itself is free again at once after a stop that closed a connection from this side (TIME_WAIT
+// on this side: a runtime restarted after a deploy listens again)
+TEST_CASE("keys: listening again on the same port right after a stop that closed a connection")
+{
+    KeyService ks;
+    const int port = start_on_free_port(ks, 48701);
+    REQUIRE(port != 0);
+    Sender a;
+    REQUIRE(a.connect_to(port));
+    sleep_ms(100);
+    ks.stop();                                                  // (closes the connection first)
+    int lines = 0;                                              // (what it said before: up to the close)
+    while(!a.line(1000).empty() && lines < 5) lines++;
+    CHECK(lines < 5);
+    a.close_now();
+    std::string error;
+    CHECK_MESSAGE(ks.start(port, &error), error);
+    ks.stop();
+}
+
 TEST_CASE("keys: an offered key waits for the operator and is registered only when accepted")
 {
     TempDir tmp;

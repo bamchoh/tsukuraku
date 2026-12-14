@@ -297,7 +297,12 @@ bool DeployService::start(std::string* error)
 #endif
     sock_t s = socket(AF_INET, SOCK_STREAM, 0);
     if(s == kInvalidSock) return fail("cannot create a socket");
-#ifndef _WIN32
+    // (Windows: without SO_EXCLUSIVEADDRUSE a bind to every address works on a port another program holds on one address -
+    // 127.0.0.1 - and connections to that address go to the other program, #733)
+#ifdef _WIN32
+    BOOL excl = TRUE;
+    setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char*>(&excl), sizeof(excl));
+#else
     int one = 1;
     setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
 #endif
