@@ -196,7 +196,15 @@ lv_display_t* init(const ProjectInfo& info, Callbacks cb, lv_indev_t** kb_out)
     HML_INFO("%s display %s: %dx%d (project says %dx%d), dpi %d (driver reported %d)", name(), dev.c_str(),
              static_cast<int>(lv_display_get_horizontal_resolution(disp)), static_cast<int>(lv_display_get_vertical_resolution(disp)),
              info.width, info.height, info.dpi, driver_dpi);
-    if(info.rotation) lv_display_set_rotation(disp, static_cast<lv_display_rotation_t>(info.rotation / 90));
+    if(info.rotation) {
+        lv_display_set_rotation(disp, static_cast<lv_display_rotation_t>(info.rotation / 90));
+        // #751: the screens are drawn at "width" x "height" after the rotation (as in the designer and --render): a panel
+        // that, turned, is another size draws them cut or with a margin
+        const int w = static_cast<int>(lv_display_get_horizontal_resolution(disp)), h = static_cast<int>(lv_display_get_vertical_resolution(disp));
+        if(w != info.width || h != info.height)
+            HML_WARN("%s display %s turned by %d degrees is %dx%d, the project is %dx%d: \"width\" and \"height\" are the size after "
+                     "the rotation - set them to %dx%d", name(), dev.c_str(), info.rotation, w, h, info.width, info.height, w, h);
+    }
 
     console_graphics_mode(env_or("HML_CONSOLE", info.console, "/dev/tty1"));
 

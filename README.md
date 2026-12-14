@@ -447,7 +447,7 @@ sudo ./build-fbdev/bin/hml_runtime projects/demo/project.json
   `hml.service` does not use `TTYReset` / `TTYVTDisallocate` (they switch back to text mode and the splash disappears).
 - If the blinking cursor of the console stays on the screen: `echo 0 | sudo tee /sys/class/graphics/fbcon/cursor_blink`.
 - The screen size is the resolution of the framebuffer. `display.width/height` in `project.json` is
-  the coordinate reference of the screen JSON, so set it to the resolution of the Pi or adjust it together with `rotation`.
+  the size the screens are drawn at **after** `rotation`: a 800x480 panel turned by 90 is `"width": 480, "height": 800` (the designer, `--render` and the PC window show the same; the PC window is the panel as mounted). A size that does not match the turned panel is warned at the start.
 - The fbdev/drm drivers calculate the DPI from the physical size that the kernel returns, but over HDMI a nonsense value
   (on a Pi 4, 1280 px = 70 mm → 464 dpi) is sometimes returned, and the padding and corner radii of the theme swell to several times their size.
   The runtime always overrides it with `display.dpi` (default 130), so normally nothing needs to be done.
@@ -508,7 +508,7 @@ The `display` settings for Linux:
 ```json
 "display": {
   "width": 800, "height": 480,
-  "rotation": 0,                       // 0 / 90 / 180 / 270
+  "rotation": 0,                       // 0 / 90 / 180 / 270 (width / height are the size after it)
   "dpi": 130,                          // reference for the padding and corner radii of the theme (130 if omitted = the same as Windows/SDL)
   "max_fps": 60,                       // frames per second at most (60 if omitted)
   "draw_share": 50,                    // % of the time drawing may take at most (50 if omitted; 100 = no limit). "When drawing is heavy" below
