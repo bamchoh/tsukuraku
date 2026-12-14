@@ -676,6 +676,8 @@ I18N.PATTERNS_JA.push(
   [/^tag "(.*)": "from" is a list of tags: \["flow"\]$/, 'タグ「$1」: "from" はタグのリストです（例: ["flow"]）'],
   [/^tag "(.*)": "from": (.*) is not a tag name$/, 'タグ「$1」: "from" の $2 はタグ名ではありません'],
   [/^tag "(.*)": "from" names the tag itself$/, 'タグ「$1」: "from" に自分自身が入っています'],
+  [/^tag "(.*)": "retain" is true or false$/, 'タグ「$1」: "retain" は true か false です'],
+  [/^tag "(.*)": "retain" on a tag of a device: the device keeps its value, the HMI does not$/, 'タグ「$1」: 装置のタグに "retain" が付いています。値は装置が持つので、HMI では残しません'],
   [/^tag "(.*)": "from": no tag "(.*)"$/, 'タグ「$1」: "from" のタグ「$2」がありません'],
   [/^tag "(.*)": "from" goes round: (.*)$/, 'タグ「$1」: "from" が輪になっています: $2'],
   [/^tag "(.*)": the script "(.*)" writes it and reads (.*) of a device: if its value is made from them, add "from": (\[.*\]) - it is greyed while they are \(no connection, no value\), and its alarms are not checked then$/,
@@ -1670,3 +1672,6 @@ Object.assign(I18N.TEXT_JA, {
   'the colours of the banner, to match the project (empty: the built-in ones)': 'バナーの色。プロジェクトの色に合わせるとき（空欄: 組み込みの色）',
 });
 Object.assign(I18N.KEYS_JA, { colors: '色' });
+Object.assign(I18N.TEXT_JA, {
+  'keep the value over a restart and a power cut (a tag of the HMI: a device keeps its own)': '再起動や停電のあとも値を残す（HMI のタグ。装置のタグは装置が値を持つ）',
+});

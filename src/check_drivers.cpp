@@ -484,14 +484,33 @@ void check_tag_from(Checker& c, const json& root, const std::map<std::string, Fr
     if(!tl || !tl->is_array()) return;
     std::map<std::string, std::vector<std::string>> from;       // tag -> its "from"
     std::map<std::string, size_t> index;                         // tag -> its place in "tags"
+    std::map<std::string, std::string> subscribed;               // tag -> the MQTT driver that subscribes it ("retain")
+    if(const json* dl = jget(root, "drivers"); dl && dl->is_array())
+        for(size_t d = 0; d < dl->size(); d++)
+            if(const json* sub = (*dl)[d].is_object() ? jget((*dl)[d], "subscribe") : nullptr; sub && sub->is_array())
+                for(const json& r : *sub)
+                    if(r.is_object() && r.contains("tag") && r["tag"].is_string())
+                        subscribed.emplace(r["tag"].get<std::string>(), "drivers[" + std::to_string(d) + "] subscribe");
     for(size_t i = 0; i < tl->size(); i++) {
         const json& t = (*tl)[i];
         if(!t.is_object()) continue;
         const std::string name = jstr(t, "name", "");
         index[name] = i;
+        const std::string where = "tags[" + std::to_string(i) + "] (" + name + ")";
+        // "retain" (#794): kept by the HMI over a restart - not a tag of a device, which holds it itself (the runtime keeps
+        // none of those)
+        if(const json* r = jget(t, "retain")) {
+            if(!r->is_boolean()) c.add(where, "\"retain\" is true or false");
+            else if(r->get<bool>()) {
+                const auto d = from_device.find(name);
+                const auto m = subscribed.find(name);
+                if(d != from_device.end() || m != subscribed.end())
+                    c.add(where, "\"retain\" on a tag of a device (" + (d != from_device.end() ? d->second.where : m->second) +
+                                     "): the device keeps its value, the HMI does not - leave \"retain\" out");
+            }
+        }
         const json* f = jget(t, "from");
         if(!f) continue;
-        const std::string where = "tags[" + std::to_string(i) + "] (" + name + ")";
         if(!f->is_array()) { c.add(where, "\"from\" is a list of tags: [\"flow\"]"); continue; }
         for(const json& s : *f) {
             if(!s.is_string()) { c.add(where, "\"from\": " + json_text(s) + " is not a tag name"); continue; }

@@ -268,6 +268,10 @@ Memory is up to 32 MB for all scripts together (the script that exceeds it fails
   value: `{ "name": "sp2", "from": ["temp1"] }`). Then the script's value is not written while `temp1` is not current (no connection,
   not read yet, no value, old): the PLC keeps the last one. `tag_ok("temp1")` in Lua says whether a tag's value is current, for a
   decision of the script's own.
+- **A tag of the HMI whose value must stay over a restart or a power cut gets `"retain": true`** - a setpoint typed on the screen,
+  a counter the HMI keeps, the product chosen last: `{ "name": "sp", "type": "float", "init": 50, "retain": true }`. Not for a tag of a
+  device (a PLC's map, an MQTT subscribe): the device keeps that value (`--check` says it). Without "retain" a tag starts from `init`
+  at every start.
 - Scripts run in `--check --render` too (periodic ones run a few times before rendering).
 
 ## Date and time
