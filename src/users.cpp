@@ -3,6 +3,7 @@
 #include "key_service.hpp"      // sha256_hex
 #include "operation_log.hpp"
 #include "tag.hpp"
+#include "system_i18n.hpp"
 #include "ui.hpp"
 #include "util.hpp"
 #include "device_state.hpp"
@@ -529,13 +530,23 @@ void Users::logout(const char* reason)
     HML_INFO("users: '%s' logged out (%s)", name_.c_str(), reason);
     operation_log().record("user", name_, "", reason);        // (recorded under the user who leaves)
     set_current("", 0);
+    // #729: an automatic logout is said - it closed what was open (a keyboard, a question) and nobody pressed anything:
+    // on the login screen in its message line, else in a band for a few seconds
+    const bool by_itself = std::string(reason) == "auto logout";
+    const char* said = "Logged out: nothing was operated for a while.";
     // a screen the operator may no longer see is closed
     std::string cur = ui().current_screen().value_or("");
     if(!cur.empty() && cur != kLoginScreen && ui().screen_level(cur) > 0) {
         ui().clear_history();
         if(!home_.empty() && ui().screen_level(home_) == 0) ui().show_screen(home_, "none", true);
-        else request_login(ui().screen_level(home_.empty() ? cur : home_), home_.empty() ? cur : home_, "none");
+        else {
+            request_login(ui().screen_level(home_.empty() ? cur : home_), home_.empty() ? cur : home_, "none");
+            if(by_itself) login_screen_say(said);
+            return;
+        }
     }
+    if(by_itself && ui().current_screen().value_or("") == kLoginScreen) login_screen_say(said);
+    else if(by_itself && !cur.empty()) ui().flash(sys_text(said));       // (nothing shown: nobody to tell)
 }
 
 void Users::request_login(int required, const std::string& resume_screen, const std::string& anim)

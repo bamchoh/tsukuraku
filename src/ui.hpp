@@ -59,6 +59,9 @@ public:
     // Values a PLC / device gives (tags a driver reads) are drawn greyed while offline() says their driver is not connected:
     // an old value is not taken for the present one (comm_watch.hpp calls it).
     void show_stale(const std::function<bool(const Tag&)>& offline);
+    // A band at the top of the display for a few seconds (one at a time): what happened that nobody pressed (#729: an
+    // automatic logout closed the keyboard or the question that was open)
+    void flash(const std::string& text, uint32_t ms = 5000);
     void register_action(const std::string& name, std::function<void(const std::string& arg)> fn);
     bool call_action(const std::string& name, const std::string& arg);   // false if the name is unknown
     std::vector<std::string> action_names() const;                       // every name registered (tests walk them)

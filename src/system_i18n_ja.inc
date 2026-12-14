@@ -454,3 +454,5 @@
 { "Login failed", "ログイン失敗" },
 { "Locked", "ロック" },
 { "Removed", "削除" },
+// ---- an automatic logout (#729)
+{ "Logged out: nothing was operated for a while.", "しばらく操作がなかったので、ログアウトしました。" },

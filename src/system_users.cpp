@@ -109,6 +109,11 @@ void refresh_login_tags()
 }
 
 void reset_login_screen() { s_login = LoginState{}; }
+void login_screen_say(const std::string& english)
+{
+    s_login.message = english;
+    refresh_login_tags();
+}
 bool login_screen_touched() { return !s_login.user.empty() || !s_login.pin.empty() || !s_login.message.empty(); }
 
 void login_tick()

@@ -181,6 +181,16 @@ TEST_CASE("users: login, wrong PIN, lock after too many failures, logout")
     users().logout();                                            // nothing to do
 }
 
+// a band of Ui::flash on the top layer with this text
+static bool top_band_says(const std::string& text)
+{
+    for(uint32_t i = 0; i < lv_obj_get_child_count(lv_layer_top()); i++) {
+        lv_obj_t* o = lv_obj_get_child(lv_layer_top(), static_cast<int32_t>(i));
+        if(lv_obj_check_type(o, &lv_label_class) && text == lv_label_get_text(o)) return true;
+    }
+    return false;
+}
+
 TEST_CASE("users: auto logout after a time without input")
 {
     Runtime rt;
@@ -337,6 +347,9 @@ TEST_CASE("users: the level of widgets (disable / hide / login) and of screens")
     users().poll();
     CHECK(users().level() == 0);
     CHECK(ui().current_screen().value_or("") == "main");
+    CHECK(top_band_says("Logged out: nothing was operated for a while."));      // (#729: said, not done in silence)
+    rt.advance(5100);
+    CHECK_FALSE(top_band_says("Logged out: nothing was operated for a while."));
 
     // ---- { "action": "login" } just opens the screen; back returns
     lv_obj_send_event(lv_obj_get_child(scr, 5), LV_EVENT_CLICKED, nullptr);
@@ -372,7 +385,7 @@ TEST_CASE("users: a start screen that needs a level shows the login screen first
     Project p;
     REQUIRE(p.load(tmp.write("project.json", R"json({
         "start_screen": "main", "tags": [ { "name": "x" } ],
-        "users": { "list": [ { "name": "op", "level": 1, "pin": "1111" } ] },
+        "users": { "auto_logout_s": 300, "list": [ { "name": "op", "level": 1, "pin": "1111" } ] },
         "screens": [ { "name": "main", "level": 1, "children": [ { "type": "label", "text": "main" } ] },
                      { "name": "other", "children": [ { "type": "label", "text": "other" } ] } ] })json")));
     REQUIRE(p.build_screens() == 2);
@@ -382,6 +395,21 @@ TEST_CASE("users: a start screen that needs a level shows the login screen first
     CHECK(ui().current_screen().value_or("") == "main");
     users().logout();                                            // home itself is protected: back to the login screen
     CHECK(ui().current_screen().value_or("") == "__login");
+    CHECK(tagstr("sys.login.message") == "Operator or higher is needed.");        // (a logout that was pressed: nothing more)
+
+    // #729: an automatic logout is said on the login screen, until a key is pressed
+    Clock clock;
+    clock.install();
+    keypad("1111");
+    CHECK(ui().current_screen().value_or("") == "main");
+    clock.now += 600000; clock.inactive = 600000;
+    users().poll();
+    CHECK(ui().current_screen().value_or("") == "__login");
+    CHECK(tagstr("sys.login.message") == "Logged out: nothing was operated for a while.");
+    CHECK_FALSE(top_band_says("Logged out: nothing was operated for a while."));      // (said once, there)
+    ui().call_action("user.select", "1");
+    CHECK(tagstr("sys.login.message") == "Operator or higher is needed.");
+    users().set_clock(nullptr, nullptr);
 }
 
 TEST_CASE("users: the system settings need system_level; users can be edited on the device")
