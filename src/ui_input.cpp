@@ -7,6 +7,7 @@
 #include "src/draw/lv_draw_private.h"       // the area of a draw task (the two "OK" cells of the number pad are one key)
 #include "src/core/lv_obj_event_private.h"   // lv_hit_test_info_t (the shade around the keyboard)
 #include "src/widgets/buttonmatrix/lv_buttonmatrix_private.h"   // the areas of the keys (the two "OK" cells)
+#include <cctype>
 
 namespace hml {
 inline namespace ui_detail {
@@ -574,8 +575,38 @@ void kb_value_changed(lv_event_t* e)
     lv_obj_send_event(kb, code, nullptr);
 }
 
+// The letter layouts in the order of the keyboards the people of a language know (#191): German QWERTZ (y and z change
+// places), French AZERTY (a and q, z and w; the m stays in the third row - a row keeps its number of keys, and with it
+// the widths of kKbCtrl*; for when the system screens have French: not yet). Other languages: QWERTY. The layout follows
+// the language of the system screens.
+// (copies of the maps with the same strings in other places: LVGL keeps the pointer - one copy per map, kept)
+static const char* const* layout_for(const char* const* map, size_t n, const std::string& lang)
+{
+    static std::map<std::pair<const char* const*, std::string>, std::vector<const char*>> copies;
+    std::vector<std::pair<char, char>> swaps;
+    if(lang == "de") swaps = { { 'y', 'z' } };
+    else if(lang == "fr") swaps = { { 'a', 'q' }, { 'z', 'w' } };
+    if(swaps.empty()) return map;
+    std::vector<const char*>& v = copies[{ map, lang }];
+    if(v.empty()) {
+        v.assign(map, map + n);
+        auto at = [&](char c) -> int {
+            for(size_t i = 0; i < v.size(); i++)
+                if(v[i] && v[i][0] && !v[i][1] && std::tolower(static_cast<unsigned char>(v[i][0])) == c) return static_cast<int>(i);
+            return -1;
+        };
+        for(auto [a, b] : swaps) {
+            const int i = at(a), j = at(b);
+            if(i >= 0 && j >= 0) std::swap(v[static_cast<size_t>(i)], v[static_cast<size_t>(j)]);
+        }
+    }
+    return v.data();
+}
+#define HML_KB_LAYOUT(m) layout_for(m, sizeof(m) / sizeof((m)[0]), lang)
+
 void install_keyboard_maps(lv_obj_t* kb)
 {
+    const std::string lang = system_language();
     // the words of the keys that end typing, in the language of the system screens - when the
     // font of the project has their letters (else English, which every font has)
     auto word = [](const char* english, char* out, size_t size) {
@@ -590,14 +621,14 @@ void install_keyboard_maps(lv_obj_t* kb)
     // the letters with accents: only with a font that has them
     s_kb_accents = font_file_has("äöüßàáâãåæçèéêëìíîïñòóôõøœùúûýÄÖÜÀÁÂÃÅÆÇÈÉÊËÌÍÎÏÑÒÓÔÕØŒÙÚÛÝ€¿");
     if(s_kb_accents) {
-        lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_TEXT_UPPER, kKbMapUpperAcc, ctrl_table(kKbCtrlLowerAcc));
-        lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_TEXT_LOWER, kKbMapLowerAcc, ctrl_table(kKbCtrlLowerAcc));
+        lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_TEXT_UPPER, HML_KB_LAYOUT(kKbMapUpperAcc), ctrl_table(kKbCtrlLowerAcc));
+        lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_TEXT_LOWER, HML_KB_LAYOUT(kKbMapLowerAcc), ctrl_table(kKbCtrlLowerAcc));
         lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_USER_1, kKbMapAccLower, ctrl_table(kKbCtrlAcc));
         lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_USER_2, kKbMapAccUpper, ctrl_table(kKbCtrlAcc));
     }
     else {
-        lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_TEXT_UPPER, kKbMapUpper, ctrl_table(kKbCtrlLower));
-        lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_TEXT_LOWER, kKbMapLower, ctrl_table(kKbCtrlLower));
+        lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_TEXT_UPPER, HML_KB_LAYOUT(kKbMapUpper), ctrl_table(kKbCtrlLower));
+        lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_TEXT_LOWER, HML_KB_LAYOUT(kKbMapLower), ctrl_table(kKbCtrlLower));
     }
     lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_SPECIAL, kKbMapSpecial, ctrl_table(kKbCtrlSpecial));
     lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_NUMBER, kKbMapNumber, ctrl_table(kKbCtrlNumber));

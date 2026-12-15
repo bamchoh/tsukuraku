@@ -2,6 +2,8 @@
 // and cursor), a close button and a line with the range. It goes with the keyboard wherever the keyboard opens, so
 // the keyboard may hide the field: the operator still sees which value is typed and what may be typed.
 #include <doctest.h>
+#include <cctype>
+#include "system_i18n.hpp"
 #include "keypad_helpers.hpp"
 #include "src/widgets/buttonmatrix/lv_buttonmatrix_private.h"   // the areas of the two "OK" cells
 
@@ -345,6 +347,34 @@ TEST_CASE("keys: no Close key on any layout")
         if(mode != LV_KEYBOARD_MODE_USER_1 && mode != LV_KEYBOARD_MODE_USER_2) CHECK_FALSE(keys_with(kb, "OK").empty());    // (the accents layouts need a font with them)
     }
     ui().unload_all();
+}
+
+TEST_CASE("keys: the letters in the order of the system screens' language - QWERTZ for German, else QWERTY (#191)")
+{
+    struct Want { const char* lang; uint32_t a, q, w, y, z; };
+    // (the button indexes: row 1 is "1#" q w e r t y u i o p, row 2 shift a s d ..., row 3 "_" "-" z x c ...)
+    // (French: AZERTY is in ui_input.cpp for when the system screens have French - not yet: it falls back to English)
+    for(const Want& w : { Want{ "en", 13, 1, 2, 6, 25 }, Want{ "de", 13, 1, 2, 25, 6 }, Want{ "fr", 13, 1, 2, 6, 25 } }) {
+        INFO(w.lang);
+        Runtime rt;
+        set_system_language(w.lang);
+        rt.tag("t", TagType::String, 0);
+        lv_obj_t* s = show(J(R"json([ { "type": "text_display", "bind": "t", "input": true }, { "type": "keyboard" } ])json"));
+        lv_obj_t* kb = find_class(s, &lv_keyboard_class);
+        REQUIRE(kb);
+        for(lv_keyboard_mode_t mode : { LV_KEYBOARD_MODE_TEXT_LOWER, LV_KEYBOARD_MODE_TEXT_UPPER }) {
+            lv_keyboard_set_mode(kb, mode);
+            const bool up = mode == LV_KEYBOARD_MODE_TEXT_UPPER;
+            auto key = [&](char c) { const char t[2] = { up ? static_cast<char>(std::toupper(c)) : c, 0 }; const auto k = keys_with(kb, t); return k.empty() ? 999u : k[0]; };
+            CHECK(key('a') == w.a);
+            CHECK(key('q') == w.q);
+            CHECK(key('w') == w.w);
+            CHECK(key('y') == w.y);
+            CHECK(key('z') == w.z);
+        }
+        ui().unload_all();
+        set_system_language("en");
+    }
 }
 
 TEST_CASE("keys: both OK cells confirm")
