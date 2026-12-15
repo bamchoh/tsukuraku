@@ -30,10 +30,11 @@ jobs:
       - name: Configure
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DHML_BACKEND=fbdev \
-            -DCMAKE_C_FLAGS="--coverage" -DCMAKE_CXX_FLAGS="--coverage" -DCMAKE_EXE_LINKER_FLAGS="--coverage"
+            -DCMAKE_C_FLAGS="--coverage -fprofile-update=atomic" -DCMAKE_CXX_FLAGS="--coverage -fprofile-update=atomic" -DCMAKE_EXE_LINKER_FLAGS="--coverage"
       - name: Build unit tests
         run: cmake --build build --target hml_tests
-      # (the limits of the small tests are not what this run is about: a build with --coverage is slower)
+      # (the limits of the small tests are not what this run is about: a build with --coverage is slower. A deploy test sends
+      # the test program itself as a runtime: built with --coverage it is larger than a runtime may be, and fails here only)
       - name: Run the tests
         env:
           HML_SMALL_LIMIT: '30'
@@ -43,7 +44,7 @@ jobs:
       - name: Report
         run: |
           mkdir -p coverage
-          gcovr --root . --filter 'src/' --exclude 'src/legacy_c/' --exclude-throw-branches --print-summary \
+          gcovr --root . --filter 'src/' --exclude 'src/legacy_c/' --exclude-throw-branches --gcov-ignore-parse-errors=negative_hits.warn --print-summary \
             --txt coverage/summary.txt --html-details coverage/index.html --json-summary coverage/summary.json build
           {
             echo "### Coverage of src/ (line / branch)"
