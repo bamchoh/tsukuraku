@@ -87,11 +87,12 @@ public:
         out.push_back(auto_);
         date_ = now_text("%Y-%m-%d");
         time_ = now_text("%H:%M");
-        auto text = [&](const char* key, const char* label, std::string value) {
-            SettingField s; s.key = key; s.label = label; s.type = SettingField::Type::Text; s.value = std::move(value); out.push_back(s);
+        // (rollers, not the text keyboard: "-" and ":" had to be found and typed, #805)
+        auto pick = [&](const char* key, const char* label, SettingField::Type type, std::string value) {
+            SettingField s; s.key = key; s.label = label; s.type = type; s.value = std::move(value); out.push_back(s);
         };
-        text("date", "Date", date_);
-        text("time", "Time", time_);
+        pick("date", "Date", SettingField::Type::Date, date_);
+        pick("time", "Time", SettingField::Type::Time, time_);
         // a Raspberry Pi has no clock of its own that runs while it is off
         std::error_code ec;
         if(!std::filesystem::exists("/dev/rtc0", ec) && !std::filesystem::exists("/dev/rtc", ec))

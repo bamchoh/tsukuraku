@@ -353,6 +353,11 @@ std::vector<json> SystemSettings::screens(int width, int height) const
                     if(f.live_options) widget["bind"] = { { "value", tag }, { "options", tag + "__options" } };
                     break;
                 }
+                case SettingField::Type::Date:
+                case SettingField::Type::Time:
+                    // (rollers: a date or a time is chosen, not typed with "-" and ":" - #805)
+                    widget = json{ { "type", "datetime_input" }, { "mode", f.type == SettingField::Type::Date ? "date" : "time" }, { "bind", tag } };
+                    break;
                 default:   // Info
                     widget = json{ { "type", "label" }, { "flex_grow", 1 }, { "long_mode", "wrap" }, { "bind", { { "text", tag } } },
                                    { "style", { { "font", font }, { "text_color", text } } } };

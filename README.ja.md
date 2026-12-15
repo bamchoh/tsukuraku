@@ -2851,7 +2851,7 @@ Tags、Addresses、Schedule、Sound など）も、同じ決まりに従いま�
 |---|---|
 | About | ホスト名、IP アドレス、プロジェクト、表示バックエンド、ビルド情報（表示のみ） |
 | Network | NetworkManager (`nmcli`) のある Linux で、インターフェース、DHCP / 固定 IP、アドレス (CIDR)、ゲートウェイ、DNS を設定。Apply で `nmcli connection modify` + `up` を実行（一般ユーザーでは polkit が認証を求めるので、`sudo -n` で root の小さなプログラム `hml-net` に頼みます。受け取るのはこの値だけです。どちらも `install_service.sh --sudoers` が入れます）。接続中の IP を変えると SSH が切れます。Windows では表示のみ 値はまず確かめます。アドレスを変えるには Apply をもう一度押します（そのあとは別のアドレスでつながることがあります） |
-| Date and time | 装置の時計（システム画面の上の時計を触っても開きます）。systemd のある Linux で、タイムゾーン、同期しているか、自動（NTP）のオン・オフ、自動がオフの間は手で日付と時刻を設定。Apply をもう一度押すと合わせます（ログ、アラーム、スケジュールは新しい時刻で動きます）。`sudo -n` で root の小さなプログラム `hml-time` に頼みます。受け取るのは `ntp on\|off` と `set <日付> <時刻>` だけです（`install_service.sh --sudoers` が入れます）。どちらの変更も操作ログに残ります。電池で動く時計（RTC）がない装置（Raspberry Pi にはありません）では、電源を切ると時刻が失われることをページに出します。Windows では表示のみ |
+| Date and time | 装置の時計（システム画面の上の時計を触っても開きます）。systemd のある Linux で、タイムゾーン、同期しているか、自動（NTP）のオン・オフ、自動がオフの間は手で日付と時刻を設定（ロールで選び、キーボードは使いません）。Apply をもう一度押すと合わせます（ログ、アラーム、スケジュールは新しい時刻で動きます）。`sudo -n` で root の小さなプログラム `hml-time` に頼みます。受け取るのは `ntp on\|off` と `set <日付> <時刻>` だけです（`install_service.sh --sudoers` が入れます）。どちらの変更も操作ログに残ります。電池で動く時計（RTC）がない装置（Raspberry Pi にはありません）では、電源を切ると時刻が失われることをページに出します。Windows では表示のみ |
 | Keys | SSH の鍵の管理（Linux の fbdev / drm バックエンドで表示）。デプロイに使う鍵の登録と削除 →「鍵の管理」 |
 | Users | ユーザーの追加、変更、削除（project.json に `users` があるとき）→「ユーザー管理」 |
 | Driver: … | project.json の各ドライバー（1 ドライバー 1 ページ）。`enabled` と、`host` / `port` / `poll_ms` などのスカラー設定を編集。Apply で `project.local.json` に保存し、全ドライバーを再起動 |

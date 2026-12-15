@@ -246,6 +246,58 @@ TEST_CASE("pages become tags, screens and an apply round trip")
     }
 }
 
+// A date and a time of a page are chosen on rollers (datetime_input), not typed on the text keyboard (#805)
+TEST_CASE("a Date and a Time field are rollers; their text goes to apply()")
+{
+    struct DatePage final : public SettingsPage {
+        std::map<std::string, std::string> got;
+        std::string id() const override { return "dt"; }
+        std::string title() const override { return "Dates"; }
+        std::vector<SettingField> fields() override
+        {
+            SettingField d; d.key = "date"; d.label = "Date"; d.type = SettingField::Type::Date; d.value = "2026-12-15";
+            SettingField t; t.key = "time"; t.label = "Time"; t.type = SettingField::Type::Time; t.value = "22:30";
+            return { d, t };
+        }
+        std::string apply(const std::map<std::string, std::string>& values) override { got = values; return ""; }
+    };
+    Runtime rt;
+    SystemSettings& sys = system_settings();
+    auto owner = std::make_unique<DatePage>();
+    DatePage* page = owner.get();
+    sys.add_page(std::move(owner));
+    sys.create_tags();
+    CHECK(tags().find("sys.dt.date")->get().str == "2026-12-15");
+    CHECK(tags().find("sys.dt.time")->get().str == "22:30");
+    std::vector<json> screens = sys.screens(480, 320);
+    REQUIRE(screens.size() == 2);
+    const std::string text = screens[1].dump();
+    CHECK(text.find(R"("bind":"sys.dt.date","mode":"date","type":"datetime_input")") != std::string::npos);
+    CHECK(text.find(R"("bind":"sys.dt.time","mode":"time","type":"datetime_input")") != std::string::npos);
+    CHECK(text.find("text_display") == std::string::npos);                 // no text field to type them in
+    for(const json& sc : screens) REQUIRE(ui().build_screen(sc, "") != nullptr);
+    REQUIRE(ui().show_screen("__system_dt", "none"));
+    // the rollers in order: year, month, day, then hour, minute - turned as a finger does
+    std::vector<lv_obj_t*> rollers;
+    std::function<void(lv_obj_t*)> walk = [&](lv_obj_t* o) {
+        if(lv_obj_check_type(o, &lv_roller_class)) rollers.push_back(o);
+        for(uint32_t i = 0; i < lv_obj_get_child_count(o); i++) walk(lv_obj_get_child(o, static_cast<int32_t>(i)));
+    };
+    walk(lv_screen_active());
+    REQUIRE(rollers.size() == 5);
+    auto turn = [](lv_obj_t* r, uint32_t idx) { lv_roller_set_selected(r, idx, LV_ANIM_OFF); lv_obj_send_event(r, LV_EVENT_VALUE_CHANGED, nullptr); };
+    turn(rollers[2], 23);                                                  // day 24
+    turn(rollers[3], 8);                                                   // 08
+    turn(rollers[4], 5);                                                   // :05
+    rt.pump();
+    CHECK(tags().find("sys.dt.date")->get().str == "2026-12-24");
+    CHECK(tags().find("sys.dt.time")->get().str == "08:05");
+    CHECK(sys.apply("dt") == "");
+    CHECK(page->got["date"] == "2026-12-24");
+    CHECK(page->got["time"] == "08:05");
+    ui().unload_all();
+}
+
 TEST_CASE("call actions: registered names run, unknown names are ignored")
 {
     Runtime rt;
