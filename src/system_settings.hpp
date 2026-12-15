@@ -23,7 +23,8 @@ namespace hml {
 class Project;
 
 struct SettingField {
-    enum class Type { Text, Number, Bool, Select, Info };
+    // Date / Time: a string "2026-12-15" / "22:30", chosen on rollers (datetime_input) - no keyboard (#805)
+    enum class Type { Text, Number, Bool, Select, Info, Date, Time };
     std::string key;                 // [A-Za-z0-9_], unique within the page
     std::string label;
     Type        type = Type::Text;
