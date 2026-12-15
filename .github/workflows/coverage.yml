@@ -1,0 +1,57 @@
+name: Coverage
+
+# How much of the runtime the tests reach (#802): the unit tests (small and medium) on a gcc build with --coverage, and
+# gcovr's line and branch coverage of src/, file by file, in the summary of the run and as an HTML report. A report, not
+# a gate: nothing fails on a low number. Once a week and by hand ("Run workflow"); a pull request does not wait for it.
+on:
+  schedule:
+    - cron: '30 18 * * 0'          # Monday 03:30 in Japan
+  workflow_dispatch:
+  push:
+    branches: [coverage-802]     # TEMPORARY: to try it before the merge
+
+permissions:
+  contents: read
+
+jobs:
+  coverage:
+    name: Coverage (gcc, small + medium tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - name: Install Ninja and gcovr
+        run: |
+          command -v ninja || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build)
+          pip install gcovr==8.3
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DHML_BACKEND=fbdev \
+            -DCMAKE_C_FLAGS="--coverage" -DCMAKE_CXX_FLAGS="--coverage" -DCMAKE_EXE_LINKER_FLAGS="--coverage"
+      - name: Build unit tests
+        run: cmake --build build --target hml_tests
+      # (the limits of the small tests are not what this run is about: a build with --coverage is slower)
+      - name: Run the tests
+        env:
+          HML_SMALL_LIMIT: '30'
+        run: |
+          ctest --test-dir build -L small --output-on-failure || echo "::warning::some small tests failed (the report counts what ran)"
+          ctest --test-dir build -L medium --output-on-failure || echo "::warning::some medium tests failed (the report counts what ran)"
+      - name: Report
+        run: |
+          mkdir -p coverage
+          gcovr --root . --filter 'src/' --exclude 'src/legacy_c/' --exclude-throw-branches --print-summary \
+            --txt coverage/summary.txt --html-details coverage/index.html --json-summary coverage/summary.json build
+          {
+            echo "### Coverage of src/ (line / branch)"
+            echo '```'
+            cat coverage/summary.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: coverage-report
+          path: coverage/
