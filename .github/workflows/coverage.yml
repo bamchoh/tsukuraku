@@ -7,8 +7,6 @@ on:
   schedule:
     - cron: '30 18 * * 0'          # Monday 03:30 in Japan
   workflow_dispatch:
-  push:
-    branches: [coverage-802]     # TEMPORARY: to try it before the merge
 
 permissions:
   contents: read
