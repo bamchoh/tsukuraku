@@ -13,6 +13,148 @@ Each release lists, where there is something to say:
 
 Nothing yet: the entries wait in changelog.d/ until the release.
 
+## 0.17.0 - 2026-12-15
+
+Tags of the HMI can keep their value over a restart and a power cut (`"retain": true`), System > Date and time sets the
+clock and NTP, `"from"` marks a tag made from a device's tags, and `--check --usability` finds what is hard to press or to
+read. The runtime on a Raspberry Pi no longer grows about 0.9 MB a day with a data log. **Read "Changed" before you
+update**: `slider` and `arc` write once, where the finger lets go (`"write_on": "change"` keeps the old way); the OPC UA
+server says Bad / Uncertain for values its PLC does not give now; every log CSV has a last column `utc_offset`; and
+`display.width` / `height` are the size after `display.rotation`.
+
+**Changed**
+
+- `slider` and `arc` bound to a tag write the value the finger lets go at, once. They wrote every value on the way while
+  dragged (about 20 for one drag; a tap on an arc wrote 4, 8, 12, 16 and stopped at 16): the PLC got values nobody chose.
+  An arc now goes where it is touched. Keys and an encoder still write each step. `"write_on": "change"` keeps the old
+  behaviour, for a dimmer or a jog that should follow the finger (#721).
+- The OPC UA server says the status of each value (#713): `Bad_WaitingForInitialData` before its device was read,
+  `Bad_DeviceFailure` when the device refuses its address, `Uncertain_LastUsableValue` while the device is not connected.
+  It was always Good, also for a value greyed on the screen. Tags of the HMI stay Good. A client that drops values that are not
+  Good shows them no more while the PLC is away: check its settings.
+- An automatic logout is said (#729): on the login screen in its message line, else in a band at the top for 5 s. It closed
+  an open keyboard or question without a word.
+- Less CPU with many tags (#732): the look at which tags a device gives no value for, twice a second, skips the tags that
+  were read and not refused first - with 100 000 tags 1.3 ms a look instead of 10.4 ms on a PC.
+- For contributors: the job "Compare with the previous release" compares with 0.16.0 (`tools/compare/BASELINE`), not
+  0.15.0. The lists of `tools/compare/expected/` name only what changed since 0.16.0.
+- Every CSV of the logs (data, alarms, operations, system) has a last column `utc_offset`: the difference of the row's local
+  time from UTC, as `UTC+09:00` (#723). The hour that comes twice when summer time ends is told apart. The other columns
+  are as before; a tool that reads the columns by position keeps working.
+- Designer: the pages (Screen, Tags, Drivers, Scripts, Logs, Users, Recipes, Texts, Project) are a bar down the left side,
+  an icon over each name, as in VS Code - they were tabs above the canvas. The canvas and the pages get that row of height.
+- Designer (#728): the colours of an alarm list and an alarm banner (`colors`) are a list of colour fields - they were
+  edited as JSON only. At 1024 px the toolbar fits again (the ... menu was off the right edge in Japanese). The font
+  file's hint is in Japanese; the row numbers of the tables are 12 px.
+- The badges are easier to read (#730): the red one is a darker red (white text 5.0 : 1, was 3.7), the orange one has
+  dark text (6.2 : 1, white was 3.1). The example text of an empty field (`placeholder`) is the field's text colour
+  a third lighter (4.5 : 1 or more; the grey was 1.9 to 2.3). lcd35: the keyboards are 212 px high, so that a key is
+  48 px high (was 42).
+- lcd35 demo: the bar at the bottom has five buttons a finger wide (88 x 48 px, 8 px apart): Main, Trend, Alarms,
+  Recipes and More. More opens a popup with Widgets, Setup and the login; seven 64 px buttons 4 px apart were too
+  small for `--check --usability` (#368).
+- Each connection to a log (data log, alarms, operation log, system log) keeps a page cache of at most 512 KiB, not SQLite's
+  2000 KiB. A Raspberry Pi with a data log every second grew about 0.9 MB a day as the cache filled bit by bit (#727).
+- The login screen on a small display (480x320): the PIN keys are 48 px high (were 41) (#730). The message is one line
+  that scrolls when it is longer, the PIN's stars are 16 px, and the keys are 4 px apart.
+- System > Operation log says what was done in the language of the system screens - "Screen: alarms", "Alarm: All alarms" /
+  "Acknowledged" - instead of the keys of the log, and each row is one line: a long text is cut with "…", not wrapped
+  (#729). The same on a `log_view` of the operation log without a `kind` column. The log and its CSV are unchanged.
+- `display.width` / `height` are the size after `display.rotation` (#751): the PC window for a turned project is the panel
+  as mounted, and its screens are drawn at the project's size - as in the designer and `--render`. With 90 / 270 the PC drew
+  them the other way round (a 480 x 320 project at 320 x 480: what lay beyond x 320 was gone). On the device a turned panel
+  whose size is not the project's is warned at the start: set `width` / `height` to its size after the rotation.
+- A tag of a device can have `from` too (#749): a script's value for it is not written while a tag it is made from is not
+  current (no connection, not read yet, no value, old) - the PLC keeps the last value. 0.16.0 and before wrote a value made
+  from an old one after a reconnect. `--check` advises `from` for such a tag. New in Lua: `tag_ok("name")`, true while the
+  tag's value is current.
+- A widget whose device is away (or gives no value, or old values) gets a mark of its own besides the grey: a magenta
+  dashed edge and a "?" in its top left corner (the corner only under 24 px). On a grey (ISA-101) screen a stale button looked
+  like a live grey button; now a shape says it too, as other HMIs do (#735).
+- A new project in the designer starts with the primary colour #1976d2 (was #2196f3): white text on it is 4.6 : 1, enough
+  for `--check --usability` (it was 3.1 : 1). Projects that exist keep their colour. The demo and lcd35 projects use it
+  too (#368).
+- BAKERY LINE demo, Manual screen: STOP is 24 px from RUN and FWD (was 8), as the check asks next to a stop.
+- `--check --usability` no longer counts two widgets that do the same when pressed (a picture and the one drawn over
+  it, both going to one screen) as too close, nor a layer shown by a `visible` bind over the whole of another widget
+  (a "tap anywhere to stop the demo" panel) (#368).
+- BAKERY LINE demo, Live screen: the name tags are what is pressed (48 px high, 8 px apart), not the pictures of the
+  machines, whose rectangles overlap - a press on the clear corner of one picture opened the machine next to it.
+
+**Added**
+
+- `--check` and the designer say an alarm `value` / `suppress_value` written as a text that is no number for a bool or
+  number tag: `"x80"` or full-width digits are read as 0 (an alarm always raised, or never). Also `enabled` / `ack` that are
+  not true or false, and advice for an alarm switched off (#720).
+- `--check` and the designer advise a project whose sound is off from the start (`"mute": true`, `"volume": 0`): an alarm is
+  not heard and the screen shows no sign of it (#719). They also advise a widget a person presses that lies under the corner
+  sign of the runtime ("No connection", "Not sent", the top right 44 / 48 px): while a device is away a touch there opens the
+  sign, not the widget (#722).
+- System > Date and time: the clock of the device, its time zone and whether it is synchronised; on Linux (systemd)
+  Automatic (NTP) on / off and the date and time set by hand, through root's helper `hml-time` that
+  `install_service.sh --sudoers` installs. A touch on the clock in the head of a system screen opens it. The changes go into the
+  operation log (#181).
+- The check after a recipe write (checked, the values the PLC holds otherwise, not checked) is also kept in the operation
+  log, so a recipe the PLC took only in part can be found afterwards. The README says that a refused item leaves a mix of
+  recipes and nothing is written back (#724).
+- A tag of the HMI marked `"retain": true` keeps its value over a restart and a power cut: a setpoint typed on the screen, a
+  counter the HMI keeps, the product chosen last. The values are in `logs/retain.json` (a deploy keeps it), written at most
+  every 5 s while they change and when the runtime ends. A tag whose type changed, or whose value is outside its `min` /
+  `max` now, starts from `init`. `--check` and the designer say `retain` on a tag of a device; the designer's tag list has
+  a column for it (#794).
+- `"send_wait_ms"` for the polling PLC drivers (Modbus TCP / RTU / ASCII, SLMP, FINS, S7, EtherNet/IP): a wait after each
+  answer before the next request, for a device, gateway or RS-485 converter that misses a request sent right after its
+  answer. Default 0 (none, as before). The `--check` estimate of a serial round counts it (#579).
+- A tag of the HMI can name the tags it is made from: `"from": ["flow"]` (a script's result, `tag.flow_total = tag.flow * 60`).
+  It is greyed while one of them is, and its alarms are not checked then. `--check` and the designer advise it for a tag a
+  script writes after reading a device's tag (#718).
+- SLMP and FINS over UDP: `"local_port"` fixes this side's UDP port, for a PLC whose connection names the HMI's port (a
+  QJ71E71 "Open Setting" with a destination port). A new socket keeps the port; what waits on it is thrown away before each
+  request. `--check` and the designer advise `"frame": "4e"` with it for SLMP (#715).
+- `hml_runtime --check --usability`: where the screens are hard to press or to read, on the screens as the runtime lays
+  them out, in every language (#368). Six rules: a widget smaller than a finger, two too close, a Stop / Reset / Delete
+  next to another widget, a state told by colour alone, low contrast, a small or cut text. The limits are millimetres
+  through `display.dpi` (48 x 80 px at 130 dpi), set in `"usability"` of project.json; a widget can be marked
+  `"danger": true` or leave a rule out. Advice only: the exit code does not change. The skill runs it and fixes what
+  it says.
+- Designer: "Check usability" in the toolbar marks on the canvas what `--check --usability` finds in the saved project:
+  an orange dashed box with a number on each widget, the reasons on hover, a line to the widget it is too close to, and a
+  "Usability" group in the problem list that goes to the widget. It checks again after each Save (#368).
+
+**Security**
+
+- SECURITY.md lists a known limitation: the private keys of the device and the designer and the passwords in
+  `project.local.json` are stored unencrypted, protected by file access rights only (an SD card taken out of a Pi
+  reads them). The README says the same where the keys are described. Encrypting them: #629.
+
+**Fixed**
+
+- An alarm whose `value` was the text `"true"` (as the designer's value field wrote it) on a bool tag was turned round: raised
+  when the tag was false, missed when it was true. `"true"` / `"on"` / `"yes"` are now 1 and `"false"` / `"off"` / `"no"` 0, also
+  for `suppress_value` (#720).
+- A setting file the device writes (project.local.json, deploy.json, the users, recipes, certificates ...) is now on the
+  disk before it replaces the old one. A power cut right after a change could leave an empty file, and the settings made
+  on the device were gone at the next start (#725).
+- System settings at 480x320 (#729): the buttons at the bottom of a page fit in other languages - in German "Löschen" of
+  Users was off the screen; when the names do not fit, the room around them and then the text get smaller.
+- A refused Apply or Save keeps what was typed on every page (#729): Network, Mail, Uploads, Remote display and Display
+  filled the page again with the settings as they were, and Network's "Press Apply again" put the old address back, so
+  the second press did not apply the new one.
+- Windows: remote display (VNC), deploy and key management started on a port that another program held on one address only
+  (such as 127.0.0.1); connections to that address went to the other program. They now say the port is in use and do not
+  start, as on Linux (#733).
+- The system log deletes its old rows beside the HMI, a part at a time, not before the first screen (#750): after
+  `max_rows` was made smaller on a large log, the start waited for the delete (2.9 M rows: 3 s on a PC).
+- System settings (#729): the last rows of a page's list scroll up above its message ("Saved.", what went wrong) - on
+  Users the message lay over a user that could not be tapped.
+- An alarm on a tag a script computed from a value the PLC had not given yet was raised from the initial values at every
+  start. It now waits for the PLC's values, as an alarm on a PLC's tag does (#718).
+- Designer: a trend line written as `{ "tag", "color", "label" }` showed as "[object Object]" in the `tags` field and was lost
+  at the next save. `tags` is now a list (a tag, a colour and a name per line, up to 8); a line that is only a tag stays a
+  plain name (#726).
+- README: the chart's `update_mode` and `no_points`, the alarm list's `flood_event` / `flood_end_event` labels and a tag's
+  `comment` are described (#726).
+
 ## 0.16.0 - 2026-12-13
 
 The on-screen keyboard is reworked: a band with the field's name, the value and the range, and a refused value keeps it

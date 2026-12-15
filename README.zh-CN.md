@@ -113,6 +113,14 @@ gh attestation verify tsukuraku-0.1.1-windows-x64.zip --repo bamchoh/tsukuraku
 
 如果从中国访问 GitHub 下载较慢，目前还没有国内的镜像。
 
+## 0.17.0 的变化（升级前请看）
+
+- **`slider` 和 `arc` 只写一次**：手指松开时写入那个值（以前拖动时每一步都写入，PLC 收到了没人选择的值）。需要跟随手指的调光或点动，请写 `"write_on": "change"`。
+- **OPC UA 服务器返回值的状态**：设备尚未读取时为 `Bad_WaitingForInitialData`，设备拒绝该地址时为 `Bad_DeviceFailure`，设备未连接时为 `Uncertain_LastUsableValue`（以前总是 Good）。会丢弃非 Good 值的客户端，请检查其设置。
+- **日志的 CSV 多了最后一列 `utc_offset`**（如 `UTC+08:00`）。其他列不变。
+- **`display.width` / `height` 是 `display.rotation` 旋转之后的尺寸**。旋转 90 / 270 的项目，请确认宽和高。
+- **新功能**：标签的 `"retain": true` 在重启和断电后保留值；系统 > 日期和时间 可设置时钟和 NTP；`"from"` 表示由设备标签计算出的标签；`hml_runtime --check --usability` 找出难按、难读的地方。树莓派上带数据日志运行时，内存不再每天增长约 0.9 MB。
+
 ## 0.16.0 的变化（升级前请看）
 
 - **远程画面（VNC）必须加密**：来自网络的 VNC 查看器必须使用 VeNCrypt（X509Vnc，如 TigerVNC Viewer）。RealVNC Viewer 和许多手机应用只能在设备本机或通过 SSH 隧道使用。系统 > 远程 显示证书的 pin-sha256，可与查看器核对。
