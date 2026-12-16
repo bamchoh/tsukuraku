@@ -560,7 +560,8 @@ TEST_CASE("enip: paths, the route, the session, Read Tag, Write Tag, Read Modify
     CHECK(route == cat({ { 0x12, 0x08 }, str("10.0.0.1") }));
     REQUIRE(enip_parse_route("2,10.0.0.12", route));
     CHECK(route == cat({ { 0x12, 0x09 }, str("10.0.0.12"), { 0x00 } }));    // (filled up to even)
-    for(const char* bad : { "1", "1,0,1", "0,0", "15,0", "1,256", "x,0", "1,a", "2,1.2.3", "2,1.2.3.4.5", "2,1.2.3.256", "2,1..2.3", ",", "1,", "1,0,,0" }) {
+    for(const char* bad : { "1", "1,0,1", "0,0", "15,0", "1,256", "x,0", "1,a", "2,1.2.3", "2,1.2.3.4.5", "2,1.2.3.256", "2,1..2.3", ",", "1,", "1,0,,0",
+                            "1,1111111111111", "2,99999999999999999999.1.1.1" }) {      // (digits that overflowed an int: #798)
         CAPTURE(bad);
         CHECK_FALSE(enip_parse_route(bad, route, &err));
         CHECK(err.find("route") != std::string::npos);

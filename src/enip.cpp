@@ -239,6 +239,7 @@ bool enip_parse_route(const std::string& text, std::vector<uint8_t>& out, std::s
         int dots = 0, num = -1;
         bool ok = !link.empty() && link.size() <= 15;
         for(char c : link) {
+            if(!ok) break;                    // (a long row of digits went on multiplying: an int overflow - #798)
             if(c == '.') { if(num < 0) ok = false; dots++; num = -1; continue; }
             if(c < '0' || c > '9') { ok = false; break; }
             num = (num < 0 ? 0 : num) * 10 + (c - '0');
