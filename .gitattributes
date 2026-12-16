@@ -12,3 +12,5 @@ tests/assets/opcua/*.key binary
 *.jpg binary
 *.jpeg binary
 *.gif binary
+tests/fuzz/corpus/** binary
+tests/fuzz/regress/** binary
