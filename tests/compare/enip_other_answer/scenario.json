@@ -1,0 +1,19 @@
+{
+ "description": "EtherNet/IP: from 3 s to 6 s every answer carries another sender context (an answer to another request: the order of the answers is lost); another station sets W4 from 5 to 50 at 4.5 s; inc is pressed at 2 s, at 4 s (answered out of order) and at 8.5 s",
+ "device": "enip",
+ "device_args": [
+  "--tags",
+  "W4:INT=5"
+ ],
+ "plan": "3:broken,4.5:set+W4/50,6:fixed",
+ "run_ms": 11000,
+ "clicks": [
+  "100,50,2000",
+  "100,50,4000",
+  "100,50,8500"
+ ],
+ "watch": [
+  "w4",
+  "plc_ok"
+ ]
+}

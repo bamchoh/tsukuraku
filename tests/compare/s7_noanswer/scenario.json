@@ -1,0 +1,19 @@
+{
+ "description": "S7: the PLC stops answering at 3 s (the connection stays open) and answers again at 6 s; another station sets DB1.DBW4 from 5 to 50 at 4.5 s; inc is pressed at 2 s, at 4 s (no answer) and at 8.5 s",
+ "device": "s7",
+ "device_args": [
+  "--set",
+  "DB1:4:2=5"
+ ],
+ "plan": "3:silent,4.5:set+DB1/4/2/50,6:answer",
+ "run_ms": 11000,
+ "clicks": [
+  "100,50,2000",
+  "100,50,4000",
+  "100,50,8500"
+ ],
+ "watch": [
+  "w4",
+  "plc_ok"
+ ]
+}
