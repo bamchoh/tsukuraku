@@ -11,8 +11,10 @@ and UndefinedBehaviorSanitizer see a read past the end, an overflow, a use after
 | `fuzz_slmp` | SLMP 3E / 4E response header, the response, bits |
 | `fuzz_s7` | TPKT, COTP connection confirm and data, S7 answer, setup, read items, write codes |
 | `fuzz_enip` | encapsulation header, RegisterSession, SendRRData, CIP reply, Multiple Service Packet, Read Tag data, strings, a route |
+| `fuzz_lua` | a project's Lua code, compiled and run in the runtime's sandbox (50 ms limit) with three tags - the whole input is the code |
 
-- `corpus/<target>/`: the seeds - good answers of each device (`python tests/fuzz/make_seeds.py` writes them).
+- `corpus/<target>/`: the seeds - good answers of each device, the Lua code of `projects/` (`python tests/fuzz/make_seeds.py`
+  writes them).
 - `regress/<target>/`: inputs that once broke a target. Keep each with its fix.
 
 Every build runs each target once over both folders (`hml_tests`, test "fuzz targets: ..."), MSVC too: the regressions
@@ -27,6 +29,9 @@ cmake -S . -B build-fuzz -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_CO
 cmake --build build-fuzz --target fuzz_s7
 mkdir -p /tmp/s7 && build-fuzz/bin/fuzz_s7 -max_total_time=60 /tmp/s7 tests/fuzz/corpus/s7
 ```
+
+`fuzz_lua` sets up LVGL and the UI once: run it with `LSAN_OPTIONS=suppressions=tests/fuzz/lsan.supp` (what the UI keeps
+for the whole run is not a leak - the file says why).
 
 An input that broke it is written as `crash-<sha1>` (or `leak-`, `timeout-`): run `build-fuzz/bin/fuzz_s7 crash-...` to see
 it again, fix it, and put the file into `regress/s7/`.

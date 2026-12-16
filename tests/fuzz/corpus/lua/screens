@@ -1,0 +1,5 @@
+goto_screen("main")
+back()
+log(current_screen())
+call("nothing")
+run("nothing")

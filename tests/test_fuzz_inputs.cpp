@@ -2,6 +2,7 @@
 // (tests/fuzz/corpus/<target>) and of the inputs that once broke it (tests/fuzz/regress/<target>). A crash or a
 // sanitizer's report here is a regression.
 #include "doctest.h"
+#include "lvgl_fixture.hpp"
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -14,6 +15,7 @@ int hml_fuzz_enip(const uint8_t* data, size_t size);
 int hml_fuzz_fins(const uint8_t* data, size_t size);
 int hml_fuzz_slmp(const uint8_t* data, size_t size);
 int hml_fuzz_modbus(const uint8_t* data, size_t size);
+int hml_fuzz_lua(const uint8_t* data, size_t size);
 
 namespace {
 
@@ -46,4 +48,10 @@ TEST_CASE("fuzz targets: their seeds and the inputs that once broke them go thro
         CAPTURE(t.name);
         CHECK(run_inputs(t.name, t.fn) > 0);     // (every target has seeds)
     }
+}
+
+TEST_CASE("fuzz targets: Lua - its seeds and the inputs that once broke it go through again (#798)")
+{
+    hmltest::Runtime rt;                         // (LVGL and the UI the scripts reach: goto_screen, back, call)
+    CHECK(run_inputs("lua", hml_fuzz_lua) > 0);
 }

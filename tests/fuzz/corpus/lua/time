@@ -1,0 +1,1 @@
+log(os.time(), os.date("%Y-%m-%d %H:%M:%S"), os.clock(), os.difftime(10, 5), millis())

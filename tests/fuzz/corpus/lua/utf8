@@ -1,0 +1,1 @@
+log(utf8.len("あい"), utf8.char(12354), table.concat({1, 2, 3}, ","), math.floor(2.5))

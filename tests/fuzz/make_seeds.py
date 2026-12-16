@@ -3,10 +3,14 @@
 drivers get them. Each file is one input: a first byte that chooses (see the target's source), then the bytes.
 Python standard library only.   python tests/fuzz/make_seeds.py
 """
+import glob
+import hashlib
+import json
 import os
 import struct
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
 
 
 def crc16(b):
@@ -98,12 +102,55 @@ def modbus():
     return out
 
 
+def lua():
+    """The Lua code of the projects (scripts/*.lua and every "code" of project.json and the screens), and a few lines
+    that reach each function of the sandbox. The whole input is the code."""
+    out = {
+        'tags': b'tag.a = tag.a + 1\ntag.f = tag.f * 2\ntag.s = tag.s .. "!"\nlog(tag.a, tag.f, tag.s, tag_ok("a"))',
+        'screens': b'goto_screen("main")\nback()\nlog(current_screen())\ncall("nothing")\nrun("nothing")',
+        'strings': b'local s = string.rep("ab", 100)\nlog(s:find("(a+)b"), s:gsub("a", "x"), s:match("%w+"))\n'
+                   b'for w in s:gmatch("b") do end',
+        'errors': b'local ok, e = pcall(function() error("x") end)\nlog(ok, e)\n'
+                  b'xpcall(function() local t = nil; return t.x end, function(m) return m end)',
+        'coroutine': b'local co = coroutine.create(function(a) local b = coroutine.yield(a + 1) return b * 2 end)\n'
+                     b'log(coroutine.resume(co, 1))\nlog(coroutine.resume(co, 5))',
+        'time': b'log(os.time(), os.date("%Y-%m-%d %H:%M:%S"), os.clock(), os.difftime(10, 5), millis())',
+        'meta': b'local t = setmetatable({}, { __index = function(_, k) return k end, __gc = function() end })\nlog(t.x)',
+        'loop': b'local n = 0\nwhile true do n = n + 1 end',
+        'utf8': b'log(utf8.len("\xe3\x81\x82\xe3\x81\x84"), utf8.char(12354), table.concat({1, 2, 3}, ","), math.floor(2.5))',
+    }
+
+    def codes(v):
+        if isinstance(v, dict):
+            for k, x in v.items():
+                if k == 'code' and isinstance(x, str):
+                    yield x
+                else:
+                    yield from codes(x)
+        elif isinstance(v, list):
+            for x in v:
+                yield from codes(x)
+    found = []
+    for f in sorted(glob.glob(os.path.join(ROOT, 'projects', '*', 'scripts', '*.lua'))):
+        found.append(open(f, 'rb').read())
+    for f in sorted(glob.glob(os.path.join(ROOT, 'projects', '*', 'project.json')) +
+                    glob.glob(os.path.join(ROOT, 'projects', '*', 'screens', '*.json'))):
+        try:
+            found += [c.encode('utf-8') for c in codes(json.load(open(f, encoding='utf-8')))]
+        except (ValueError, UnicodeDecodeError):
+            pass
+    for code in found:
+        if 0 < len(code) <= 16384:
+            out['project-' + hashlib.sha1(code).hexdigest()[:12]] = code
+    return out
+
+
 def adu_hex(b):
     return ''.join('%02X' % x for x in b)
 
 
 def main():
-    for target, seeds in (('s7', s7()), ('enip', enip()), ('fins', fins()), ('slmp', slmp()), ('modbus', modbus())):
+    for target, seeds in (('s7', s7()), ('enip', enip()), ('fins', fins()), ('slmp', slmp()), ('modbus', modbus()), ('lua', lua())):
         d = os.path.join(HERE, 'corpus', target)
         os.makedirs(d, exist_ok=True)
         for name, data in seeds.items():
