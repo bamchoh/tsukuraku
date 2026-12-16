@@ -14,6 +14,12 @@ FetchContent_MakeAvailable(doctest)
 
 add_executable(hml_tests
   test_main.cpp
+  test_fuzz_inputs.cpp
+  fuzz/fuzz_s7.cpp
+  fuzz/fuzz_enip.cpp
+  fuzz/fuzz_fins.cpp
+  fuzz/fuzz_slmp.cpp
+  fuzz/fuzz_modbus.cpp
   lvgl_fixture.cpp
   test_util.cpp
   test_jsonutil.cpp
