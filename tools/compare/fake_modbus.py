@@ -33,6 +33,8 @@ Options
        late1+unit/ms                              only the unit's NEXT answer comes ms later (one slow scan of a PLC)
        gw0a+unit / gw0b+unit / gwok+unit          a gateway answers for the unit with exception 0x0A (no path) /
                                                   0x0B (the target did not respond) / passes it on again
+       cut / whole                                every answer goes out cut: its first half only, the rest never
+                                                  comes, the connection stays (logged "cut") / whole again
 """
 import json
 import os
@@ -81,6 +83,7 @@ class Device:
             self.plan.append((float(t), c))
         self.rtu = o['framing'] == 'rtu'
         self.silent = set()
+        self.cut = False
         self.gwfail = {}
         self.late = {}
         self.late1 = {}                 # unit -> s: only its next answer is late (late1)
@@ -93,10 +96,17 @@ class Device:
         self.clock = PlanClock(o['start-log'])
 
     def log(self, *x):
+        if self.cut and x and x[0] in ('R', 'W', 'M', 'X') and x[-1] not in ('none', 'close'):
+            x = x[:-1] + ('cut',)   # its answer goes out cut (send)
         if self.logf:
             with self.lock:
                 self.logf.write(json.dumps(list(x)) + '\n')
                 self.logf.flush()
+
+    def send(self, c, data):
+        """An answer to a request; with the plan step cut only its first half - the header says the whole length, the rest
+        never comes, the connection stays."""
+        c.sendall(data[:len(data) // 2] if self.cut else data)
 
     def run_plan(self):
         self.clock.run(self.plan, self.take)
@@ -147,6 +157,10 @@ class Device:
                 self.late1[int(u)] = float(ms) / 1000
             elif cmd == 'ontime':
                 self.late.pop(int(arg), None)
+            elif cmd == 'cut':
+                self.cut = True
+            elif cmd == 'whole':
+                self.cut = False
             else:
                 raise SystemExit('fake_modbus: unknown plan step ' + c)
         self.log('plan', c)
@@ -253,7 +267,7 @@ class Device:
                     if r == 'close':
                         raise OSError
                     body = bytes([unit]) + r
-                    c.sendall(body + crc16(body))
+                    self.send(c, body + crc16(body))
         except OSError:
             pass
         self.clock.done()
@@ -298,7 +312,7 @@ class Device:
                     continue
                 if r == 'close':
                     break
-                c.sendall(struct.pack('>HHHB', tid, 0, len(r) + 1, unit) + r)
+                self.send(c, struct.pack('>HHHB', tid, 0, len(r) + 1, unit) + r)
         except OSError:
             pass
         self.clock.done()

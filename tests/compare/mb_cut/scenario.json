@@ -1,0 +1,19 @@
+{
+ "description": "Modbus TCP: from 3 s to 6 s every answer to a read or write is cut off half way (the header says the whole length, the rest never comes; the connection stays open); another station sets the counter (holding 10) from 5 to 50 at 4.5 s; inc is pressed at 2 s, at 4 s (answer cut) and at 8.5 s",
+ "device": "modbus",
+ "device_args": [
+  "--set",
+  "holding:10=5"
+ ],
+ "plan": "3:cut,4.5:set+holding/10/50,6:whole",
+ "run_ms": 11000,
+ "clicks": [
+  "100,50,2000",
+  "100,50,4000",
+  "100,50,8500"
+ ],
+ "watch": [
+  "count",
+  "plc_ok"
+ ]
+}

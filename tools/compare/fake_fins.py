@@ -24,6 +24,8 @@ reads: plan_clock.py), the steps of fake_slmp.py and fake_modbus.py:
     silent / answer              nothing is answered (the connection stays) / answered again
     broken / fixed               every answer carries another SID (an answer to another request) / the right one
     endall+0205 / endall+0       every command is answered with that end code (a gateway's routing error: 0101 .. 0501) / not
+    cut / whole                  every answer to a command goes out cut: its first half only, the rest never comes, the
+                                 connection stays (logged "cut") / whole again (the node address answer stays whole)
 """
 import json
 import os
@@ -75,6 +77,7 @@ class Device:
         self.slowr = 0.0
         self.silent = False
         self.broken = False
+        self.cut = False
         self.endall = 0
         self.down = False
         self.conns = []
@@ -83,10 +86,17 @@ class Device:
         self.clock = PlanClock(o['start-log'])
 
     def log(self, *x):
+        if self.cut and x and x[0] in ('R', 'W', 'M', 'X') and x[-1] not in ('none', 'close'):
+            x = x[:-1] + ('cut',)   # its answer goes out cut (send)
         if self.logf:
             with self.lock:
                 self.logf.write(json.dumps(list(x)) + '\n')
                 self.logf.flush()
+
+    def send(self, c, data):
+        """An answer to a request; with the plan step cut only its first half - the header says the whole length, the rest
+        never comes, the connection stays."""
+        c.sendall(data[:len(data) // 2] if self.cut else data)
 
     def run_plan(self):
         self.clock.run(self.plan, self.take)
@@ -128,6 +138,10 @@ class Device:
                 self.broken = False
             elif cmd == 'endall':
                 self.endall = int(arg, 16)
+            elif cmd == 'cut':
+                self.cut = True
+            elif cmd == 'whole':
+                self.cut = False
             else:
                 raise SystemExit('fake_fins: unknown plan step ' + c)
         self.log('plan', c)
@@ -225,7 +239,7 @@ class Device:
                     ev = ev[:-1] + ('broken',)
                 self.log(*ev)
                 r = bytes([0xC0, 0x00, 0x02, f[6], f[7], f[8], f[3], f[4], f[5], sid, f[10], f[11], end >> 8, end & 0xFF])
-                tx(2, 0, r + data)
+                self.send(c, b'FINS' + struct.pack('>III', 8 + len(r + data), 2, 0) + r + data)
         except OSError:
             pass
         self.clock.done()

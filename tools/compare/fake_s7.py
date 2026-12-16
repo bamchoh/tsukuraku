@@ -25,6 +25,8 @@ reads: plan_clock.py), the steps of fake_slmp.py and fake_modbus.py:
     silent / answer                nothing is answered (the connection stays) / answered again
     broken / fixed                 every answer carries another PDU reference / the right one
     hdrerr+8104 / hdrerr+0         every read / write gets that header error (class, code) / normal answers again
+    cut / whole                    every answer to a read / write goes out cut: its first half only, the rest never
+                                   comes, the connection stays (logged "cut") / whole again (connect, setup stay whole)
 """
 import json
 import os
@@ -66,6 +68,7 @@ class Device:
         self.slowr = 0.0
         self.silent = False
         self.broken = False
+        self.cut = False
         self.hdrerr = 0
         self.down = False
         self.conns = []
@@ -80,10 +83,17 @@ class Device:
         self.area(a)[byte:byte + size] = (value & ((1 << (8 * size)) - 1)).to_bytes(size, 'big')
 
     def log(self, *x):
+        if self.cut and x and x[0] in ('R', 'W', 'M', 'X') and x[-1] not in ('none', 'close'):
+            x = x[:-1] + ('cut',)   # its answer goes out cut (send)
         if self.logf:
             with self.lock:
                 self.logf.write(json.dumps(list(x)) + '\n')
                 self.logf.flush()
+
+    def send(self, c, data):
+        """An answer to a request; with the plan step cut only its first half - the header says the whole length, the rest
+        never comes, the connection stays."""
+        c.sendall(data[:len(data) // 2] if self.cut else data)
 
     def run_plan(self):
         self.clock.run(self.plan, self.take)
@@ -125,6 +135,10 @@ class Device:
                 self.broken = False
             elif cmd == 'hdrerr':
                 self.hdrerr = int(arg, 16)
+            elif cmd == 'cut':
+                self.cut = True
+            elif cmd == 'whole':
+                self.cut = False
             else:
                 raise SystemExit('fake_s7: unknown plan step ' + c)
         self.log('plan', c)
@@ -250,7 +264,7 @@ class Device:
                 for e in evs:
                     self.log(*e)
                 if ans is not None:
-                    tpkt(b'\x02\xF0\x80' + ans)
+                    self.send(c, b'\x03\x00' + struct.pack('>H', 7 + len(ans)) + b'\x02\xF0\x80' + ans)
         except OSError:
             pass
         self.clock.done()
