@@ -1,0 +1,4 @@
+# LeakSanitizer suppressions of the fuzz targets (#798), LSAN_OPTIONS=suppressions=tests/fuzz/lsan.supp.
+# Ui::init gives its "disabled" style a property once, for the whole run; when the program ends, the Ui singleton goes
+# (its destructor does not reset the style) and the 9 bytes are seen as lost - at the end only, not per input.
+leak:hml::Ui::init

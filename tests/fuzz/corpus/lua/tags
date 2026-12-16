@@ -1,0 +1,4 @@
+tag.a = tag.a + 1
+tag.f = tag.f * 2
+tag.s = tag.s .. "!"
+log(tag.a, tag.f, tag.s, tag_ok("a"))

@@ -1,0 +1,3 @@
+local ok, e = pcall(function() error("x") end)
+log(ok, e)
+xpcall(function() local t = nil; return t.x end, function(m) return m end)
