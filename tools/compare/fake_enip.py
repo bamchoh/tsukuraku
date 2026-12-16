@@ -32,6 +32,8 @@ reads: plan_clock.py), the steps of fake_s7.py:
     route+fail / route+ok            every Unconnected Send is answered 01 / 0312 (no module at that slot) / delivered
     encap+XXXX / encap+0             every SendRRData gets that encapsulation status (0064: invalid session) / normal
     nomsp / msp                      the Multiple Service Packet is answered 08 (not supported) / taken again
+    cut / whole                      every SendRRData answer goes out cut: its first half only, the rest never comes, the
+                                     connection stays (logged "cut") / whole again (RegisterSession stays whole)
 """
 import json
 import os
@@ -151,6 +153,7 @@ class Device:
         self.slowr = 0.0
         self.silent = False
         self.broken = False
+        self.cut = False
         self.route_fail = False
         self.encap = 0
         self.msp = True
@@ -162,10 +165,17 @@ class Device:
         self.clock = PlanClock(o['start-log'])
 
     def log(self, *x):
+        if self.cut and x and x[0] in ('R', 'W', 'M', 'X') and x[-1] not in ('none', 'close'):
+            x = x[:-1] + ('cut',)   # its answer goes out cut (send)
         if self.logf:
             with self.lock:
                 self.logf.write(json.dumps(list(x)) + '\n')
                 self.logf.flush()
+
+    def send(self, c, data):
+        """An answer to a request; with the plan step cut only its first half - the header says the whole length, the rest
+        never comes, the connection stays."""
+        c.sendall(data[:len(data) // 2] if self.cut else data)
 
     def run_plan(self):
         self.clock.run(self.plan, self.take)
@@ -216,6 +226,10 @@ class Device:
                 self.msp = False
             elif cmd == 'msp':
                 self.msp = True
+            elif cmd == 'cut':
+                self.cut = True
+            elif cmd == 'whole':
+                self.cut = False
             else:
                 raise SystemExit('fake_enip: unknown plan step ' + c)
         self.log('plan', c)
@@ -425,7 +439,7 @@ class Device:
                 if label == 'broken':
                     ctx = bytes([ctx[0] ^ 0xFF]) + ctx[1:]
                 cpf = struct.pack('<IHHHHHH', 0, 0, 2, 0, 0, 0xB2, len(rep)) + rep
-                c.sendall(struct.pack('<HHII', 0x6F, len(cpf), session, status) + ctx + b'\0\0\0\0' + cpf)
+                self.send(c, struct.pack('<HHII', 0x6F, len(cpf), session, status) + ctx + b'\0\0\0\0' + cpf)
         except (OSError, IndexError, struct.error):
             pass
         self.clock.done()

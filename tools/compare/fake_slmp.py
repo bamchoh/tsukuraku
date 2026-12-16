@@ -12,7 +12,8 @@ Plan (t = seconds on the runtime's clock of --click - --start-log; a step comes 
 reads: plan_clock.py): excw / normal (writes get end code 0x4031 / are taken again),
 down / up, set+D/100/value (another station changes a value), slowr+ms (every read is answered that much later;
 slowr+0: back to normal), silent / answer (nothing is answered, the connection stays: logged with answer "none" / answered
-again), broken / fixed (a read is answered one word short - an answer of another length, logged "broken" / right again).
+again), broken / fixed (a read is answered one word short - an answer of another length, logged "broken" / right again), cut / whole
+(every answer goes out cut: its first half only, the rest never comes, the connection stays; logged "cut" / whole again).
 """
 import json
 import os
@@ -59,16 +60,24 @@ class Device:
         self.down = False
         self.silent = False
         self.broken = False
+        self.cut = False
         self.conns = []
         self.lock = threading.Lock()
         self.logf = open(o['log'], 'w', encoding='utf-8') if o['log'] else None
         self.clock = PlanClock(o['start-log'])
 
     def log(self, *x):
+        if self.cut and x and x[0] in ('R', 'W', 'M', 'X') and x[-1] not in ('none', 'close'):
+            x = x[:-1] + ('cut',)   # its answer goes out cut (send)
         if self.logf:
             with self.lock:
                 self.logf.write(json.dumps(list(x)) + '\n')
                 self.logf.flush()
+
+    def send(self, c, data):
+        """An answer to a request; with the plan step cut only its first half - the header says the whole length, the rest
+        never comes, the connection stays."""
+        c.sendall(data[:len(data) // 2] if self.cut else data)
 
     def run_plan(self):
         self.clock.run(self.plan, self.take)
@@ -105,6 +114,10 @@ class Device:
                 self.broken = True
             elif cmd == 'fixed':
                 self.broken = False
+            elif cmd == 'cut':
+                self.cut = True
+            elif cmd == 'whole':
+                self.cut = False
             else:
                 raise SystemExit('fake_slmp: unknown plan step ' + c)
         self.log('plan', c)
@@ -183,7 +196,7 @@ class Device:
                     self.log('X', hex(cmd), hex(sub), 'endC059')
                 if end:
                     out = h[2:7] + b[2:6]   # error information: the route and the command
-                c.sendall(b'\xd0\x00' + h[2:7] + struct.pack('<HH', len(out) + 2, end) + out)
+                self.send(c, b'\xd0\x00' + h[2:7] + struct.pack('<HH', len(out) + 2, end) + out)
         except OSError:
             pass
         self.clock.done()
