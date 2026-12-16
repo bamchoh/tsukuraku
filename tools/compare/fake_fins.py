@@ -13,7 +13,7 @@ Log lines (JSON, in the order the requests came, no times):
     ["X", mrc, src, answer]                           another command (end code 0401)
     ["plan", "<command>"]
 answer: "ok", "endXXXX" (the end code it got), "none" (no answer), "broken" (an answer to another request).
---set: words (D100=5, CIO10=3, W0=1, H5=2, A0=1).
+--set: words (D100=5, CIO10=3, W0=1, H5=2, A0=1). A memory area read of more than 999 words gets end code 1104.
 Plan (t = seconds on the runtime's clock of --click - --start-log; a step comes between two rounds of
 reads: plan_clock.py), the steps of fake_slmp.py and fake_modbus.py:
     excw / normal                writes get end code 2101 (read only area) / are taken again
@@ -39,6 +39,7 @@ from plan_clock import PlanClock  # noqa: E402 (beside this file; run with -I)
 WORD = {0x82: 'D', 0xB0: 'CIO', 0xB1: 'W', 0xB2: 'H', 0xB3: 'A', 0x89: 'TC'}
 BIT = {0x02: 'D', 0x30: 'CIO', 0x31: 'W', 0x32: 'H', 0x33: 'A'}
 CLIENT_NODE, SERVER_NODE = 10, 1
+MAX_WORDS = 999      # words of one memory area read (CS / CJ); more: end code 1104
 
 
 def parse_args(argv):
@@ -149,6 +150,8 @@ class Device:
         if mrc == 0x01 and src == 0x01:
             if self.slowr:
                 self.clock.sleep(self.slowr)
+            if not is_bit and count > MAX_WORDS:
+                return 0x1104, b'', ('R', area, where, count, kind, 'end1104')
             if self.touches_refused(area, num, (bit + count + 15) // 16 if is_bit else count):
                 return 0x1103, b'', ('R', area, where, count, kind, 'end1103')
             out = b''

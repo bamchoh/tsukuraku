@@ -1,0 +1,15 @@
+{
+ "description": "S7: the CPU agrees to a PDU length of 480 (an answer that would be longer gets header error 8500): DB1.DBW0 and DB1.DBW460 (and a word every 30 bytes between them: gaps the driver reads through) are one read item of 462 bytes, the most that fits; DB1.DBW462 needs one more",
+ "device": "s7",
+ "device_args": [
+  "--set",
+  "DB1:0:2=1,DB1:460:2=460,DB1:462:2=462"
+ ],
+ "run_ms": 5000,
+ "watch": [
+  "w0",
+  "wlast",
+  "wnext",
+  "plc_ok"
+ ]
+}

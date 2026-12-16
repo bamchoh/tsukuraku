@@ -1,0 +1,187 @@
+{
+ "title": "s7_maxlen",
+ "display": {
+  "width": 800,
+  "height": 480
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "w0",
+   "type": "int"
+  },
+  {
+   "name": "f30",
+   "type": "int"
+  },
+  {
+   "name": "f60",
+   "type": "int"
+  },
+  {
+   "name": "f90",
+   "type": "int"
+  },
+  {
+   "name": "f120",
+   "type": "int"
+  },
+  {
+   "name": "f150",
+   "type": "int"
+  },
+  {
+   "name": "f180",
+   "type": "int"
+  },
+  {
+   "name": "f210",
+   "type": "int"
+  },
+  {
+   "name": "f240",
+   "type": "int"
+  },
+  {
+   "name": "f270",
+   "type": "int"
+  },
+  {
+   "name": "f300",
+   "type": "int"
+  },
+  {
+   "name": "f330",
+   "type": "int"
+  },
+  {
+   "name": "f360",
+   "type": "int"
+  },
+  {
+   "name": "f390",
+   "type": "int"
+  },
+  {
+   "name": "f420",
+   "type": "int"
+  },
+  {
+   "name": "f450",
+   "type": "int"
+  },
+  {
+   "name": "wlast",
+   "type": "int"
+  },
+  {
+   "name": "wnext",
+   "type": "int"
+  },
+  {
+   "name": "plc_ok",
+   "type": "bool"
+  }
+ ],
+ "drivers": [
+  {
+   "type": "s7",
+   "name": "plc",
+   "host": "127.0.0.1",
+   "port": 102,
+   "poll_ms": 200,
+   "timeout_ms": 1000,
+   "status_tag": "plc_ok",
+   "write_ranges": [
+    "DB1"
+   ],
+   "map": [
+    {
+     "tag": "w0",
+     "addr": "DB1.DBW0"
+    },
+    {
+     "tag": "f30",
+     "addr": "DB1.DBW30"
+    },
+    {
+     "tag": "f60",
+     "addr": "DB1.DBW60"
+    },
+    {
+     "tag": "f90",
+     "addr": "DB1.DBW90"
+    },
+    {
+     "tag": "f120",
+     "addr": "DB1.DBW120"
+    },
+    {
+     "tag": "f150",
+     "addr": "DB1.DBW150"
+    },
+    {
+     "tag": "f180",
+     "addr": "DB1.DBW180"
+    },
+    {
+     "tag": "f210",
+     "addr": "DB1.DBW210"
+    },
+    {
+     "tag": "f240",
+     "addr": "DB1.DBW240"
+    },
+    {
+     "tag": "f270",
+     "addr": "DB1.DBW270"
+    },
+    {
+     "tag": "f300",
+     "addr": "DB1.DBW300"
+    },
+    {
+     "tag": "f330",
+     "addr": "DB1.DBW330"
+    },
+    {
+     "tag": "f360",
+     "addr": "DB1.DBW360"
+    },
+    {
+     "tag": "f390",
+     "addr": "DB1.DBW390"
+    },
+    {
+     "tag": "f420",
+     "addr": "DB1.DBW420"
+    },
+    {
+     "tag": "f450",
+     "addr": "DB1.DBW450"
+    },
+    {
+     "tag": "wlast",
+     "addr": "DB1.DBW460"
+    },
+    {
+     "tag": "wnext",
+     "addr": "DB1.DBW462"
+    }
+   ]
+  }
+ ],
+ "screens": [
+  {
+   "name": "main",
+   "children": [
+    {
+     "type": "label",
+     "x": 10,
+     "y": 440,
+     "text": "s7_maxlen"
+    }
+   ]
+  }
+ ]
+}

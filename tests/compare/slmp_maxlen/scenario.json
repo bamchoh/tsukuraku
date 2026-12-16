@@ -1,0 +1,16 @@
+{
+ "description": "SLMP (3E): a batch read holds at most 960 words (the fake answers more with end code C051): D0 and D959 (and a word every 30 between them: gaps the driver reads through) are one read of 960 words, D960 one more read; a text of 1920 characters (960 words) is one read of its own",
+ "device": "slmp",
+ "device_args": [
+  "--set",
+  "D0=1,D959=959,D960=960,D2000=16961,D2959=17475"
+ ],
+ "run_ms": 5000,
+ "watch": [
+  "w0",
+  "wlast",
+  "wnext",
+  "txt",
+  "plc_ok"
+ ]
+}

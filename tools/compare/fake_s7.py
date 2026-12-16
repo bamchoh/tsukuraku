@@ -38,7 +38,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from plan_clock import PlanClock  # noqa: E402 (beside this file; run with -I)
 
 AREAS = {0x81: 'I', 0x82: 'Q', 0x83: 'M', 0x84: 'DB'}
-PDU = 480
+PDU = 480            # the PDU length it agrees to; a read whose answer would be longer gets header error 8500
 
 
 def parse_args(argv):
@@ -175,6 +175,8 @@ class Device:
                 return None, evs
             if self.hdrerr:
                 return ack(ref, b'', b'', self.hdrerr), evs
+            if len(ack(ref, bytes([0x04, n]), data)) > PDU:   # longer than the PDU length agreed on
+                return ack(ref, b'', b'', 0x8500), [e[:-1] + ['err8500'] for e in evs]
             return ack(ref, bytes([0x04, n]), data), evs
         if fn == 0x05:
             name, byte, bit, _ = self.var(s7[12:24])
