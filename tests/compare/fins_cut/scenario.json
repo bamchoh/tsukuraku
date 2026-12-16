@@ -1,0 +1,19 @@
+{
+ "description": "FINS/TCP: from 3 s to 6 s every answer to a read or write is cut off half way (the header says the whole length, the rest never comes; the connection stays open); another station sets D100 from 5 to 50 at 4.5 s; inc is pressed at 2 s, at 4 s (answer cut) and at 8.5 s",
+ "device": "fins",
+ "device_args": [
+  "--set",
+  "D100=5"
+ ],
+ "plan": "3:cut,4.5:set+D/100/50,6:whole",
+ "run_ms": 11000,
+ "clicks": [
+  "100,50,2000",
+  "100,50,4000",
+  "100,50,8500"
+ ],
+ "watch": [
+  "d100",
+  "plc_ok"
+ ]
+}
