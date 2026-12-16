@@ -3,6 +3,7 @@
 
     python fake_slmp.py --port 38101 --log requests.jsonl [--set D100=5,M0=1] [--plan "t:cmd,..."]
 
+A batch read of more than 960 words gets end code C051 (logged "endC051").
 Log lines (JSON, in the order the requests came, no times):
     ["conn"]
     ["R", "D", 100, points, "word"|"bit", answer]     batch read (0401)
@@ -28,6 +29,7 @@ from plan_clock import PlanClock  # noqa: E402 (beside this file; run with -I)
 
 CODES = {0xA8: 'D', 0xB4: 'W', 0xAF: 'R', 0x90: 'M', 0x9C: 'X', 0x9D: 'Y', 0xA0: 'B', 0x92: 'L'}
 BIT = {'M', 'X', 'Y', 'B', 'L'}
+MAX_WORDS = 960      # points of one batch read in words; more: end code C051
 NAMES = {v: k for k, v in CODES.items()}
 
 
@@ -153,7 +155,10 @@ class Device:
                     else:
                         self.log('R', dev, num, pts, kind, 'none')
                     continue
-                if cmd == 0x0401:
+                if cmd == 0x0401 and not sub & 1 and pts > MAX_WORDS:
+                    end = 0xC051         # (the number of points is out of range)
+                    self.log('R', dev, num, pts, kind, 'endC051')
+                elif cmd == 0x0401:
                     if self.slowr:
                         self.clock.sleep(self.slowr)
                     with self.lock:

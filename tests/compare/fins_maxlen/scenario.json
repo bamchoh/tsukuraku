@@ -1,0 +1,16 @@
+{
+ "description": "FINS/TCP: the driver reads at most 990 words at once (the fake answers more than 999 with end code 1104): D0 and D989 (and a word every 30 between them: gaps the driver reads through) are one read of 990 words, D990 one more read; a text of 1980 characters (990 words) is one read of its own",
+ "device": "fins",
+ "device_args": [
+  "--set",
+  "D0=1,D989=989,D990=990,D2000=16706,D2989=17220"
+ ],
+ "run_ms": 5000,
+ "watch": [
+  "w0",
+  "wlast",
+  "wnext",
+  "txt",
+  "plc_ok"
+ ]
+}
