@@ -1,7 +1,7 @@
 name: Fuzz
 
 # The fuzz targets of tests/fuzz (#798): libFuzzer with AddressSanitizer and UndefinedBehaviorSanitizer on what the
-# devices answer (Modbus RTU / ASCII, FINS, SLMP, S7, EtherNet/IP) and on a project's Lua code, each target a few minutes. The corpus grows from
+# devices answer (Modbus RTU / ASCII, FINS, SLMP, S7, EtherNet/IP) on a project's Lua code and on a project.json, each target a few minutes. The corpus grows from
 # night to night (a cache); the seeds are tests/fuzz/corpus. An input that breaks a target fails the run and is in the
 # artifact "fuzz-crashes": put it into tests/fuzz/regress/<target>/ with the fix (README.md there). Every night and
 # by hand ("Run workflow"); a pull request does not wait for it.
@@ -34,7 +34,7 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
             -DCMAKE_C_FLAGS="$f" -DCMAKE_CXX_FLAGS="$f" -DHML_BACKEND=fbdev -DHML_OPCUA=OFF -DHML_TESTS=OFF -DHML_FUZZ=ON
       - name: Build the targets
-        run: cmake --build build --target fuzz_modbus fuzz_fins fuzz_slmp fuzz_s7 fuzz_enip fuzz_lua
+        run: cmake --build build --target fuzz_modbus fuzz_fins fuzz_slmp fuzz_s7 fuzz_enip fuzz_lua fuzz_project
       - name: Corpus of the nights before
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
@@ -47,7 +47,7 @@ jobs:
         run: |
           mkdir -p fuzz-crashes
           failed=""
-          for t in modbus fins slmp s7 enip lua; do
+          for t in modbus fins slmp s7 enip lua project; do
             mkdir -p "fuzz-corpus/$t"
             echo "::group::fuzz_$t"
             if ! "build/bin/fuzz_$t" -max_total_time="$SECONDS_PER_TARGET" -timeout=10 -rss_limit_mb=2048 -print_final_stats=1 \
