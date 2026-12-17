@@ -139,9 +139,26 @@ std::string csv_field(const std::string& s0)
     return out + "\"";
 }
 
+namespace {
+std::atomic<bool>     s_virtual{ false };
+std::atomic<uint32_t> s_virtual_ms{ 0 }, s_virtual_start{ 0 };
+std::atomic<int64_t>  s_virtual_wall{ 0 };
+} // namespace
+
+void use_virtual_clock() { s_virtual_ms = s_virtual_start = millis(); s_virtual = true; }
+void set_virtual_wall_clock(int64_t epoch_ms) { s_virtual_wall = epoch_ms; }
+int64_t virtual_wall_ms()
+{
+    if(!s_virtual || s_virtual_wall == 0) return 0;
+    return s_virtual_wall + static_cast<uint32_t>(s_virtual_ms - s_virtual_start);
+}
+void advance_virtual_clock(uint32_t ms) { s_virtual_ms += ms; }
+bool virtual_clock() { return s_virtual.load(); }
+
 uint32_t millis()
 {
     using namespace std::chrono;
+    if(s_virtual) return s_virtual_ms.load();
     static const auto t0 = steady_clock::now();
     return static_cast<uint32_t>(duration_cast<milliseconds>(steady_clock::now() - t0).count());
 }

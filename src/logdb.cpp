@@ -984,6 +984,7 @@ std::string LogDb::export_path(const std::string& stem) const
 int64_t LogDb::now_ms()
 {
     using namespace std::chrono;
+    if(const int64_t v = virtual_wall_ms()) return v;      // (--check --time: the same records at every run - #800)
     return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
 }
 

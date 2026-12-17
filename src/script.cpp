@@ -270,9 +270,15 @@ struct ScriptEngine::Impl {
         if(v < -1000000 || v > 1000000) return luaL_error(L, "field '%s' is out of bound", key);
         return static_cast<int>(v) - delta;
     }
+    // the time now: --check --time's virtual clock when it runs (the same pictures at every run - #800), else the clock
+    static std::time_t time_now()
+    {
+        const int64_t v = virtual_wall_ms();
+        return v ? static_cast<std::time_t>(v / 1000) : std::time(nullptr);
+    }
     static int l_os_time(lua_State* L)
     {
-        if(lua_isnoneornil(L, 1)) { lua_pushinteger(L, static_cast<lua_Integer>(std::time(nullptr))); return 1; }
+        if(lua_isnoneornil(L, 1)) { lua_pushinteger(L, static_cast<lua_Integer>(time_now())); return 1; }
         luaL_checktype(L, 1, LUA_TTABLE);
         lua_settop(L, 1);
         std::tm tm{};
@@ -298,13 +304,14 @@ struct ScriptEngine::Impl {
     }
     static int l_os_clock(lua_State* L)
     {
+        if(virtual_clock()) { lua_pushnumber(L, static_cast<lua_Number>(millis()) / 1000); return 1; }    // (--check)
         lua_pushnumber(L, static_cast<lua_Number>(std::clock()) / CLOCKS_PER_SEC);
         return 1;
     }
     static int l_os_date(lua_State* L)
     {
         const char* fmt = luaL_optstring(L, 1, "%c");
-        std::time_t t = lua_isnoneornil(L, 2) ? std::time(nullptr) : static_cast<std::time_t>(luaL_checkinteger(L, 2));
+        std::time_t t = lua_isnoneornil(L, 2) ? time_now() : static_cast<std::time_t>(luaL_checkinteger(L, 2));
         bool utc = false;
         if(*fmt == '!') { utc = true; fmt++; }
         std::tm tmv{};
@@ -501,6 +508,15 @@ struct ScriptEngine::Impl {
         };
         for(const luaL_Reg& lib : libs) {
             luaL_requiref(L, lib.name, lib.func, 1);
+            lua_pop(L, 1);
+        }
+        // --check (a virtual clock): math.random the same at every run, as the rest of the pictures of --render (#800) -
+        // Lua seeds it from the time and an address
+        if(virtual_clock()) {
+            lua_getglobal(L, LUA_MATHLIBNAME);
+            lua_getfield(L, -1, "randomseed");
+            lua_pushinteger(L, 1);
+            lua_call(L, 1, 0);
             lua_pop(L, 1);
         }
         // no file access, no loading of (binary) chunks

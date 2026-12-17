@@ -748,8 +748,8 @@ project.json: drivers[0] (plc): map: unknown tag "pressur"
 | Equipment | `equipment` (→ "The equipment of a project"): no `id`, an `id` twice, a tag or a screen that does not exist; advice: a tag no screen shows, a screen without the `running` tag, a `fault` no alarm watches |
 | `runtime:` lines | Warnings and errors the runtime gives when it actually loads the project and builds every screen |
 
-- `--at <ms>`: `--render` draws the picture as it is about that long after the screen is shown (in the middle of an animation. Default 200).
-- `--time "YYYY-MM-DD HH:MM:SS"`: `sys.date` / `sys.time` / `sys.datetime` and the times of alarms (banner, list, history) show this time instead of the clock (two renders that are compared do not differ by it).
+- `--at <ms>`: `--render` draws the picture as it is that long after the screen is shown (in the middle of an animation. Default 200). The check has a clock of its own that moves only as the check goes on: it does not wait that long, and the same project draws the same picture at every run (charts, animations, simulations and `math.random` of the scripts included).
+- `--time "YYYY-MM-DD HH:MM:SS"`: `sys.date` / `sys.time` / `sys.datetime`, the times of alarms (banner, list, history), what the logs record and `os.time` / `os.date` of the scripts are at this time instead of the clock (two renders that are compared do not differ by it).
 - `--json`: the same findings as one JSON object, for a program (an AI that fixes them): `ok`, `problems` (their number), `items` (each with `level` - `problem` or `advice` -, `source` - `check`, `runtime`, `glyph` or `option` -, `file`, `where`, `text` and the `line` as printed) and `rendered` (the pictures written). The exit code is the same.
 - `--render <screen>,<file>`: draws that screen and saves it (can be given more than once). `<screen>+<popup>` means the state with the popup
   open on top of that screen (with only the name of a popup, on top of `start_screen`).
