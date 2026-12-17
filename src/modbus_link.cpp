@@ -557,8 +557,15 @@ private:
 
 std::unique_ptr<ModbusStream> make_udp_stream(const std::string& host, uint16_t port, uint16_t local_port) { return std::make_unique<UdpStream>(host, port, local_port); }
 
+namespace {
+TcpStreamMaker s_tcp_maker;
+} // namespace
+
+void set_tcp_stream_maker(TcpStreamMaker maker) { s_tcp_maker = std::move(maker); }
+
 std::unique_ptr<ModbusStream> make_tcp_stream(const std::string& host, uint16_t port, uint32_t connect_timeout_ms)
 {
+    if(s_tcp_maker) return s_tcp_maker(host, port);
     return std::make_unique<TcpStream>(host, port, connect_timeout_ms);
 }
 

@@ -7,6 +7,7 @@ and UndefinedBehaviorSanitizer see a read past the end, an overflow, a use after
 | target | what |
 | --- | --- |
 | `fuzz_modbus` | Modbus RTU: the length a response announces, the CRC; Modbus ASCII: a line |
+| `fuzz_modbus_tcp` | Modbus TCP, taken by the driver itself (its thread, rounds, writes, transaction ids, a late answer, a gateway's unit) over a stream of the input's bytes (`set_tcp_stream_maker`); the first byte: the requests that get no answer |
 | `fuzz_fins` | FINS/TCP header, node address handshake, FINS response (TCP and UDP), BCD words |
 | `fuzz_slmp` | SLMP 3E / 4E response header, the response, bits |
 | `fuzz_s7` | TPKT, COTP connection confirm and data, S7 answer, setup, read items, write codes |

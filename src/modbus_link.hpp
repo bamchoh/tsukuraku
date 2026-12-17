@@ -8,6 +8,7 @@
 // (serial-to-Ethernet gateways), which is how the tests reach them.
 #pragma once
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -43,6 +44,10 @@ struct SerialSettings {
 };
 
 std::unique_ptr<ModbusStream> make_tcp_stream(const std::string& host, uint16_t port, uint32_t connect_timeout_ms);
+// (the fuzz target of Modbus TCP: tests/fuzz/fuzz_modbus_tcp.cpp) what make_tcp_stream gives instead of a TCP connection,
+// the driver's own code above it. Empty: a TCP connection, as ever. Set before a driver is made, put back after.
+using TcpStreamMaker = std::function<std::unique_ptr<ModbusStream>(const std::string& host, uint16_t port)>;
+void set_tcp_stream_maker(TcpStreamMaker maker);
 std::unique_ptr<ModbusStream> make_serial_stream(const SerialSettings& s);
 // UDP (SLMP, FINS): one write() is one datagram (a whole request); read() hands out the bytes of the datagrams that
 // came, as a stream would. "open" binds a socket of its own to the PLC's address: a new one after a failure, so that a
