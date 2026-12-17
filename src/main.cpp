@@ -87,6 +87,7 @@
 #include "serial_ports.hpp"
 #include "ui.hpp"
 #include "users.hpp"
+#include "background_worker.hpp"
 #include "util.hpp"
 
 namespace {
@@ -189,6 +190,7 @@ int run_check(const std::string& project_path, const std::vector<Render>& render
     std::vector<hml::CheckProblem> problems = hml::check_project(project_path, &screen_names, &sys_uses, &advice);
     hml::set_log_quiet(true);
     hml::set_log_sink(check_log_sink);
+    hml::use_virtual_clock();                                // (the pictures of --render the same at every run: #800)
     bool loaded = hml::project().load(project_path);
     int rendered = 0;
     std::vector<std::string> notes, glyphs;
@@ -246,7 +248,8 @@ int run_check(const std::string& project_path, const std::vector<Render>& render
         for(hml::CheckProblem& p : hml::guarded_sys_writes(sys_uses, [](const std::string& t) { const hml::Tag* g = hml::tags().find(t); return g && g->guarded(); }))
             problems.push_back(std::move(p));
         auto settle = [&](int passes) {
-            for(int i = 0; i < passes; i++) { hml::tags().dispatch(false); lv_timer_handler(); hml::sleep_ms(5); }
+            // (what the widgets that read a log asked the worker for is in before the clock moves: the same at every run)
+            for(int i = 0; i < passes; i++) { hml::tags().dispatch(false); lv_timer_handler(); hml::BackgroundWorker::get().wait_idle(); hml::advance_virtual_clock(5); }
         };
         // (--usability: the widgets are remembered with their place in the JSON as they are built)
         if(usability) hml::UsabilityPass::start();
@@ -596,6 +599,7 @@ int main(int argc, char** argv)
             const std::time_t t = v ? hml::parse_local_time(v) : -1;
             if(t <= 0) { std::fprintf(stderr, "--time: \"%s\" is not YYYY-MM-DD HH:MM:SS\n", v ? v : ""); return 1; }
             hml::pin_clock(t);
+            hml::set_virtual_wall_clock(static_cast<int64_t>(t) * 1000);     // (the logs: only with the virtual clock of --check)
             // the alarms at that time too: a banner or a list showed the real time of the render (#560)
             hml::alarms().set_clock([t] { return static_cast<int64_t>(t) * 1000; });
         }

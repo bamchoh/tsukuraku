@@ -32,6 +32,15 @@ double shown_number(double v);
 double float32_number(float f);
 uint32_t millis();                 // monotonic, wraps after ~49 days (only differences are used)
 void     sleep_ms(uint32_t ms);
+// hml_runtime --check: millis() is a clock of its own from then on, moved only by advance_virtual_clock - what a screen
+// shows after a time (a chart's samples, an animation, a simulated value) is the same at every run (#800).
+void     use_virtual_clock();
+void     advance_virtual_clock(uint32_t ms);
+bool     virtual_clock();             // use_virtual_clock() was called
+// --check --time: the time of day the virtual clock starts at (ms since 1970) - what the logs record (LogDb::now_ms) is
+// that and the virtual time since. virtual_wall_ms(): 0 without both.
+void     set_virtual_wall_clock(int64_t epoch_ms);
+int64_t  virtual_wall_ms();
 
 enum class LogLevel { Info, Warn, Error };
 void log(LogLevel level, const std::string& msg);
