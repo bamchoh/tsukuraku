@@ -21,6 +21,7 @@ add_executable(hml_tests
   fuzz/fuzz_slmp.cpp
   fuzz/fuzz_modbus.cpp
   fuzz/fuzz_lua.cpp
+  fuzz/fuzz_project.cpp
   lvgl_fixture.cpp
   test_util.cpp
   test_jsonutil.cpp

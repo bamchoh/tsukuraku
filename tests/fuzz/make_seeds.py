@@ -145,12 +145,42 @@ def lua():
     return out
 
 
+def project():
+    """The projects of projects/ (with plc_check/), of tests/compare/ and the skill's example, each project.json with its
+    screen files written into it ("screens": [ { ... } ]): the target has only the one file. The whole input is the file."""
+    files = sorted(glob.glob(os.path.join(ROOT, 'projects', '*', 'project.json')) +
+                   glob.glob(os.path.join(ROOT, 'projects', 'plc_check', '*', 'project.json')) +
+                   glob.glob(os.path.join(ROOT, 'tests', 'compare', '*', 'project.json')) +
+                   [os.path.join(ROOT, 'tools', 'skill', 'hml-screens', 'examples', 'project.json')])
+    out = {}
+    for f in files:
+        here = os.path.dirname(f)
+        try:
+            p = json.load(open(f, encoding='utf-8'))
+        except (OSError, ValueError, UnicodeDecodeError):
+            continue
+        screens = []
+        for s in p.get('screens', []):
+            if isinstance(s, str):
+                try:
+                    s = json.load(open(os.path.join(here, s), encoding='utf-8'))
+                except (OSError, ValueError, UnicodeDecodeError):
+                    continue
+            screens.append(s)
+        p['screens'] = screens
+        name = os.path.relpath(here, ROOT).replace(os.sep, '-').replace('projects-', '').replace('tests-compare-', 'compare-')
+        name = name.replace('tools-skill-hml-screens-examples', 'skill-example')
+        out[name] = json.dumps(p, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+    return out
+
+
 def adu_hex(b):
     return ''.join('%02X' % x for x in b)
 
 
 def main():
-    for target, seeds in (('s7', s7()), ('enip', enip()), ('fins', fins()), ('slmp', slmp()), ('modbus', modbus()), ('lua', lua())):
+    for target, seeds in (('s7', s7()), ('enip', enip()), ('fins', fins()), ('slmp', slmp()), ('modbus', modbus()), ('lua', lua()),
+                          ('project', project())):
         d = os.path.join(HERE, 'corpus', target)
         os.makedirs(d, exist_ok=True)
         for name, data in seeds.items():

@@ -16,6 +16,7 @@ int hml_fuzz_fins(const uint8_t* data, size_t size);
 int hml_fuzz_slmp(const uint8_t* data, size_t size);
 int hml_fuzz_modbus(const uint8_t* data, size_t size);
 int hml_fuzz_lua(const uint8_t* data, size_t size);
+int hml_fuzz_project(const uint8_t* data, size_t size);
 
 namespace {
 
@@ -54,4 +55,10 @@ TEST_CASE("fuzz targets: Lua - its seeds and the inputs that once broke it go th
 {
     hmltest::Runtime rt;                         // (LVGL and the UI the scripts reach: goto_screen, back, call)
     CHECK(run_inputs("lua", hml_fuzz_lua) > 0);
+}
+
+TEST_CASE("fuzz targets: project.json - its seeds and the inputs that once broke it go through again (#798)")
+{
+    hmltest::Runtime rt;                         // (LVGL and the UI the screens are built on)
+    CHECK(run_inputs("project", hml_fuzz_project) > 0);
 }

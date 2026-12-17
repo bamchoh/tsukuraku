@@ -1,0 +1,11 @@
+# The checks of UndefinedBehaviorSanitizer not made in LVGL's code in the fuzz build (tests/fuzz/CMakeLists.txt): each
+# undefined by the C standard, done as meant by clang and gcc, and met by the seeds (the projects of projects/).
+
+# lv_roller.c: where the selected text is drawn - a negative offset shifted left (every roller).
+[shift-base]
+src:*/widgets/roller/lv_roller.c
+
+# lv_chart.c, a bar chart: the height of a point with no value (LV_CHART_POINT_NONE, INT32_MAX) is worked out before the
+# point is skipped, and overflows (lcd35's bar chart before its points are filled). Only the bars: the lines stay checked.
+[signed-integer-overflow]
+fun:draw_series_bar
