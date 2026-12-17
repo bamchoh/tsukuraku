@@ -15,6 +15,7 @@ int hml_fuzz_enip(const uint8_t* data, size_t size);
 int hml_fuzz_fins(const uint8_t* data, size_t size);
 int hml_fuzz_slmp(const uint8_t* data, size_t size);
 int hml_fuzz_modbus(const uint8_t* data, size_t size);
+int hml_fuzz_modbus_tcp(const uint8_t* data, size_t size);
 int hml_fuzz_lua(const uint8_t* data, size_t size);
 int hml_fuzz_project(const uint8_t* data, size_t size);
 
@@ -61,4 +62,10 @@ TEST_CASE("fuzz targets: project.json - its seeds and the inputs that once broke
 {
     hmltest::Runtime rt;                         // (LVGL and the UI the screens are built on)
     CHECK(run_inputs("project", hml_fuzz_project) > 0);
+}
+
+TEST_CASE("fuzz targets: Modbus TCP - its seeds and the inputs that once broke it go through again (#798)")
+{
+    hmltest::Runtime rt;                         // (the tag store the driver reads into)
+    CHECK(run_inputs("modbus_tcp", hml_fuzz_modbus_tcp) > 0);
 }

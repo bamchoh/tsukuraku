@@ -102,6 +102,32 @@ def modbus():
     return out
 
 
+def modbus_tcp():
+    """Answers to the requests of fuzz_modbus_tcp's driver, in its order: one round reads holding 0 (u16), 1 (s16),
+    2 (u32), 4 (float), coil 3, discrete 0, input 7 (s32), unit 2's holding 0. The first byte: the requests that get no
+    answer (bit k: request k % 8)."""
+    def mbap(tid, unit, pdu):
+        return struct.pack('>HHHB', tid, 0, len(pdu) + 1, unit) + pdu
+    reads = [(1, b'\x03\x02\x04\xd2'), (1, b'\x03\x02\xff\xfe'), (1, b'\x03\x04\x00\x01\x00\x02'),
+             (1, b'\x03\x04\x00\x00\x3f\xc0'), (1, b'\x01\x01\x01'), (1, b'\x02\x01\x00'),
+             (1, b'\x04\x04\xff\xff\xff\xfe'), (2, b'\x03\x02\x00\x07')]
+
+    def rounds(n, change=None):
+        out, tid = b'', 1
+        for _ in range(n):
+            for i, (unit, pdu) in enumerate(reads):
+                if change and i in change:
+                    pdu = change[i]
+                out += mbap(tid, unit, pdu)
+                tid += 1
+        return out
+    return {'round': b'\x00' + rounds(1), 'rounds': b'\x00' + rounds(3),
+            'exception': b'\x00' + rounds(2, {0: b'\x83\x02', 4: b'\x81\x01'}),
+            'gateway': b'\x00' + rounds(2, {7: b'\x83\x0b'}),
+            'short': b'\x00' + rounds(1, {2: b'\x03\x02\x00\x01'}),
+            'late': b'\x01' + rounds(2)}
+
+
 def lua():
     """The Lua code of the projects (scripts/*.lua and every "code" of project.json and the screens), and a few lines
     that reach each function of the sandbox. The whole input is the code."""
@@ -179,7 +205,7 @@ def adu_hex(b):
 
 
 def main():
-    for target, seeds in (('s7', s7()), ('enip', enip()), ('fins', fins()), ('slmp', slmp()), ('modbus', modbus()), ('lua', lua()),
+    for target, seeds in (('s7', s7()), ('enip', enip()), ('fins', fins()), ('slmp', slmp()), ('modbus', modbus()), ('modbus_tcp', modbus_tcp()), ('lua', lua()),
                           ('project', project())):
         d = os.path.join(HERE, 'corpus', target)
         os.makedirs(d, exist_ok=True)
