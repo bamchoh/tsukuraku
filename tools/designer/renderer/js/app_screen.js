@@ -182,9 +182,17 @@ Object.assign(App, {
     }
     bar.append(U.el('button', { class: 'stab-add', title: 'New screen', onclick: () => this.newScreen() }, '+'));
   },
+  // A screen's name is its file name: letters, digits, _ and - only. Other letters were turned into _ without a word
+  // ("タンク監視" became "_____"): refused here, with what can be used.
+  screenNameOk(n) {
+    if (/^[A-Za-z0-9_\-]*$/.test(String(n).trim())) return true;
+    this.toast(I18N.t('A screen name is letters A-Z, digits, _ and - (it is the file name): left as it was'), 4000);
+    return false;
+  },
   // a new screen, on the template chosen in the Screens tab (as its "Add screen" does)
   async newScreen() {
     const n = await this.prompt('New screen name', 'screen' + (M.st.screens.length + 1));
+    if (n && !this.screenNameOk(n)) return;
     if (n && !M.addScreen(n, Panels.newScreenTemplate || '')) this.toast('name already used or invalid', 2500);
   },
   closeTab(file) {
