@@ -2739,6 +2739,25 @@
     M.undo(); App.doRefresh(); await settle();
   });
 
+  await test('Ctrl+Z / Ctrl+Y in a field after Enter undo and redo the edit; while typing they undo the typing', async () => {
+    Panels.showView('screen');
+    clickAt('1');
+    App.doRefresh(); await settle();
+    const x0 = M.selected().x;
+    const field = () => document.querySelector('#props [data-fk$=".x"]');
+    let f = field(); f.focus(); f.select();
+    await realType('217'); await realKey('Enter'); await settle();
+    eq(M.selected().x, 217, 'taken');
+    await realKey('z', 'ctrl'); await settle();
+    eq(M.selected().x, x0, 'Ctrl+Z in the field: the edit undone');
+    await realKey('y', 'ctrl'); await settle();
+    eq(M.selected().x, 217, 'Ctrl+Y: done again');
+    f = field(); f.focus();
+    await realType('9'); await realKey('z', 'ctrl'); await settle();
+    eq([M.selected().x, field().value], [217, '217'], 'typing: only the typing undone');
+    M.undo(); App.doRefresh(); await settle();
+  });
+
   await test('what is being typed is taken before every command that reads the project: each kind of field, each command (review 5 D-U1)', async () => {
     const MARK = '90817';
     const hasIt = () => JSON.stringify([M.st.project, M.st.screens.map(s => s.data)]).includes(MARK);

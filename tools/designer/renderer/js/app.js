@@ -166,6 +166,10 @@ const App = {
     q('t-in').onclick = () => { const p = M.st.sel; if (!p || !p.length) return; M.reparentWidget(p, 'in', drawnIn(p, p.slice(0, -1).concat(p[p.length - 1] - 1))); };
     q('t-out').onclick = () => { const p = M.st.sel; if (!p || p.length < 2) return; M.reparentWidget(p, 'out', drawnIn(p, p.slice(0, -2))); };
     document.addEventListener('keydown', e => this.onKey(e));
+    // a field being typed in: since its focus, its last change taken, or an undo (for Ctrl+Z: see fieldAtRest)
+    document.addEventListener('focusin', e => { if (e.target) e.target.hdTyped = false; }, true);
+    document.addEventListener('change', e => { if (e.target) e.target.hdTyped = false; }, true);
+    document.addEventListener('input', e => { if (e.target) e.target.hdTyped = true; }, true);
     // Text with letters typed, pasted or from an IME into a number field: the browser empties the field and says nothing,
     // and an empty field reads as "cleared" (a widget's x jumped to 0). Not let in, in every number field of the page.
     document.addEventListener('beforeinput', e => {
@@ -538,7 +542,7 @@ const App = {
   },
 
   SHORTCUTS: [
-    ['Ctrl+N / Ctrl+O / Ctrl+S', 'New / open / save (Ctrl+Shift+S: save as)'], ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
+    ['Ctrl+N / Ctrl+O / Ctrl+S', 'New / open / save (Ctrl+Shift+S: save as)'], ['Ctrl+Z / Ctrl+Y', 'Undo / redo (in a field too, once what is typed is taken)'],
     ['Ctrl+1 … Ctrl+9', 'Screen editor, tags, drivers, scripts, logs, users, recipes, texts, project settings'], ['Ctrl+Tab / Ctrl+Shift+Tab', 'Next / previous screen tab'],
     ['Drag on the background', 'Select the widgets inside the rectangle'], ['Shift + drag on a panel', 'Select the widgets of the panel inside the rectangle'], ['Right click', 'Menu: copy, paste, order …'],
     ['Ctrl+click, Shift+click', 'Add a widget to the selection, or take it out'], ['Ctrl+A', 'Select everything in the same panel'],
@@ -598,6 +602,12 @@ const App = {
   command(fn) { this.takeTyped(); return fn(); },
 
   // ---- keyboard ----------------------------------------------------------
+  fieldAtRest(t) {
+    if (!t || t.isContentEditable) return false;
+    if (t.tagName === 'SELECT') return true;
+    if (t.tagName === 'INPUT' && ['checkbox', 'radio', 'color', 'range', 'button'].includes(t.type)) return true;
+    return (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') && !t.hdTyped;
+  },
   onKey(e) {
     const inInput = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
     const ctrl = e.ctrlKey || e.metaKey;
@@ -630,8 +640,11 @@ const App = {
     if (e.key === 'F1') { e.preventDefault(); this.command(() => this.shortcutsDialog()); return; }
     if (ctrl && e.key.toLowerCase() === 'n') { e.preventDefault(); this.command(() => this.newProjectDialog()); return; }
     if (ctrl && /^[123456789]$/.test(e.key)) { e.preventDefault(); this.command(() => Panels.showView(['screen', 'tags', 'drivers', 'scripts', 'logs', 'users', 'recipes', 'texts', 'project'][Number(e.key) - 1])); return; }
-    if (ctrl && e.key.toLowerCase() === 'z' && !inInput) { e.preventDefault(); if (e.shiftKey) M.redo(); else M.undo(); return; }
-    if (ctrl && e.key.toLowerCase() === 'y' && !inInput) { e.preventDefault(); M.redo(); return; }
+    // Ctrl+Z / Ctrl+Y in a field: what is being typed there is undone by the field itself; when nothing is (a select, a
+    // check box, a text as it was taken - after Enter) the edit is undone, as on the canvas (it did nothing there)
+    const editKeys = !inInput || this.fieldAtRest(e.target);
+    if (ctrl && e.key.toLowerCase() === 'z' && editKeys) { e.preventDefault(); if (e.shiftKey) M.redo(); else M.undo(); return; }
+    if (ctrl && e.key.toLowerCase() === 'y' && editKeys) { e.preventDefault(); M.redo(); return; }
     if (inInput || Panels.view !== 'screen') return;   // widget shortcuts only act on the canvas
     // Ctrl + / Ctrl - / Ctrl 0: the canvas, not the whole window (as Ctrl + wheel over the canvas)
     if (ctrl && (e.key === '+' || e.key === '=' || e.key === ';')) { e.preventDefault(); this.zoom(M.st.zoom * 1.25); return; }
