@@ -293,6 +293,31 @@
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
+  await test('in a flex panel a drag puts the widget before another one (a line shows where); out of the panel it says how', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_flex_order');
+    const idx = M.st.cur;
+    M.mutate(() => { M.screen().children = [{ type: 'panel', x: 40, y: 40, w: 500, h: 80, flex: 'row', children: [
+      { type: 'button', text: 'A', w: 100, h: 40 }, { type: 'button', text: 'B', w: 100, h: 40 }, { type: 'button', text: 'C', w: 100, h: 40 }] }]; });
+    App.doRefresh(); await frame();
+    const order = () => M.get([0]).children.map(w => w.text).join('');
+    const c = el('0.2').getBoundingClientRect(), a = el('0.0').getBoundingClientRect();
+    mouse(el('0.2'), 'mousedown', c.left + 10, c.top + 10);
+    mouse(document, 'mousemove', a.left + 5, a.top + 10); await frame();
+    eq(document.querySelectorAll('.hd-insert').length, 1, 'a line where it goes');
+    mouse(document, 'mouseup', a.left + 5, a.top + 10); await frame();
+    eq(order(), 'CAB', 'C before A');
+    eq(document.querySelectorAll('.hd-insert').length, 0, 'the line goes');
+    App.doRefresh(); await frame();
+    const b = el('0.1').getBoundingClientRect(), p = el('0').getBoundingClientRect();
+    mouse(el('0.1'), 'mousedown', b.left + 10, b.top + 10);
+    mouse(document, 'mousemove', p.left + 10, p.bottom + 80); await frame();
+    mouse(document, 'mouseup', p.left + 10, p.bottom + 80); await frame();
+    eq(order(), 'CAB', 'out of the panel: it stays');
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
+  });
+
   await test('a rectangle dragged on the background selects the widgets it touches', async () => {
     const a = el('1').getBoundingClientRect(), b = el('2').getBoundingClientRect();
     const x0 = a.left + 10, y0 = a.bottom + 3;                              // on the background, just below the first panel
