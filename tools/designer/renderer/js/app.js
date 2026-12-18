@@ -166,6 +166,19 @@ const App = {
     q('t-in').onclick = () => { const p = M.st.sel; if (!p || !p.length) return; M.reparentWidget(p, 'in', drawnIn(p, p.slice(0, -1).concat(p[p.length - 1] - 1))); };
     q('t-out').onclick = () => { const p = M.st.sel; if (!p || p.length < 2) return; M.reparentWidget(p, 'out', drawnIn(p, p.slice(0, -2))); };
     document.addEventListener('keydown', e => this.onKey(e));
+    // Text with letters typed, pasted or from an IME into a number field: the browser empties the field and says nothing,
+    // and an empty field reads as "cleared" (a widget's x jumped to 0). Not let in, in every number field of the page.
+    document.addEventListener('beforeinput', e => {
+      const f = e.target;
+      if (!f || f.tagName !== 'INPUT' || f.type !== 'number') return;
+      const t = e.data != null ? e.data : e.dataTransfer ? e.dataTransfer.getData('text') : '';
+      if (!t || !/[^0-9eE+\-.]/.test(t)) return;
+      e.preventDefault();
+      // (full-width digits of a Japanese IME: put in as the same number)
+      const half = t.replace(/[０-９．－＋]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[ー−]/g, '-');
+      if (!/[^0-9eE+\-.]/.test(half)) document.execCommand('insertText', false, half);
+      else this.toast(I18N.t('Not a number: left as it was'), 2500);
+    }, true);
     // every button of the toolbar is a command: what is being typed is taken before it runs (see takeTyped)
     document.addEventListener('click', e => { if (e.target && e.target.closest && e.target.closest('#toolbar button, #more-menu button, #center-tabs button, #left-tabs button, #status-prob')) this.takeTyped(); }, true);
     // while a box is open the focus stays in it
@@ -208,6 +221,7 @@ const App = {
     if (path && (await this.open(path))) return;
     M.newProject('New HMI', 800, 480); M.markClean(); this.base = ''; this.second = false; this.stamp = null; this.declined = null; this.halfSaved = null;
     this.doRefresh();
+    setTimeout(() => this.zoomFit(), 50);          // (the whole screen in view, as after New and Open: at 100 % its right side was cut)
     if (path) await this.notice('The project cannot be opened', path + '\n\n' + I18N.t(this.openError));
     await this.offerRecovery();
   },
@@ -305,10 +319,29 @@ const App = {
     let cx = W / 2, cy = H / 2;
     if (r > l && b > t && z > 0) { cx = ((l + r) / 2 - c.left) / z; cy = ((t + b) / 2 - c.top) / z; }
     const w0 = M.newWidget(type), ww = typeof w0.w === 'number' ? w0.w : 120, hh = typeof w0.h === 'number' ? w0.h : 40;
-    let x = Math.round(cx - ww / 2), y = Math.round(cy - hh / 2);
-    const taken = (px, py) => (scr.children || []).some(o => o && o.x === px && o.y === py);
-    for (let i = 0; i < 12 && taken(x, y); i++) { x += 16; y += 16; }
-    x = Math.max(0, Math.min(x, Math.max(0, W - ww))); y = Math.max(0, Math.min(y, Math.max(0, H - hh)));
+    const fit = (px, py) => [Math.max(0, Math.min(px, Math.max(0, W - ww))), Math.max(0, Math.min(py, Math.max(0, H - hh)))];
+    let [x, y] = fit(Math.round(cx - ww / 2), Math.round(cy - hh / 2));
+    // A spot where it covers nothing that is drawn, the nearest to the middle of the view: it was put in the middle,
+    // over what was there. (A panel with widgets in it is ground, the widgets in it are not; what the device does not
+    // show now is not drawn either.) None: the middle, as before.
+    const obstacles = [...document.querySelectorAll('#canvas [data-path]')].filter(e => e.dataset.path !== '' &&
+      !e.querySelector('[data-path]') && !e.matches('.lv-hidden, .lv-cond-hidden, .lv-keyboard, .hd-ghost')).map(e => {
+      const q = e.getBoundingClientRect();
+      return { l: (q.left - c.left) / z, t: (q.top - c.top) / z, r: (q.right - c.left) / z, b: (q.bottom - c.top) / z };
+    });
+    const free = (px, py) => !obstacles.some(o => px < o.r + 4 && px + ww > o.l - 4 && py < o.b + 4 && py + hh > o.t - 4);
+    if (!free(x, y)) {
+      const vl = Math.max(0, (l - c.left) / z), vt = Math.max(0, (t - c.top) / z), vr = Math.min(W, (r - c.left) / z), vb = Math.min(H, (b - c.top) / z);
+      let best = null;
+      for (let py = Math.ceil(vt / 8) * 8; py + hh <= vb; py += 8)
+        for (let px = Math.ceil(vl / 8) * 8; px + ww <= vr; px += 8) {
+          if (!free(px, py)) continue;
+          const d = (px + ww / 2 - cx) ** 2 + (py + hh / 2 - cy) ** 2;
+          if (!best || d < best.d) best = { x: px, y: py, d };
+        }
+      if (best) { x = best.x; y = best.y; }
+      else { const taken = (px, py) => (scr.children || []).some(o => o && o.x === px && o.y === py); for (let i = 0; i < 12 && taken(x, y); i++) { x += 16; y += 16; } [x, y] = fit(x, y); }
+    }
     M.addWidget(type, M.st.sel, { x: Canvas.snapGrid(x), y: Canvas.snapGrid(y) });
   },
 

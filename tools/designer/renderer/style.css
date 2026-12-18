@@ -48,7 +48,9 @@ h4 { margin: 8px 0 4px; font-size: 14px; color: var(--dim); }
 #toolbar > button, #toolbar > label, #toolbar > select, #toolbar > #zoom-label { flex: none; white-space: nowrap; }
 /* (the title takes what is left, and nothing more: the line breaks only when the buttons themselves do not fit) */
 #toolbar > .grow { flex: 0 0 0; }
-#toolbar > #title-label { flex: 1 1 0; min-width: 0; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* (but not below a width where it can be read: "N..." looked like a broken button - then it goes to the next line with
+   the buttons after it) */
+#toolbar > #title-label { flex: 1 1 0; min-width: 14em; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #toolbar { flex-wrap: wrap; row-gap: 4px; }
 .narrow-only { display: none; }
 /* A narrow window: one row still. The project's name goes (the status bar has the path), the word
@@ -120,11 +122,14 @@ h4 { margin: 8px 0 4px; font-size: 14px; color: var(--dim); }
 
 .palette { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 /* (after the rules they change) A narrow window (a laptop): the side panels give room to the canvas. The palette goes to one column of names. */
-@media (max-width: 1360px) { #left { width: 230px; } #right { width: 290px; } }
+/* (one column from here: in two, the names were cut - "Slid..." / "Num...", "スライ..." / "数値..." could not be told apart) */
+@media (max-width: 1360px) { #left { width: 230px; } #right { width: 290px; } .palette { grid-template-columns: 1fr; } }
 @media (max-width: 1120px) { #left { width: 190px; } #right { width: 260px; } .palette { grid-template-columns: 1fr; } }
 .pal-title { margin: 12px 0 6px; font-size: 12px; color: var(--dim); font-weight: 600; }
-button.pal { display: flex; align-items: center; gap: 8px; padding: 0 8px; height: 34px; text-align: left; overflow: hidden; }
-button.pal > .pal-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* (a name that does not fit goes on a second line: "Numeric display" and "Password input" were cut even at 1920 px) */
+button.pal { display: flex; align-items: center; gap: 8px; padding: 2px 8px; min-height: 34px; text-align: left; overflow: hidden; }
+button.pal > .pal-name { overflow: hidden; min-width: 0; line-height: 1.2; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 button.pal > .tr-icon { flex: none; width: 20px; font-size: 16px; line-height: 1; color: var(--fg); opacity: .85; }
 button.pal[hidden] { display: none; }
 #pal-filter { width: 100%; margin: 2px 0 4px; padding: 5px 8px; }
