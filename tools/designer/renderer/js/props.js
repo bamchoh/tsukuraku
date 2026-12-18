@@ -166,7 +166,7 @@ const Props = {
         onchange: e => { try { this.setVal(obj, k, e.target.value.trim() === '' ? undefined : U.parseJson(e.target.value)); } catch (err) { App.toast('JSON: ' + err.message); } } }));
       default: if (f.list) attrs.list = f.list;   // (suggestions: the functions of a call ...)
         return U.el('input', Object.assign(attrs, { type: 'text', value: v === undefined ? '' : v, placeholder: f.placeholder ? I18N.t(f.placeholder) : attrs.placeholder,
-        oninput: e => this.live(st, obj, k, e.target.value), onchange: e => this.commit(st, obj, k, e.target.value) }));
+        oninput: e => this.live(st, obj, k, e.target.value), onchange: e => this.commit(st, obj, k, f.forTag !== undefined ? M.valueForTag(f.forTag, e.target.value) : e.target.value) }));
     }
   },
 
@@ -671,7 +671,8 @@ const Props = {
       const del = U.el('button', { class: 'mini danger', title: 'remove this action', onclick: () => commit(() => acts.splice(i, 1)) }, '×');
       const up = U.el('button', { class: 'mini', title: 'earlier', disabled: i === 0, onclick: () => commit(() => acts.splice(i - 1, 0, acts.splice(i, 1)[0])) }, '↑');
       const head = U.el('div', { class: 'row act-head' }, U.el('span', { class: 'act-no' }, String(i + 1)), sel, acts.length > 1 ? up : null, del);
-      const fields = (SCHEMA.actions[a.action] || []).map(f =>
+      // (the value a "set" writes: kept as the tag takes it - false, 0 as a bool and a number, not as text)
+      const fields = (SCHEMA.actions[a.action] || []).map(f => a.action === 'set' && f.k === 'value' ? Object.assign({}, f, { forTag: a.tag || '' }) : f).map(f =>
         U.el('div', { class: 'row sub' + (f.t === 'tagvalues' ? ' tv' : '') }, U.el('label', { title: f.k + (f.hint ? '\n' + I18N.t(f.hint) : '') }, I18N.label(f.k)), this.editor(a, f.k, f, fk + '.' + i)));
       return U.el('div', { class: 'act-card' }, head, ...fields);
     });

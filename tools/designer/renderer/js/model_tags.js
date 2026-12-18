@@ -178,6 +178,17 @@ Object.assign(M, {
   },
   validTagName(n) { return /^[A-Za-z_][A-Za-z0-9_]*$/.test(String(n || '')); },
   // -> places changed, or -1 when the name is not a tag name (nothing changes)
+  // A value typed for a tag, as the tag takes it: a bool tag true / false (from true, on, 1 / false, off, 0), a number
+  // tag a number. What does not read as one stays the text it is (the problems list says so), as does it for a text tag
+  // or a tag that is not in the list.
+  valueForTag(tag, s) {
+    const t = (this.st.project.tags || []).find(x => x && x.name === tag), type = t && (t.type || 'float');
+    const v = String(s), low = v.trim().toLowerCase();
+    if (v.trim() === '') return '';
+    if (type === 'bool') return ['true', 'on', '1'].includes(low) ? true : ['false', 'off', '0'].includes(low) ? false : v;
+    if (type === 'int' || type === 'float') return Number.isFinite(Number(v.trim())) ? Number(v.trim()) : v;
+    return v;
+  },
   renameTag(i, name) {
     const tags = this.st.project.tags, t = tags[i];
     name = String(name || '').trim();

@@ -4474,3 +4474,13 @@ test('points: add, remove (not below 2 / 3), the box takes the points in, one un
   assert.equal(M.get([0]).points.length, 3);
   assert.equal(M.hasPoints({ type: 'shape', shape: 'rect' }), false);
 });
+
+test('a set value is kept as its tag takes it; what the tag cannot hold is a problem', () => {
+  const { M } = load();
+  M.newProject('T');
+  M.mutate(() => { M.st.project.tags = [{ name: 'run', type: 'bool' }, { name: 'sp', type: 'float' }, { name: 'msg', type: 'string' }]; });
+  deq([M.valueForTag('run', 'false'), M.valueForTag('run', 'ON'), M.valueForTag('sp', ' 12.5'), M.valueForTag('sp', 'abc'), M.valueForTag('msg', '0'), M.valueForTag('nosuch', '1')],
+      [false, true, 12.5, 'abc', '0', '1']);
+  M.mutate(() => { M.screen().children = [{ type: 'button', on_click: [{ action: 'set', tag: 'sp', value: 'abc' }, { action: 'set', tag: 'run', value: 'maybe' }, { action: 'set', tag: 'run', value: 'false' }, { action: 'set', tag: 'sp', value: '3' }] }]; });
+  deq(M.problems().map(p => p.text).filter(x => /^set: /.test(x)), ['set: "abc" is not a number ("sp" is float)', 'set: "maybe" is not true or false ("run" is bool)']);
+});
