@@ -114,6 +114,22 @@
     ok((M.get([2]).y || 0) !== y0, 'moved down');
   });
 
+  await test('with a grid: an arrow goes to the next line of it, Shift 1 px; Ctrl+D puts the copy one grid away', async () => {
+    const g0 = Canvas.grid;
+    Canvas.grid = 8;
+    clickAt('1');
+    M.mutate(() => { M.get([1]).x = 298; M.get([1]).y = 100; }); App.doRefresh(); await frame();
+    key('ArrowRight'); eq(M.get([1]).x, 304, 'to the next line');
+    key('ArrowRight'); eq(M.get([1]).x, 312);
+    key('ArrowRight', { shiftKey: true }); eq(M.get([1]).x, 313, 'Shift: 1 px');
+    key('ArrowUp'); eq(M.get([1]).y, 96, 'up to the line before');
+    const n = M.screen().children.length;
+    key('d', { ctrlKey: true });
+    eq([M.screen().children.length, M.selected().x, M.selected().y], [n + 1, 321, 104], 'the copy one grid away');
+    for (let i = 0; i < 6; i++) M.undo();
+    Canvas.grid = g0; App.doRefresh(); await frame();
+  });
+
   await test('keyboard: copy, paste onto another screen, arrows, duplicate, delete', async () => {
     ok(M.st.screens.length > 1, 'the demo has several screens');
     clickAt('1'); clickAt('2', { ctrlKey: true });
