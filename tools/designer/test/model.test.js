@@ -2269,6 +2269,20 @@ test('skill: the widget reference is what schema.js says, and the example uses o
   screens.forEach(s => visit(s, true));
 });
 
+test('M.screenRefs: the places that open a screen or build on it', () => {
+  const { M } = load();
+  M.newProject('T');
+  M.addScreen('settings'); M.addScreen('other');
+  M.mutate(() => {
+    M.st.screens[0].data.children = [{ type: 'button', on_click: [{ action: 'popup', screen: 'settings' }] }, { type: 'button', on_click: { action: 'goto', screen: 'other' } }];
+    M.st.screens[2].data.template = 'settings';
+    M.st.project.schedules = [{ name: 's', at: '08:00', do: { action: 'goto', screen: 'settings' } }];
+  });
+  assert.equal(M.screenRefs('settings'), 3);
+  assert.equal(M.screenRefs('other'), 1);
+  assert.equal(M.screenRefs('main'), 0);
+});
+
 test('M animate: what is wrong in an animation is a problem', () => {
   const { M } = load();
   M.newProject('T', 800, 480);

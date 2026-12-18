@@ -474,6 +474,26 @@
     eq(M.st.undo.length, 0, 'selecting is not an undo step');
   });
 
+  await test('deleting a screen that a button opens says how many places open it', async () => {
+    const cur = M.st.cur;
+    M.addScreen('ui_del_refs');
+    const idx = M.st.cur;
+    M.selectScreen(cur);
+    M.mutate(() => { M.screen().children.push({ type: 'button', x: 0, y: 0, w: 10, h: 10, on_click: [{ action: 'popup', screen: 'ui_del_refs' }] }); });
+    document.querySelector('[data-tab="screens"]').click(); await frame();
+    const ask = App.ask;
+    let q = '';
+    App.ask = async t => { q = I18N.t(t); return false; };
+    try {
+      const row = [...document.querySelectorAll('#tab-screens .item')].find(r => r.textContent.includes('ui_del_refs'));
+      row.querySelector('button.danger').click(); await frame();
+      ok(/\b1\b/.test(q) && q.includes('ui_del_refs'), 'the question names one place: ' + q);
+      ok(M.screenNames().includes('ui_del_refs'), 'kept (answered no)');
+    } finally { App.ask = ask; document.querySelector('[data-tab="widgets"]').click(); }
+    M.mutate(() => { M.screen().children.pop(); });
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
+  });
+
   await test('a widget pasted into a small panel is moved inside it (it was pasted at its x 600, cut and not seen)', async () => {
     Panels.showView('screen');
     const cur = M.st.cur;
