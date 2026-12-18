@@ -1461,6 +1461,28 @@ TEST_CASE("check: inc / dec / toggle of a tag its device does not read back (\"w
     CHECK_FALSE(has(lines, "children[0]"));             // (a tag it reads and writes, a tag of the HMI, a "set" of the "wo" one)
 }
 
+TEST_CASE("check: the colours of a widget and of its styles - one the runtime cannot read is said")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "tags": [], "screens": [ "screens/a.json" ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [
+      { "type": "label", "text": "ok", "style": { "bg_color": "#fff", "text_color": "red", "border_color": "#123456" } },
+      { "type": "label", "text": "x", "style": { "bg_color": "lightblue" }, "style_pressed": { "text_color": "#12" } },
+      { "type": "meter", "needle_color": 7, "style": { "bg_color": "none" } },
+      { "type": "shape", "fill": "#zzz", "style": { "border_color": "none" } } ] })json");
+    const auto lines = p.check();
+    for(const auto& l : lines) MESSAGE(l);
+    const std::string hint = " is not a colour (\"#rrggbb\", \"#rgb\" or a palette name)";
+    CHECK(has(lines, "children[1] (label): style.bg_color: \"lightblue\"" + hint));
+    CHECK(has(lines, "children[1] (label): style_pressed.text_color: \"#12\"" + hint));
+    CHECK(has(lines, "children[2] (meter): needle_color: 7" + hint));
+    CHECK(has(lines, "children[2] (meter): style.bg_color: \"none\"" + hint));        // ("none": a shape's fill / stroke only)
+    CHECK(has(lines, "children[3] (shape): style.border_color: \"none\"" + hint));
+    CHECK(has(lines, "children[3] (shape): fill: \"#zzz\""));
+    CHECK_FALSE(has(lines, "children[3] (shape): fill: \"#zzz\" is not a colour (\"#rrggbb\", \"#rgb\" or"));  // (said once, by the shape check)
+    CHECK_FALSE(has(lines, "children[0]"));
+}
+
 TEST_CASE("check: shapes and lines")
 {
     Proj p;

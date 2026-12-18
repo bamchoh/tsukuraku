@@ -299,6 +299,25 @@ bool Checker::system_screen(const std::string& s) const
     return s.rfind("__system_", 0) == 0 && s.size() > 9;          // (which pages exist depends on the device)
 }
 
+// The colours of a widget and of its styles (style.bg_color, a meter's needle_color, ...): one the runtime cannot read
+// is drawn as a colour of its own, unsaid (as the designer, model_problems.js). A shape's / line's fill, empty_fill and
+// stroke: check_shape. Not "bind" (colour maps: above) nor the actions.
+void Checker::check_colours(const std::string& where, const std::string& type, const json& o, const std::string& at, bool top)
+{
+    for(auto it = o.begin(); it != o.end(); ++it) {
+        const std::string& k = it.key();
+        const json& v = it.value();
+        if(k == "children" || k == "bind" || k.rfind("on_", 0) == 0 || v.is_null()) continue;
+        if(v.is_object()) { check_colours(where, type, v, at + k + ".", false); continue; }
+        const bool paint = k == "fill" || k == "empty_fill" || k == "stroke";
+        const bool colour = paint || k == "color" || (k.size() > 6 && k.compare(k.size() - 6, 6, "_color") == 0);
+        if(!colour || (top && paint && (type == "shape" || type == "line"))) continue;
+        const std::string t = v.is_string() ? v.get<std::string>() : "";
+        if(!v.is_string() || (!(paint && t == "none") && !color_valid(t)))
+            add(where, at + k + ": " + json_text(v) + " is not a colour (\"#rrggbb\", \"#rgb\" or a palette name" + (paint ? std::string(" or \"none\")") : std::string(")")));
+    }
+}
+
 // A shape and a line: the points, the dashes, the colours (the values of the table: check_values).
 void Checker::check_shape(const std::string& where, const std::string& type, const json& w)
 {
@@ -513,6 +532,7 @@ void Checker::check_widget(const json& w, const std::string& path, bool screen)
     // alarm_summary sort, days 1 or more; log_view min_level)
     check_values(where, w, "widget:" + type);
     if(type == "shape" || type == "line") check_shape(where, type, w);
+    check_colours(where, type, w, "", true);
     if(type == "panel") check_overflow(where, path, w);
     if(type == "alarm_list") {
         if(const json* cl = jget(w, "columns"); cl && cl->is_array())
