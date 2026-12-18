@@ -34,6 +34,7 @@ Object.assign(I18N.TEXT_JA, {
     'この画面を開くのに必要なユーザーレベル（0 / 空欄 = 誰でも）。足りないときはログイン画面が先に出ます。ユーザー管理（ユーザー タブ）が必要です',
   'pie: degrees, 0 = right, clockwise': '扇形: 角度（度）。0 が右、時計回り',
   'pie: the same as start_angle (default) = the whole ellipse': '扇形: 開始角度と同じ（既定）なら楕円の全体',
+  '"{0}" is not a colour the device draws: #rrggbb, #rgb or a palette name (red, blue_grey, ...). Left as it was': '「{0}」は実機で描ける色ではありません。#rrggbb、#rgb、パレットの名前（red、blue_grey など）で書いてください。元のままにしました',
   'minimum user level to operate this (0 / empty = everybody). Levels are defined on the Users tab':
     'この部品を操作するのに必要なユーザーレベル（0 / 空欄 = 誰でも）。レベルはユーザー タブで定義します',
   'for users below the level: disable (greyed out), hide, or login (looks normal; a touch opens the login screen)':
@@ -988,6 +989,8 @@ I18N.PATTERNS_JA.push(
   [/^(popup set|set): (.*) has a fraction, "(.*)" is int: it is not written$/, '$1: $2 には小数があります。タグ「$3」は整数なので、装置では書き込まれません'],
   [/^(popup set|set): (.*) is not true or false \("(.*)" is bool\)$/, '$1: $2 は true / false ではありません（タグ「$3」は bool）'],
   [/^(popup set|set): (.*) is not a number \("(.*)" is (int|float)\)$/, '$1: $2 は数ではありません（タグ「$3」は $4）'],
+  [/^(.*): (.*) is not a colour \("#rrggbb", "#rgb" or a palette name or "none"\)$/, '$1: $2 は色ではありません（"#rrggbb"、"#rgb"、パレットの名前、"none"）'],
+  [/^(.*): (.*) is not a colour \("#rrggbb", "#rgb" or a palette name\)$/, '$1: $2 は色ではありません（"#rrggbb"、"#rgb"、パレットの名前）'],
   [/^schedule (.*): unknown script "(.*)"$/, 'スケジュール $1: スクリプト「$2」がありません'],
   [/^schedule (.*): (goto|popup) without a screen$/, 'スケジュール $1: $2 に画面が選ばれていません'],
   [/^schedule (.*): (set|toggle|inc|dec) without a tag$/, 'スケジュール $1: $2 にタグが選ばれていません'],

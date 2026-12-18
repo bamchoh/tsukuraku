@@ -375,6 +375,16 @@ Object.assign(M, {
           + ' ms each there; a data display, a text field, a meter: about ' + C.heavy_ms + ' ms)', screen: si, path: [] });
       const visit = (w, path) => {
         const at = { screen: si, path };
+        // colours the device cannot draw (it draws its own colour instead): in the widget and its styles
+        const colours = (o, where) => {
+          for (const [k, v] of Object.entries(o)) {
+            if (k === 'children' || k === 'bind' || /^on_/.test(k) || v === null || v === undefined) continue;
+            if (typeof v === 'object' && !Array.isArray(v)) colours(v, where + k + '.');
+            else if ((/_color$/.test(k) || ['color', 'fill', 'empty_fill', 'stroke', 'needle_color', 'target_color'].includes(k)) && !(w.type === 'line' && (k === 'fill' || k === 'empty_fill')) && !U.colorOk(v, k))
+              out.push(Object.assign({ text: where + k + ': ' + JSON.stringify(v) + ' is not a colour ("#rrggbb", "#rgb" or a palette name' + (['fill', 'empty_fill', 'stroke'].includes(k) ? ' or "none"' : '') + ')' }, at));
+          }
+        };
+        colours(w, '');
         for (const [k, v] of Object.entries(w)) {
           if (!/^on_/.test(k) || !v) continue;
           // a tag set twice in one list goes out once, with the last value: no pulse - advice, the project runs (as --check; #452 P8)
