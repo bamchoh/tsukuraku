@@ -283,7 +283,9 @@ const App = {
     this.probLater = later === true && !!this.probList;
     if (!this.probLater) { clearTimeout(this.probTimer); this.probTimer = 0; }
     this.autosave();
-    { const tb = document.getElementById('trial'); if (tb && tb.dataset.scr !== String(M.st.cur) && this.trialRefill) this.trialRefill(); }
+    // (another screen, or a tag bound or unbound on this one: the rows again - a tag bound while it was open never came,
+    // and to get it the panel was closed and opened, which dropped every value tried)
+    { const tb = document.getElementById('trial'); if (tb && this.trialRefill && (tb.dataset.scr !== String(M.st.cur) || tb.dataset.names !== this.screenTags().join('\n'))) this.trialRefill(); }
     this.renderTabs();
     Canvas.render(); Tree.render(); Props.render(); Panels.render(); this.toolbar(); this.status();
     this.emptyHint();

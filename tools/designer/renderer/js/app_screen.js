@@ -94,6 +94,7 @@ Object.assign(App, {
       box.innerHTML = '';
       box.dataset.scr = String(M.st.cur);
       const names = this.screenTags();
+      box.dataset.names = names.join('\n');
       box.append(U.el('div', { class: 'trial-head' }, U.el('b', null, I18N.t('Try values')),
         U.el('button', { class: 'mini', title: I18N.t('Back to the initial values'), onclick: () => { Canvas.trial = {}; fill(); Canvas.render(); } }, I18N.t('Reset')),
         U.el('button', { class: 'mini', title: I18N.t('Close'), onclick: () => this.trialPanel() }, '×')));

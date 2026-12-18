@@ -496,6 +496,23 @@
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
+  await test('Try values: a tag bound while the panel is open gets its row, the values tried stay', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_trial_refill');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'bar', x: 20, y: 20, w: 200, h: 20, bind: 'ui_a' }, { type: 'bar', x: 20, y: 60, w: 200, h: 20 }]; });
+      App.doRefresh(); await frame();
+      App.trialPanel(); await frame();
+      Canvas.trial.ui_a = 70;
+      M.mutate(() => { M.get([1]).bind = 'ui_b'; }); App.doRefresh(); await frame();
+      const rows = [...document.querySelectorAll('#trial .row > span')].map(e => e.textContent);
+      eq(rows, ['ui_a', 'ui_b'], 'the new tag has a row');
+      eq(Canvas.trial.ui_a, 70, 'the value tried stays');
+    } finally { if (document.getElementById('trial')) App.trialPanel(); M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('a bar or slider taller than wide is filled from the bottom, as on the device', async () => {
     Panels.showView('screen');
     const cur = M.st.cur;
