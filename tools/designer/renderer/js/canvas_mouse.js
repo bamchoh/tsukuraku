@@ -198,6 +198,9 @@ Object.assign(Canvas, {
     }
     const z = M.st.zoom;
     d.alt = e.altKey;
+    // (a click is not a move: the hand shakes a pixel or two between press and release - the widget moved by 1 and an
+    // undo step was made. A move starts 4 px away, as the band does; then it follows from the press.)
+    if (d.mode === 'move' && !d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 4) return;
     let dx = Math.round((e.clientX - d.sx) / z), dy = Math.round((e.clientY - d.sy) / z);
     if (!dx && !dy) return;
     d.guide = null;
