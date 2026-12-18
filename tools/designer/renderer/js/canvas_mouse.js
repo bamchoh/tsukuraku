@@ -80,7 +80,7 @@ Object.assign(Canvas, {
       const el = this.root.querySelector('[data-path="' + e.target.parentElement.dataset.hpath + '"]');
       if (!el || !w) return;
       this.drag = { mode: 'resize', dir: e.target.dataset.dir || 'se', path, w, sx: e.clientX, sy: e.clientY, w0: el.offsetWidth, h0: el.offsetHeight,
-                    x0: U.num(w.x, 0), y0: U.num(w.y, 0), pushed: false };
+                    x0: U.num(w.x, 0), y0: U.num(w.y, 0), pushed: false, snap: this.snapInfo([path]) };
       e.preventDefault(); e.stopPropagation(); return;
     }
     // a point of the selected line / polygon: drag it; Ctrl + click takes it out (#622)
@@ -229,10 +229,23 @@ Object.assign(Canvas, {
       const dir = d.dir || 'se', free = d.w.align === undefined || d.w.align === 'top_left';
       const gs = this.grid > 0 && !e.altKey && free ? v => this.snapGrid(v) : v => v;
       // (on a grid the moved edge goes to a line of it)
-      if (dir.includes('e')) d.w.w = Math.max(4, gs(d.x0 + d.w0 + dx) - d.x0);
-      if (dir.includes('s')) d.w.h = Math.max(4, gs(d.y0 + d.h0 + dy) - d.y0);
-      if (dir.includes('w')) { const nx = Math.min(gs(d.x0 + dx), d.x0 + d.w0 - 4); d.w.w = d.x0 + d.w0 - nx; d.w.x = nx; }
-      if (dir.includes('n')) { const ny = Math.min(gs(d.y0 + dy), d.y0 + d.h0 - 4); d.w.h = d.y0 + d.h0 - ny; d.w.y = ny; }
+      // ... and then to an edge or the middle of a neighbour, or the edge of the parent, close by (as a move does; the
+      // screen's edge was missed by 3 px: w 796). Alt: neither.
+      const sn = free && !e.altKey && d.snap ? d.snap : null, tol = 5 / z;
+      const near = (v, axis) => {
+        if (!sn) return 0;
+        let r = null;
+        for (const o of sn.others) for (const c of axis ? [o.y, o.y + o.h / 2, o.y + o.h] : [o.x, o.x + o.w / 2, o.x + o.w]) {
+          const dd = c - v; if (Math.abs(dd) <= tol && (r === null || Math.abs(dd) < Math.abs(r))) r = dd;
+        }
+        return r === null ? 0 : Math.round(r);
+      };
+      const bx = sn ? sn.box.x - d.x0 : 0, by = sn ? sn.box.y - d.y0 : 0;     // (model x -> where it is drawn in the parent)
+      d.guide = sn ? { gx: null, gy: null } : null;
+      if (dir.includes('e')) { let r = gs(d.x0 + d.w0 + dx); const c = near(r + bx, 0); if (c) { r += c; d.guide.gx = r + bx; } d.w.w = Math.max(4, r - d.x0); }
+      if (dir.includes('s')) { let b = gs(d.y0 + d.h0 + dy); const c = near(b + by, 1); if (c) { b += c; d.guide.gy = b + by; } d.w.h = Math.max(4, b - d.y0); }
+      if (dir.includes('w')) { let nx = gs(d.x0 + dx); const c = near(nx + bx, 0); if (c) { nx += c; d.guide.gx = nx + bx; } nx = Math.min(nx, d.x0 + d.w0 - 4); d.w.w = d.x0 + d.w0 - nx; d.w.x = nx; }
+      if (dir.includes('n')) { let ny = gs(d.y0 + dy); const c = near(ny + by, 1); if (c) { ny += c; d.guide.gy = ny + by; } ny = Math.min(ny, d.y0 + d.h0 - 4); d.w.h = d.y0 + d.h0 - ny; d.w.y = ny; }
     }
     M.st.dirty = true;
     if (!d.raf) d.raf = requestAnimationFrame(() => {
