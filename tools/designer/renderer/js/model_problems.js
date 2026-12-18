@@ -109,6 +109,11 @@ Object.assign(M, {
     const tagDefs = new Map((Array.isArray(p.tags) ? p.tags : []).map(t => typeof t === 'string' ? [t, { type: 'float' }] : [t && t.name, t || {}]));
     const constProblem = (tag, v) => {
       const t = tagDefs.get(tag), type = t && (t.type || 'float');
+      // what the tag cannot hold (as --check, check_value_for): "abc" for a number, "maybe" for a bool
+      if (t && type === 'bool' && !(typeof v === 'boolean' || v === 0 || v === 1 || ['true', 'false', 'on', 'off', '1', '0'].includes(v)))
+        return JSON.stringify(v) + ' is not true or false ("' + tag + '" is bool)';
+      if (t && (type === 'int' || type === 'float') && (typeof v === 'boolean' || (typeof v === 'string' && (v.trim() === '' || !Number.isFinite(Number(v)))) || (v && typeof v === 'object')))
+        return JSON.stringify(v) + ' is not a number ("' + tag + '" is ' + type + ')';
       if (!t || (type !== 'int' && type !== 'float')) return '';
       const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
       if (!Number.isFinite(n)) return '';

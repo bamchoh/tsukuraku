@@ -34,6 +34,7 @@ Object.assign(I18N.TEXT_JA, {
     'この画面を開くのに必要なユーザーレベル（0 / 空欄 = 誰でも）。足りないときはログイン画面が先に出ます。ユーザー管理（ユーザー タブ）が必要です',
   'pie: degrees, 0 = right, clockwise': '扇形: 角度（度）。0 が右、時計回り',
   'pie: the same as start_angle (default) = the whole ellipse': '扇形: 開始角度と同じ（既定）なら楕円の全体',
+  '"{0}" is not a colour the device draws: #rrggbb, #rgb or a palette name (red, blue_grey, ...). Left as it was': '「{0}」は実機で描ける色ではありません。#rrggbb、#rgb、パレットの名前（red、blue_grey など）で書いてください。元のままにしました',
   'minimum user level to operate this (0 / empty = everybody). Levels are defined on the Users tab':
     'この部品を操作するのに必要なユーザーレベル（0 / 空欄 = 誰でも）。レベルはユーザー タブで定義します',
   'for users below the level: disable (greyed out), hide, or login (looks normal; a touch opens the login screen)':
@@ -655,8 +656,6 @@ Object.assign(I18N.TEXT_JA, {
 I18N.PATTERNS_JA.push(
   [/^screen "(.*)" is not a popup \((.*)\)$/, '画面「$1」はポップアップではありません ($2)'],
   [/^unknown screen "(.*)" \((popup|close)\)$/, '存在しない画面「$1」($2)'],
-  [/^(.*): (.*) is not a colour \("#rrggbb", "#rgb" or a palette name or "none"\)$/, '$1: $2 は色ではありません（"#rrggbb"、"#rgb"、パレットの名前、"none"）'],
-  [/^(.*): (.*) is not a colour \("#rrggbb", "#rgb" or a palette name\)$/, '$1: $2 は色ではありません（"#rrggbb"、"#rgb"、パレットの名前）'],
   [/^the start screen "(.*)" is a popup$/, '開始画面「$1」がポップアップになっています'],
   [/^"(.*)" is set twice in one action list \((.*)\): only the last value is written to the device - for a pulse let the PLC program clear the bit, or write 1 in on_press and 0 in on_release$/,
     '「$1」を 1 つのアクション列で 2 回書いています ($2)。機器に書かれるのは最後の値だけです。パルスにするには PLC のプログラムでビットを落とすか、on_press で 1、on_release で 0 を書きます'],
@@ -789,7 +788,7 @@ Object.assign(I18N.TEXT_JA, {
   '{0} tag(s) are not in the project yet: {1}': 'プロジェクトにまだ無いタグが {0} 個あります: {1}',
   '{0}: import / export': '{0}: 取り込み / 書き出し',
   'One row per line: {0}. Copy this into a spreadsheet, or paste lines from one here (commas or tabs) and press Import: the lines replace the rows of the table. The first line may name the columns in another order.':
-    '1 行に 1 つ: {0}。これを表計算ソフトにコピーするか、表計算ソフトから行をここに貼り付けて（カンマかタブ区切り）「取り込む」を押します。表の行は、貼り付けた行に置き換わります。1 行目に列の名前を書けば、列の順番を変えたり省いたりできます。', 'Not a number: left as it was': '数字ではないので、元のままにしました', '"{0}" is not a colour the device draws: #rrggbb, #rgb or a palette name (red, blue_grey, ...). Left as it was': '「{0}」は実機で描ける色ではありません。#rrggbb、#rgb、パレットの名前（red、blue_grey など）で書いてください。元のままにしました', 'Another tag is called "{0}" already: left as it was': '「{0}」という名前のタグがもうあるので、元のままにしました', 'Only widgets of one panel (or of the screen) can be selected together: a new selection': 'いっしょに選べるのは、同じパネル（または画面の上）の部品だけです。選び直しました', 'Shift + drag on a panel': 'パネルの上で Shift + ドラッグ', 'Select the widgets of the panel inside the rectangle': '囲んだ範囲にある、そのパネルの部品を選ぶ', 'A widget in a panel with a layout keeps to it: take it out with ⇤ above the tree, or drag it in the tree': 'レイアウトのあるパネルの部品は、その並びに従います。外へ出すには、ツリーの上の ⇤ を押すか、ツリーでドラッグしてください', 'Into this panel (Alt: not)': 'このパネルの中へ（Alt で入れない）', 'Onto the screen (Alt: not)': '画面の上へ（Alt で出さない）',
+    '1 行に 1 つ: {0}。これを表計算ソフトにコピーするか、表計算ソフトから行をここに貼り付けて（カンマかタブ区切り）「取り込む」を押します。表の行は、貼り付けた行に置き換わります。1 行目に列の名前を書けば、列の順番を変えたり省いたりできます。', 'Not a number: left as it was': '数字ではないので、元のままにしました', 'A screen name is letters A-Z, digits, _ and - (it is the file name): left as it was': '画面の名前に使えるのは、半角の英字・数字・_・- だけです（ファイル名になるため）。元のままにしました', 'Another tag is called "{0}" already: left as it was': '「{0}」という名前のタグがもうあるので、元のままにしました', 'Only widgets of one panel (or of the screen) can be selected together: a new selection': 'いっしょに選べるのは、同じパネル（または画面の上）の部品だけです。選び直しました', 'Shift + drag on a panel': 'パネルの上で Shift + ドラッグ', 'Select the widgets of the panel inside the rectangle': '囲んだ範囲にある、そのパネルの部品を選ぶ', 'A widget in a panel with a layout keeps to it: take it out with ⇤ above the tree, or drag it in the tree': 'レイアウトのあるパネルの部品は、その並びに従います。外へ出すには、ツリーの上の ⇤ を押すか、ツリーでドラッグしてください', 'Into this panel (Alt: not)': 'このパネルの中へ（Alt で入れない）', 'Onto the screen (Alt: not)': '画面の上へ（Alt で出さない）',
   'A size is pixels (0 or more), 50%, content or full: left as it was': '大きさは 0 以上の数字（px）、50%、content、full のどれかです。元のままにしました',
   'Drag to change the width (double-click: back to the default)': 'ドラッグで幅を変える（ダブルクリックで元の幅）',
   'Convert to a light theme…': '明るいテーマに変換…', 'Convert to a dark theme…': '暗いテーマに変換…',
@@ -987,6 +986,10 @@ I18N.PATTERNS_JA.push(
   [/^schedule (.*): ((?:popup )?set: .*)$/, 'スケジュール $1: $2'], [/^scanner: ((?:popup )?set: .*)$/, 'スキャナー: $1'],
   [/^(popup set|set): (.*) is outside the limits of "(.*)" \((.*) \.\. (.*)\): it is not written$/, '$1: $2 はタグ「$3」の範囲（$4 〜 $5）の外です。装置では書き込まれません'],
   [/^(popup set|set): (.*) has a fraction, "(.*)" is int: it is not written$/, '$1: $2 には小数があります。タグ「$3」は整数なので、装置では書き込まれません'],
+  [/^(popup set|set): (.*) is not true or false \("(.*)" is bool\)$/, '$1: $2 は true / false ではありません（タグ「$3」は bool）'],
+  [/^(popup set|set): (.*) is not a number \("(.*)" is (int|float)\)$/, '$1: $2 は数ではありません（タグ「$3」は $4）'],
+  [/^(.*): (.*) is not a colour \("#rrggbb", "#rgb" or a palette name or "none"\)$/, '$1: $2 は色ではありません（"#rrggbb"、"#rgb"、パレットの名前、"none"）'],
+  [/^(.*): (.*) is not a colour \("#rrggbb", "#rgb" or a palette name\)$/, '$1: $2 は色ではありません（"#rrggbb"、"#rgb"、パレットの名前）'],
   [/^schedule (.*): unknown script "(.*)"$/, 'スケジュール $1: スクリプト「$2」がありません'],
   [/^schedule (.*): (goto|popup) without a screen$/, 'スケジュール $1: $2 に画面が選ばれていません'],
   [/^schedule (.*): (set|toggle|inc|dec) without a tag$/, 'スケジュール $1: $2 にタグが選ばれていません'],
