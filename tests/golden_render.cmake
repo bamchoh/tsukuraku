@@ -1,11 +1,12 @@
 # Every screen of the projects in projects/ drawn by hml_runtime --check --render, compared with its picture in
-# tests/golden/<project>/<screen>.png pixel for pixel (#800). A popup is drawn open over the start screen. The check runs
-# on a clock of its own (--time, --at), so a run draws the same picture every time, on Windows and on Linux.
+# tests/golden/<project>/<screen>.png pixel for pixel (#800; a colour channel may differ by 2 of 255: hml_golden_diff).
+# A popup is drawn open over the start screen. The check runs on a clock of its own (--time, --at), so a run draws the
+# same picture every time, on Windows and on Linux.
 #   -DEXE=<hml_runtime> -DDIFF=<hml_golden_diff> -DSRC=<projects> -DGOLD=<tests/golden> -DOUT=<a folder of the build>
 #   -DUPDATE=ON: write the pictures drawn into GOLD instead of comparing (tools/update_goldens.sh, from committed files)
 #   -DONLY=<project>[;<project>...]: only these projects
-# A failure leaves OUT/golden/<project>/<screen>.png (drawn) and <screen>.diff.png (the expected picture faded, every
-# pixel that differs in magenta); the CI keeps OUT/golden as an artifact.
+# A failure leaves only the screens that differ: OUT/golden/<project>/<screen>.png (drawn) and <screen>.diff.png (the
+# expected picture faded, every pixel that differs in magenta); the CI keeps OUT/golden as an artifact.
 cmake_minimum_required(VERSION 3.24)
 file(REMOVE_RECURSE "${OUT}/golden")
 file(GLOB projects LIST_DIRECTORIES true RELATIVE "${SRC}" "${SRC}/*")
@@ -62,7 +63,11 @@ foreach(p ${projects})
         if(NOT drc EQUAL 0)
           string(STRIP "${dout}" dout)
           list(APPEND failures "${p}/${s}: ${dout} (${OUT}/golden/${p}/${s}.diff.png)")
+        else()
+          file(REMOVE "${drawn}")
         endif()
+      else()
+        file(REMOVE "${drawn}")
       endif()
     endif()
   endforeach()

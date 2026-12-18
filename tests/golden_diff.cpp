@@ -1,8 +1,9 @@
 // hml_golden_diff <expected.png> <actual.png> <diff.png>: are two pictures of a screen the same, pixel for pixel (#800)?
-// Exit 0: the same (nothing written). 1: they differ - diff.png is the expected picture, faded, with every pixel that
+// Exit 0: the same (nothing written; a channel may differ by kSame). 1: they differ - diff.png is the expected picture, faded, with every pixel that
 // differs in magenta, and a line says how many and where. 2: a file could not be read or written.
 // It reads 8-bit RGB / RGBA PNGs without interlace: what hml_runtime --render writes (miniz), and what most tools
 // write when they save such a picture again.
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -12,6 +13,10 @@
 #include "miniz.h"
 
 namespace {
+
+// A colour channel that differs by this much or less is the same: the edges of a slanted line drawn by MSVC and by gcc
+// differ by 1 of 255 now and then (the rounding of floating point; microgrid's power flow lines, #800).
+constexpr int kSame = 2;
 
 struct Picture { uint32_t w = 0, h = 0; std::vector<uint8_t> rgb; };
 
@@ -97,13 +102,17 @@ int main(int argc, char** argv)
         return 1;
     }
     size_t n = 0;
+    int most = 0;   // the largest difference of a colour channel
     uint32_t x0 = e.w, y0 = e.h, x1 = 0, y1 = 0;
     std::vector<uint8_t> out(e.rgb.size());
     for(uint32_t y = 0; y < e.h; y++)
         for(uint32_t x = 0; x < e.w; x++) {
             const size_t i = (size_t(y) * e.w + x) * 3;
-            if(std::memcmp(&e.rgb[i], &a.rgb[i], 3) != 0) {
+            int d = 0;
+            for(int c = 0; c < 3; c++) d = std::max(d, std::abs(int(e.rgb[i + c]) - int(a.rgb[i + c])));
+            if(d > kSame) {
                 n++;
+                most = std::max(most, d);
                 if(x < x0) x0 = x;
                 if(y < y0) y0 = y;
                 if(x > x1) x1 = x;
@@ -116,7 +125,7 @@ int main(int argc, char** argv)
             }
         }
     if(n == 0) return 0;
-    std::printf("%zu pixels differ, in x %u-%u, y %u-%u\n", n, x0, x1, y0, y1);
+    std::printf("%zu pixels differ, in x %u-%u, y %u-%u, by up to %d of 255\n", n, x0, x1, y0, y1, most);
     size_t len = 0;
     void* png = tdefl_write_image_to_png_file_in_memory(out.data(), int(e.w), int(e.h), 3, &len);
     FILE* f = png ? std::fopen(argv[3], "wb") : nullptr;
