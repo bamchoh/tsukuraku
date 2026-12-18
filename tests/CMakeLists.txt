@@ -15,6 +15,7 @@ FetchContent_MakeAvailable(doctest)
 add_executable(hml_tests
   test_main.cpp
   test_fuzz_inputs.cpp
+  test_fuzz_project_inputs.cpp
   fuzz/fuzz_s7.cpp
   fuzz/fuzz_enip.cpp
   fuzz/fuzz_fins.cpp
@@ -160,7 +161,7 @@ set(HML_MEDIUM_TEST_FILES
   test_driver_modbus_serial.cpp test_driver_mqtt.cpp test_driver_opcua.cpp test_driver_opcua_client.cpp
   test_deploy.cpp test_vnc.cpp test_key_service.cpp test_net_upload.cpp test_smtp.cpp test_smtp_socket.cpp
   test_logs.cpp test_log_large.cpp test_trend.cpp test_demo_projects.cpp test_screen_build.cpp
-  test_security_actions.cpp)
+  test_security_actions.cpp test_fuzz_project_inputs.cpp)
 list(TRANSFORM HML_MEDIUM_TEST_FILES PREPEND "*")
 list(JOIN HML_MEDIUM_TEST_FILES "," HML_MEDIUM_FILTER)
 add_test(NAME hml_tests_small COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:hml_tests> -DMEDIUM=${HML_MEDIUM_FILTER} -DLIMIT=2
