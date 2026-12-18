@@ -339,6 +339,32 @@
     ok(!document.getElementById('ctx-menu'), 'Esc closes the menu');
   });
 
+  await test('a card dragged over a card of its size stays on the screen; a label goes into a card, said while dragging', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_drop_fits');
+    const idx = M.st.cur;
+    M.mutate(() => { M.screen().children = [{ type: 'panel', x: 40, y: 40, w: 200, h: 120 }, { type: 'panel', x: 300, y: 40, w: 200, h: 120 }, { type: 'label', x: 600, y: 300, text: 'L' }]; });
+    App.doRefresh(); await frame();
+    let a = el('0').getBoundingClientRect();
+    const b = el('1').getBoundingClientRect();
+    mouse(el('1'), 'mousedown', b.left + 20, b.top + 20);
+    mouse(document, 'mousemove', a.left + 30, a.top + 30); await frame();
+    ok(!document.querySelector('.hd-drop-tip'), 'no "into this panel" for a card of the same size');
+    mouse(document, 'mouseup', a.left + 30, a.top + 30); await frame();
+    eq(M.screen().children.length, 3, 'the card stays on the screen');
+    M.mutate(() => { M.get([1]).x = 300; }); App.doRefresh(); await frame();
+    a = el('0').getBoundingClientRect();
+    const l = el('2').getBoundingClientRect();
+    mouse(el('2'), 'mousedown', l.left + 3, l.top + 3);
+    mouse(document, 'mousemove', a.left + 60, a.top + 50); await frame();
+    eq(document.querySelector('.hd-drop-tip').textContent, I18N.t('Into this panel (Alt: not)'), 'said while dragging');
+    mouse(document, 'mouseup', a.left + 60, a.top + 50); await frame();
+    eq((M.get([0]).children || []).length, 1, 'the label went into the card');
+    eq(document.querySelectorAll('.hd-drop-tip').length, 0, 'the words go on release');
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
+  });
+
   await test('tree: a row dropped on a panel moves the widget into it', async () => {
     const row = p => document.querySelector('#tree .tr-row[data-path="' + p + '"]');
     const dt = new DataTransfer();

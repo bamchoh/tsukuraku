@@ -472,6 +472,7 @@ button.arr { width: 34px; height: 28px; padding: 0; font-size: 16px; line-height
 .prob-list .usab-head { margin: 10px 0 4px; font-weight: bold; }
 #toolbar > #sel-grid { flex: none; }
 .lv.hd-drop { outline: 2px dashed #4fc3f7 !important; outline-offset: 2px; }
+.hd-drop-tip { position: fixed; z-index: 50; pointer-events: none; padding: 2px 8px; border-radius: 4px; font-size: 12px; background: #4fc3f7; color: #0b1a24; white-space: nowrap; }
 #canvas.hd-drop { outline: none !important; }
 .hd-inline-edit { position: fixed; z-index: 70; box-sizing: border-box; padding: 2px 4px; resize: none; overflow: hidden;
   background: #fff; color: #111; border: 2px solid var(--sel); border-radius: 3px; font-family: inherit; line-height: 1.25; }

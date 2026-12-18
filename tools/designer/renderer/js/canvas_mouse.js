@@ -242,6 +242,14 @@ Object.assign(Canvas, {
         d.drop = d.alt ? null : this.dropTarget(d);
         d.dropEl = d.drop ? this.root.querySelector('[data-path="' + U.pathStr(d.drop.path) + '"]') : null;
         if (d.dropEl) d.dropEl.classList.add('hd-drop');
+        // and said in words, with the way out: Alt (nobody knew it)
+        if (d.tip) { d.tip.remove(); d.tip = null; }
+        if (d.dropEl) {
+          const q = d.dropEl.getBoundingClientRect();
+          d.tip = U.el('div', { class: 'hd-drop-tip' }, I18N.t(d.drop.path.length ? 'Into this panel (Alt: not)' : 'Onto the screen (Alt: not)'));
+          document.body.append(d.tip);
+          Object.assign(d.tip.style, { left: Math.max(0, q.left) + 'px', top: Math.max(0, q.top - 22) + 'px' });
+        }
       }
     });
   },
@@ -264,12 +272,14 @@ Object.assign(Canvas, {
     }
     if (d.mode === 'vertex') { if (d.moved) { M.fitPoints(d.w); App.refresh(); } return; }     // (the box takes the points in)
     if (d.dropEl) d.dropEl.classList.remove('hd-drop');
+    if (d.tip) { d.tip.remove(); d.tip = null; }
     if (d.mode === 'move' && d.moved && d.drop) this.dropInto(d);
     if (d.moved) App.refresh();
     else if (d.together) App.select(d.path);          // a plain click on one of several: just that one
   },
   // Dragging one widget: the container its middle is over (the screen, or a panel), when that is not
-  // the one it is in now - it goes there on release (Alt: it does not).
+  // the one it is in now - it goes there on release (Alt: it does not). Only one it fits in, whole: a card
+  // moved over another card of its size went into it (its middle was over it).
   dropTarget(d) {
     if (d.together || d.items.length !== 1 || (d.w.align !== undefined && d.w.align !== 'top_left')) return null;
     const el = this.root.querySelector('[data-path="' + U.pathStr(d.path) + '"]');
@@ -282,7 +292,9 @@ Object.assign(Canvas, {
       const w = M.get(p);
       if (p.length && (!M.isContainer(w) || M.flag(w, 'locked'))) continue;
       if (U.samePath(p, d.path.slice(0, -1))) return null;                 // where it is already
-      return { path: p, el: e.querySelector(':scope > .lv-content') || e };
+      const ce = e.querySelector(':scope > .lv-content') || e, q = ce.getBoundingClientRect();
+      if (p.length && (r.left < q.left - 1 || r.top < q.top - 1 || r.right > q.right + 1 || r.bottom > q.bottom + 1)) continue;
+      return { path: p, el: ce };
     }
     return null;
   },
