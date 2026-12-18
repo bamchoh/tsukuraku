@@ -334,6 +334,19 @@
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
+  await test('Esc selects the panel the widget is in, then nothing', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_esc_parent');
+    const idx = M.st.cur;
+    M.mutate(() => { M.screen().children = [{ type: 'panel', x: 40, y: 40, w: 300, h: 200, children: [{ type: 'panel', x: 0, y: 0, w: 260, h: 160, children: [{ type: 'button', x: 0, y: 0, w: 240, h: 140 }] }] }]; });
+    App.select([0, 0, 0]); await frame();
+    key('Escape'); eq(U.pathStr(M.st.sel), '0.0', 'the inner panel');
+    key('Escape'); eq(U.pathStr(M.st.sel), '0', 'the outer panel');
+    key('Escape'); ok(!M.st.sel || !M.st.sel.length, 'nothing');
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
+  });
+
   await test('in a flex panel a drag puts the widget before another one (a line shows where); out of the panel it says how', async () => {
     Panels.showView('screen');
     const cur = M.st.cur;
