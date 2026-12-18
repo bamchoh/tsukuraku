@@ -68,6 +68,23 @@
     eq(M.selection(), [[1]]);
   });
 
+  await test('a click whose hand shakes by 2 px does not move the widget (no undo step); 4 px is a move', async () => {
+    clickAt('2');
+    const x0 = M.get([2]).x || 0, y0 = M.get([2]).y || 0, u0 = M.st.undo.length;
+    const r = el('2').getBoundingClientRect();
+    mouse(el('2'), 'mousedown', r.left + 6, r.top + 6);
+    mouse(document, 'mousemove', r.left + 8, r.top + 8, { altKey: true });
+    mouse(document, 'mouseup', r.left + 8, r.top + 8);
+    await frame();
+    eq([M.get([2]).x || 0, M.get([2]).y || 0, M.st.undo.length], [x0, y0, u0], 'not moved');
+    mouse(el('2'), 'mousedown', r.left + 6, r.top + 6);
+    mouse(document, 'mousemove', r.left + 6 + 20 * M.st.zoom, r.top + 6, { altKey: true });
+    mouse(document, 'mouseup', r.left + 6 + 20 * M.st.zoom, r.top + 6);
+    await frame();
+    eq(M.get([2]).x || 0, x0 + 20, 'a real drag moves');
+    M.undo(); App.doRefresh(); await frame();
+  });
+
   await test('dragging one of several selected widgets moves them all', async () => {
     clickAt('1'); clickAt('2', { ctrlKey: true });
     const before = [[1], [2], [3]].map(p => [M.get(p).x || 0, M.get(p).y || 0]);
