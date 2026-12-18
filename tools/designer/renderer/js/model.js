@@ -809,6 +809,21 @@ const M = {
     return true;
   },
   // every action object of every widget event on every screen
+  // How many places name the screen (to say so before it is deleted): buttons and other actions that open or close it
+  // (on other screens, and the schedules), screens built on it as a template, the scripts run when it shows / hides
+  screenRefs(name) {
+    let n = 0;
+    const count = a => { if (a && typeof a === 'object' && ['goto', 'popup', 'close'].includes(a.action) && a.screen === name) n++; };
+    const walk = w => {
+      for (const ev of SCHEMA.events) { const acts = w[ev]; if (acts) for (const a of Array.isArray(acts) ? acts : [acts]) count(a); }
+      (w.children || []).forEach(walk);
+    };
+    for (const sc of this.st.screens) if (sc.data.name !== name) walk(sc.data);
+    for (const sc of Array.isArray(this.st.project.schedules) ? this.st.project.schedules : []) if (sc) for (const a of Array.isArray(sc.do) ? sc.do : [sc.do]) count(a);
+    for (const o of this.st.screens) if (o.data.template === name) n++;
+    for (const sc of this.st.project.scripts || []) if (sc && sc.screen === name) n++;
+    return n;
+  },
   eachAction(fn) {
     const walk = w => {
       for (const ev of SCHEMA.events) {

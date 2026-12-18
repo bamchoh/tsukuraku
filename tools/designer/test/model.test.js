@@ -1816,6 +1816,14 @@ test('M renameTag: the cells of a table and the filter tag of a log view follow;
   assert.ok(texts.some(x => /unknown tag "lost" \(filter\)/.test(x)), texts.join('; '));
 });
 
+test('problems: a colour the device cannot draw (navy, #12) is named; a shape fill "none" is fine', () => {
+  const { M } = load();
+  M.newProject('T');
+  M.mutate(() => { M.screen().children = [{ type: 'button', style: { bg_color: 'navy', pressed: { text_color: '#12' } } }, { type: 'shape', fill: 'none', stroke: 'red' }, { type: 'label', style: { text_color: '#ABC' } }]; });
+  const t = M.problems().map(p => p.text).filter(x => /is not a colour/.test(x));
+  deq(t, ['style.bg_color: "navy" is not a colour ("#rrggbb", "#rgb" or a palette name)', 'style.pressed.text_color: "#12" is not a colour ("#rrggbb", "#rgb" or a palette name)']);
+});
+
 test('M moveWidgets: reorder, into a panel and out again; never into itself', () => {
   const { M } = tagProject();
   const types = () => M.screen().children.map(w => w.type);
@@ -2274,6 +2282,20 @@ test('skill: the widget reference is what schema.js says, and the example uses o
     (w.children || []).forEach(c => visit(c, false));
   };
   screens.forEach(s => visit(s, true));
+});
+
+test('M.screenRefs: the places that open a screen or build on it', () => {
+  const { M } = load();
+  M.newProject('T');
+  M.addScreen('settings'); M.addScreen('other');
+  M.mutate(() => {
+    M.st.screens[0].data.children = [{ type: 'button', on_click: [{ action: 'popup', screen: 'settings' }] }, { type: 'button', on_click: { action: 'goto', screen: 'other' } }];
+    M.st.screens[2].data.template = 'settings';
+    M.st.project.schedules = [{ name: 's', at: '08:00', do: { action: 'goto', screen: 'settings' } }];
+  });
+  assert.equal(M.screenRefs('settings'), 3);
+  assert.equal(M.screenRefs('other'), 1);
+  assert.equal(M.screenRefs('main'), 0);
 });
 
 test('M animate: what is wrong in an animation is a problem', () => {

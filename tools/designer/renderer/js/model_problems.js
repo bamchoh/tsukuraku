@@ -375,6 +375,16 @@ Object.assign(M, {
           + ' ms each there; a data display, a text field, a meter: about ' + C.heavy_ms + ' ms)', screen: si, path: [] });
       const visit = (w, path) => {
         const at = { screen: si, path };
+        // colours the device cannot draw (it draws its own colour instead): in the widget and its styles
+        const colours = (o, where) => {
+          for (const [k, v] of Object.entries(o)) {
+            if (k === 'children' || k === 'bind' || /^on_/.test(k) || v === null || v === undefined) continue;
+            if (typeof v === 'object' && !Array.isArray(v)) colours(v, where + k + '.');
+            else if ((/_color$/.test(k) || ['color', 'fill', 'empty_fill', 'stroke', 'needle_color', 'target_color'].includes(k)) && !(w.type === 'line' && (k === 'fill' || k === 'empty_fill')) && !U.colorOk(v, k))
+              out.push(Object.assign({ text: where + k + ': ' + JSON.stringify(v) + ' is not a colour ("#rrggbb", "#rgb" or a palette name' + (['fill', 'empty_fill', 'stroke'].includes(k) ? ' or "none"' : '') + ')' }, at));
+          }
+        };
+        colours(w, '');
         // min / max the wrong way round (as --check, check_screens.cpp): "No problems" was shown for a bar of 100 .. 0
         if (['chart', 'trend', 'meter', 'bar', 'slider', 'arc', 'shape', 'numeric_display'].includes(w.type) && typeof w.min === 'number' && typeof w.max === 'number' && w.max <= w.min)
           out.push(Object.assign({ text: 'max has to be above min (' + w.min + ' .. ' + w.max + ')' }, at));

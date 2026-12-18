@@ -257,6 +257,14 @@ const U = {
     white: '#FFFFFF', black: '#000000',
   },
 
+  // a colour the device can draw (src/ui_style.cpp color_valid): "#rgb", "#rrggbb" or a palette name; empty is "none
+  // given"; "none" for a shape's fill / empty_fill / stroke (they draw nothing then). navy, #12, rgb(): not.
+  colorOk(s, key) {
+    if (s === undefined || s === '') return true;
+    if (typeof s !== 'string') return false;
+    if (s === 'none') return ['fill', 'empty_fill', 'stroke'].includes(key);
+    return /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(s) || Object.prototype.hasOwnProperty.call(U.PALETTE, s);
+  },
   cssColor(v, fallback) {
     if (v === undefined || v === null || v === '') return fallback;
     if (typeof v === 'number') return '#' + v.toString(16).padStart(6, '0');

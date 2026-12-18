@@ -34,6 +34,7 @@ Object.assign(I18N.TEXT_JA, {
     'この画面を開くのに必要なユーザーレベル（0 / 空欄 = 誰でも）。足りないときはログイン画面が先に出ます。ユーザー管理（ユーザー タブ）が必要です',
   'pie: degrees, 0 = right, clockwise': '扇形: 角度（度）。0 が右、時計回り',
   'pie: the same as start_angle (default) = the whole ellipse': '扇形: 開始角度と同じ（既定）なら楕円の全体',
+  '"{0}" is not a colour the device draws: #rrggbb, #rgb or a palette name (red, blue_grey, ...). Left as it was': '「{0}」は実機で描ける色ではありません。#rrggbb、#rgb、パレットの名前（red、blue_grey など）で書いてください。元のままにしました',
   'minimum user level to operate this (0 / empty = everybody). Levels are defined on the Users tab':
     'この部品を操作するのに必要なユーザーレベル（0 / 空欄 = 誰でも）。レベルはユーザー タブで定義します',
   'for users below the level: disable (greyed out), hide, or login (looks normal; a touch opens the login screen)':
@@ -49,6 +50,7 @@ Object.assign(I18N.TEXT_JA, {
     '起動中、HMI が始まるまで hml-splash.service（hml_runtime --splash）が表示します。PNG を中央に、収まるように縮小して表示。空欄ならプロジェクトのタイトル。背景の既定は黒です。',
   '3.5" LCD 480x320 (ADS7846 touch)': '3.5 インチ LCD 480x320（ADS7846 タッチ）', '7" touch display 800x480': '7 インチ タッチディスプレイ 800x480',
   '10.1" touch display 1024x600': '10.1 インチ タッチディスプレイ 1024x600', 'HD 1280x720': 'HD 1280x720',
+  'Undo / redo (in a field too, once what is typed is taken)': '元に戻す / やり直す（入力欄でも、Enter などで確定した後なら効きます）',
   'You will be asked where to save the project: as one file (name.hmlproj, easy to carry around), or as a folder (choose "Project folder" in the dialog: project.json with screens/ and assets/ next to it).':
     '保存先はこのあと尋ねます。1 つのファイル（名前.hmlproj。持ち運びしやすい）か、フォルダー（ダイアログで "Project folder" を選ぶ。project.json と、その隣に screens/ と assets/）を選べます。',
 
@@ -788,7 +790,7 @@ Object.assign(I18N.TEXT_JA, {
   '{0} tag(s) are not in the project yet: {1}': 'プロジェクトにまだ無いタグが {0} 個あります: {1}',
   '{0}: import / export': '{0}: 取り込み / 書き出し',
   'One row per line: {0}. Copy this into a spreadsheet, or paste lines from one here (commas or tabs) and press Import: the lines replace the rows of the table. The first line may name the columns in another order.':
-    '1 行に 1 つ: {0}。これを表計算ソフトにコピーするか、表計算ソフトから行をここに貼り付けて（カンマかタブ区切り）「取り込む」を押します。表の行は、貼り付けた行に置き換わります。1 行目に列の名前を書けば、列の順番を変えたり省いたりできます。', 'Not a number: left as it was': '数字ではないので、元のままにしました', 'A screen name is letters A-Z, digits, _ and - (it is the file name): left as it was': '画面の名前に使えるのは、半角の英字・数字・_・- だけです（ファイル名になるため）。元のままにしました', 'Another tag is called "{0}" already: left as it was': '「{0}」という名前のタグがもうあるので、元のままにしました', 'Only widgets of one panel (or of the screen) can be selected together: a new selection': 'いっしょに選べるのは、同じパネル（または画面の上）の部品だけです。選び直しました', 'Shift + drag on a panel': 'パネルの上で Shift + ドラッグ', 'Select the widgets of the panel inside the rectangle': '囲んだ範囲にある、そのパネルの部品を選ぶ', 'A widget in a panel with a layout keeps to it: take it out with ⇤ above the tree, or drag it in the tree': 'レイアウトのあるパネルの部品は、その並びに従います。外へ出すには、ツリーの上の ⇤ を押すか、ツリーでドラッグしてください', 'Into this panel (Alt: not)': 'このパネルの中へ（Alt で入れない）', 'Onto the screen (Alt: not)': '画面の上へ（Alt で出さない）',
+    '1 行に 1 つ: {0}。これを表計算ソフトにコピーするか、表計算ソフトから行をここに貼り付けて（カンマかタブ区切り）「取り込む」を押します。表の行は、貼り付けた行に置き換わります。1 行目に列の名前を書けば、列の順番を変えたり省いたりできます。', 'Not a number: left as it was': '数字ではないので、元のままにしました', 'Delete screen "{0}"? {1} place(s) open it or build on it (buttons, schedules, templates, scripts): they will point at nothing.': '画面「{0}」を削除しますか？ この画面を開く・使う場所が {1} か所あります（ボタン、スケジュール、テンプレート、スクリプト）。削除すると、それらは存在しない画面を指します。', 'A screen name is letters A-Z, digits, _ and - (it is the file name): left as it was': '画面の名前に使えるのは、半角の英字・数字・_・- だけです（ファイル名になるため）。元のままにしました', 'Another tag is called "{0}" already: left as it was': '「{0}」という名前のタグがもうあるので、元のままにしました', 'Only widgets of one panel (or of the screen) can be selected together: a new selection': 'いっしょに選べるのは、同じパネル（または画面の上）の部品だけです。選び直しました', 'Shift + drag on a panel': 'パネルの上で Shift + ドラッグ', 'Select the widgets of the panel inside the rectangle': '囲んだ範囲にある、そのパネルの部品を選ぶ', 'A widget in a panel with a layout keeps to it: take it out with ⇤ above the tree, or drag it in the tree': 'レイアウトのあるパネルの部品は、その並びに従います。外へ出すには、ツリーの上の ⇤ を押すか、ツリーでドラッグしてください', 'Into this panel (Alt: not)': 'このパネルの中へ（Alt で入れない）', 'Onto the screen (Alt: not)': '画面の上へ（Alt で出さない）',
   'A size is pixels (0 or more), 50%, content or full: left as it was': '大きさは 0 以上の数字（px）、50%、content、full のどれかです。元のままにしました',
   'Drag to change the width (double-click: back to the default)': 'ドラッグで幅を変える（ダブルクリックで元の幅）',
   'Convert to a light theme…': '明るいテーマに変換…', 'Convert to a dark theme…': '暗いテーマに変換…',
@@ -988,6 +990,8 @@ I18N.PATTERNS_JA.push(
   [/^(popup set|set): (.*) has a fraction, "(.*)" is int: it is not written$/, '$1: $2 には小数があります。タグ「$3」は整数なので、装置では書き込まれません'],
   [/^(popup set|set): (.*) is not true or false \("(.*)" is bool\)$/, '$1: $2 は true / false ではありません（タグ「$3」は bool）'],
   [/^(popup set|set): (.*) is not a number \("(.*)" is (int|float)\)$/, '$1: $2 は数ではありません（タグ「$3」は $4）'],
+  [/^(.*): (.*) is not a colour \("#rrggbb", "#rgb" or a palette name or "none"\)$/, '$1: $2 は色ではありません（"#rrggbb"、"#rgb"、パレットの名前、"none"）'],
+  [/^(.*): (.*) is not a colour \("#rrggbb", "#rgb" or a palette name\)$/, '$1: $2 は色ではありません（"#rrggbb"、"#rgb"、パレットの名前）'],
   [/^schedule (.*): unknown script "(.*)"$/, 'スケジュール $1: スクリプト「$2」がありません'],
   [/^schedule (.*): (goto|popup) without a screen$/, 'スケジュール $1: $2 に画面が選ばれていません'],
   [/^schedule (.*): (set|toggle|inc|dec) without a tag$/, 'スケジュール $1: $2 にタグが選ばれていません'],
