@@ -166,6 +166,19 @@ const App = {
     q('t-in').onclick = () => { const p = M.st.sel; if (!p || !p.length) return; M.reparentWidget(p, 'in', drawnIn(p, p.slice(0, -1).concat(p[p.length - 1] - 1))); };
     q('t-out').onclick = () => { const p = M.st.sel; if (!p || p.length < 2) return; M.reparentWidget(p, 'out', drawnIn(p, p.slice(0, -2))); };
     document.addEventListener('keydown', e => this.onKey(e));
+    // Text with letters typed, pasted or from an IME into a number field: the browser empties the field and says nothing,
+    // and an empty field reads as "cleared" (a widget's x jumped to 0). Not let in, in every number field of the page.
+    document.addEventListener('beforeinput', e => {
+      const f = e.target;
+      if (!f || f.tagName !== 'INPUT' || f.type !== 'number') return;
+      const t = e.data != null ? e.data : e.dataTransfer ? e.dataTransfer.getData('text') : '';
+      if (!t || !/[^0-9eE+\-.]/.test(t)) return;
+      e.preventDefault();
+      // (full-width digits of a Japanese IME: put in as the same number)
+      const half = t.replace(/[０-９．－＋]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[ー−]/g, '-');
+      if (!/[^0-9eE+\-.]/.test(half)) document.execCommand('insertText', false, half);
+      else this.toast(I18N.t('Not a number: left as it was'), 2500);
+    }, true);
     // every button of the toolbar is a command: what is being typed is taken before it runs (see takeTyped)
     document.addEventListener('click', e => { if (e.target && e.target.closest && e.target.closest('#toolbar button, #more-menu button, #center-tabs button, #left-tabs button, #status-prob')) this.takeTyped(); }, true);
     // while a box is open the focus stays in it
