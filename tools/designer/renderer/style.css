@@ -393,6 +393,7 @@ td.missing input { background: rgba(255,152,0,.15); }
 .lv-cond-hidden:not(.hd-selected):not(:has(.hd-selected)) { opacity: 0; pointer-events: none; }
 .lv-hidden.hd-selected, .lv-cond-hidden.hd-selected { opacity: .6; }
 .lv-disabled { opacity: .4; }
+.hd-hidden-mark { position: absolute; pointer-events: none; z-index: 44; box-sizing: border-box; outline: calc(1px * var(--iz, 1)) dotted rgba(160, 170, 185, .8); }
 .lv-grow { flex: 1; }
 
 .lv.hd-selected { outline: 2px solid var(--sel) !important; outline-offset: 0; z-index: 5; }

@@ -102,8 +102,10 @@ Object.assign(Canvas, {
       this.drag = { mode: 'vertex', path, w, i, p0: h.points[n].slice(), o: this.pointsOrigin(h.el), sx: e.clientX, sy: e.clientY, pushed: false, moved: false };
       return;
     }
-    const path = this.widgetAt(e.target);
+    let path = this.widgetAt(e.target);
     if (!path) return;
+    // under the click a widget the device does not show now (drawn as a dotted box): that one (it could not be clicked)
+    if (!e.target.classList.contains('hd-rs')) { const hid = this.hiddenAt(e.clientX, e.clientY, path); if (hid) path = hid; }
     // Ctrl + click on a side of the selected line / polygon: a point there (else Ctrl + click selects several)
     if ((e.ctrlKey || e.metaKey) && this.handleFor && this.handleFor.points && U.samePath(M.st.sel, path)) {
       const s = this.sideAt(e);
