@@ -308,11 +308,15 @@ const M = {
     return out;
   },
   // Ctrl + click: add the widget to the selection or take it out again. A widget of another
-  // parent starts a new selection.
+  // parent starts a new selection: then it returns 'restarted' when something was selected before (to say so).
   toggleSelect(path) {
     const st = this.st;
     if (!path || !path.length) return;
-    if (!st.sel || !st.sel.length || U.pathStr(path.slice(0, -1)) !== U.pathStr(st.sel.slice(0, -1))) { st.sel = path; st.more = []; return; }
+    if (!st.sel || !st.sel.length || U.pathStr(path.slice(0, -1)) !== U.pathStr(st.sel.slice(0, -1))) {
+      const had = !!(st.sel && st.sel.length && this.get(st.sel));
+      st.sel = path; st.more = [];
+      return had ? 'restarted' : undefined;
+    }
     const all = this.selection(), i = all.findIndex(p => U.samePath(p, path));
     if (i < 0) { st.more = (st.more || []).concat([path]); return; }
     if (all.length === 1) return;                               // the last one stays selected

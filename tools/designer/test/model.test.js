@@ -898,9 +898,9 @@ const rectsOf = (M, sels) => sels.map(p => { const w = M.get(p); return { path: 
 test('M selection: Ctrl+click adds and removes widgets of one parent', () => {
   const { M } = threeButtons();
   M.st.sel = [0]; M.st.more = [];
-  M.toggleSelect([2]);
+  assert.equal(M.toggleSelect([2]), undefined);
   deq(M.selection(), [[0], [2]]);
-  M.toggleSelect([3, 0]);                                        // another parent: a new selection
+  assert.equal(M.toggleSelect([3, 0]), 'restarted');                       // another parent: a new selection, said
   deq(M.selection(), [[3, 0]]);
   M.st.sel = [0]; M.st.more = [];
   M.toggleSelect([1]); M.toggleSelect([0]);                      // taking the first one out

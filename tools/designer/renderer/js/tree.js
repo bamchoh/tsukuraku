@@ -64,7 +64,7 @@ const Tree = {
       oncontextmenu: e => { e.preventDefault(); e.stopPropagation(); App.widgetMenu(e, path); },
       onclick: e => {
         e.stopPropagation();
-        if ((e.ctrlKey || e.shiftKey || e.metaKey) && !isRoot) { M.toggleSelect(path); App.selectionChanged(); }
+        if ((e.ctrlKey || e.shiftKey || e.metaKey) && !isRoot) { if (M.toggleSelect(path) === 'restarted') App.toast(I18N.t('Only widgets of one panel (or of the screen) can be selected together: a new selection'), 4000); App.selectionChanged(); }
         else App.select(path);
       },
       ondblclick: e => { e.stopPropagation(); if (!isRoot) Props.focusFirst(); },

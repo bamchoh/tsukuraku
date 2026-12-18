@@ -109,7 +109,7 @@ Object.assign(Canvas, {
     }
     e.stopPropagation();
     // Ctrl / Shift + click: several widgets (of one parent) at once
-    if ((e.ctrlKey || e.shiftKey || e.metaKey) && path.length) { M.toggleSelect(path); App.selectionChanged(); e.preventDefault(); return; }
+    if ((e.ctrlKey || e.shiftKey || e.metaKey) && path.length) { if (M.toggleSelect(path) === 'restarted') App.toast(I18N.t('Only widgets of one panel (or of the screen) can be selected together: a new selection'), 4000); App.selectionChanged(); e.preventDefault(); return; }
     // a click on one of several selected widgets keeps them selected, so that they can be dragged together
     const sels = M.selection(), together = sels.length > 1 && sels.some(p => U.samePath(p, path));
     if (!together) App.select(path);
