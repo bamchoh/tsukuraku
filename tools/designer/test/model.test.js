@@ -2269,6 +2269,20 @@ test('skill: the widget reference is what schema.js says, and the example uses o
   screens.forEach(s => visit(s, true));
 });
 
+test('M.screenRefs: the places that open a screen or build on it', () => {
+  const { M } = load();
+  M.newProject('T');
+  M.addScreen('settings'); M.addScreen('other');
+  M.mutate(() => {
+    M.st.screens[0].data.children = [{ type: 'button', on_click: [{ action: 'popup', screen: 'settings' }] }, { type: 'button', on_click: { action: 'goto', screen: 'other' } }];
+    M.st.screens[2].data.template = 'settings';
+    M.st.project.schedules = [{ name: 's', at: '08:00', do: { action: 'goto', screen: 'settings' } }];
+  });
+  assert.equal(M.screenRefs('settings'), 3);
+  assert.equal(M.screenRefs('other'), 1);
+  assert.equal(M.screenRefs('main'), 0);
+});
+
 test('M animate: what is wrong in an animation is a problem', () => {
   const { M } = load();
   M.newProject('T', 800, 480);
@@ -4486,16 +4500,12 @@ test('M.paste: a widget with no h is kept inside the room by the size it was dra
   assert.equal(w.h, undefined, 'the size is not written into it');
 });
 
-test('M.screenRefs: the places that open a screen or build on it', () => {
+test('a set value is kept as its tag takes it; what the tag cannot hold is a problem', () => {
   const { M } = load();
   M.newProject('T');
-  M.addScreen('settings'); M.addScreen('other');
-  M.mutate(() => {
-    M.st.screens[0].data.children = [{ type: 'button', on_click: [{ action: 'popup', screen: 'settings' }] }, { type: 'button', on_click: { action: 'goto', screen: 'other' } }];
-    M.st.screens[2].data.template = 'settings';
-    M.st.project.schedules = [{ name: 's', at: '08:00', do: { action: 'goto', screen: 'settings' } }];
-  });
-  assert.equal(M.screenRefs('settings'), 3);
-  assert.equal(M.screenRefs('other'), 1);
-  assert.equal(M.screenRefs('main'), 0);
+  M.mutate(() => { M.st.project.tags = [{ name: 'run', type: 'bool' }, { name: 'sp', type: 'float' }, { name: 'msg', type: 'string' }]; });
+  deq([M.valueForTag('run', 'false'), M.valueForTag('run', 'ON'), M.valueForTag('sp', ' 12.5'), M.valueForTag('sp', 'abc'), M.valueForTag('msg', '0'), M.valueForTag('nosuch', '1')],
+      [false, true, 12.5, 'abc', '0', '1']);
+  M.mutate(() => { M.screen().children = [{ type: 'button', on_click: [{ action: 'set', tag: 'sp', value: 'abc' }, { action: 'set', tag: 'run', value: 'maybe' }, { action: 'set', tag: 'run', value: 'false' }, { action: 'set', tag: 'sp', value: '3' }] }]; });
+  deq(M.problems().map(p => p.text).filter(x => /^set: /.test(x)), ['set: "abc" is not a number ("sp" is float)', 'set: "maybe" is not true or false ("run" is bool)']);
 });

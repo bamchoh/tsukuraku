@@ -985,6 +985,8 @@ I18N.PATTERNS_JA.push(
   [/^schedule (.*): ((?:popup )?set: .*)$/, 'スケジュール $1: $2'], [/^scanner: ((?:popup )?set: .*)$/, 'スキャナー: $1'],
   [/^(popup set|set): (.*) is outside the limits of "(.*)" \((.*) \.\. (.*)\): it is not written$/, '$1: $2 はタグ「$3」の範囲（$4 〜 $5）の外です。装置では書き込まれません'],
   [/^(popup set|set): (.*) has a fraction, "(.*)" is int: it is not written$/, '$1: $2 には小数があります。タグ「$3」は整数なので、装置では書き込まれません'],
+  [/^(popup set|set): (.*) is not true or false \("(.*)" is bool\)$/, '$1: $2 は true / false ではありません（タグ「$3」は bool）'],
+  [/^(popup set|set): (.*) is not a number \("(.*)" is (int|float)\)$/, '$1: $2 は数ではありません（タグ「$3」は $4）'],
   [/^schedule (.*): unknown script "(.*)"$/, 'スケジュール $1: スクリプト「$2」がありません'],
   [/^schedule (.*): (goto|popup) without a screen$/, 'スケジュール $1: $2 に画面が選ばれていません'],
   [/^schedule (.*): (set|toggle|inc|dec) without a tag$/, 'スケジュール $1: $2 にタグが選ばれていません'],
