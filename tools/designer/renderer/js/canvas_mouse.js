@@ -80,7 +80,7 @@ Object.assign(Canvas, {
       const el = this.root.querySelector('[data-path="' + e.target.parentElement.dataset.hpath + '"]');
       if (!el || !w) return;
       this.drag = { mode: 'resize', dir: e.target.dataset.dir || 'se', path, w, sx: e.clientX, sy: e.clientY, w0: el.offsetWidth, h0: el.offsetHeight,
-                    x0: U.num(w.x, 0), y0: U.num(w.y, 0), pushed: false };
+                    x0: U.num(w.x, 0), y0: U.num(w.y, 0), pushed: false, snap: this.snapInfo([path]) };
       e.preventDefault(); e.stopPropagation(); return;
     }
     // a point of the selected line / polygon: drag it; Ctrl + click takes it out (#622)
@@ -122,7 +122,13 @@ Object.assign(Canvas, {
     // on the screen's background: drag a rectangle around the widgets to select
     if (!path.length) { this.drag = { mode: 'band', sx: e.clientX, sy: e.clientY }; e.preventDefault(); return; }
     const parent = M.parent(path), w = M.get(path);
-    if (!w || (parent && parent.flex)) return;
+    if (!w) return;
+    // in a panel with a layout (flex) the place is its order: a drag puts it before or after the others (it did
+    // nothing, and said nothing)
+    if (parent && parent.flex) {
+      if (!together && !M.flag(w, 'locked')) this.drag = { mode: 'reorder', path, flex: String(parent.flex), sx: e.clientX, sy: e.clientY, moved: false };
+      e.preventDefault(); return;
+    }
     if ((together ? sels : [path]).some(p => M.flag(M.get(p), 'locked'))) return;      // locked: stays where it is
     const items = (together ? sels : [path]).map(p => { const it = M.get(p); return { w: it, x0: U.num(it.x, 0), y0: U.num(it.y, 0) }; });
     this.drag = { mode: 'move', path, w, items, together, sx: e.clientX, sy: e.clientY, pushed: false, moved: false, snap: this.snapInfo(together ? sels : [path]) };
@@ -202,6 +208,7 @@ Object.assign(Canvas, {
       Object.assign(d.box.style, { left: d.x + 'px', top: d.y + 'px', width: d.w + 'px', height: d.h + 'px' });
       return;
     }
+    if (d.mode === 'reorder') { this.reorderMove(d, e); return; }
     const z = M.st.zoom;
     d.alt = e.altKey;
     // (a click is not a move: the hand shakes a pixel or two between press and release - the widget moved by 1 and an
@@ -235,10 +242,23 @@ Object.assign(Canvas, {
       const dir = d.dir || 'se', free = d.w.align === undefined || d.w.align === 'top_left';
       const gs = this.grid > 0 && !e.altKey && free ? v => this.snapGrid(v) : v => v;
       // (on a grid the moved edge goes to a line of it)
-      if (dir.includes('e')) d.w.w = Math.max(4, gs(d.x0 + d.w0 + dx) - d.x0);
-      if (dir.includes('s')) d.w.h = Math.max(4, gs(d.y0 + d.h0 + dy) - d.y0);
-      if (dir.includes('w')) { const nx = Math.min(gs(d.x0 + dx), d.x0 + d.w0 - 4); d.w.w = d.x0 + d.w0 - nx; d.w.x = nx; }
-      if (dir.includes('n')) { const ny = Math.min(gs(d.y0 + dy), d.y0 + d.h0 - 4); d.w.h = d.y0 + d.h0 - ny; d.w.y = ny; }
+      // ... and then to an edge or the middle of a neighbour, or the edge of the parent, close by (as a move does; the
+      // screen's edge was missed by 3 px: w 796). Alt: neither.
+      const sn = free && !e.altKey && d.snap ? d.snap : null, tol = 5 / z;
+      const near = (v, axis) => {
+        if (!sn) return 0;
+        let r = null;
+        for (const o of sn.others) for (const c of axis ? [o.y, o.y + o.h / 2, o.y + o.h] : [o.x, o.x + o.w / 2, o.x + o.w]) {
+          const dd = c - v; if (Math.abs(dd) <= tol && (r === null || Math.abs(dd) < Math.abs(r))) r = dd;
+        }
+        return r === null ? 0 : Math.round(r);
+      };
+      const bx = sn ? sn.box.x - d.x0 : 0, by = sn ? sn.box.y - d.y0 : 0;     // (model x -> where it is drawn in the parent)
+      d.guide = sn ? { gx: null, gy: null } : null;
+      if (dir.includes('e')) { let r = gs(d.x0 + d.w0 + dx); const c = near(r + bx, 0); if (c) { r += c; d.guide.gx = r + bx; } d.w.w = Math.max(4, r - d.x0); }
+      if (dir.includes('s')) { let b = gs(d.y0 + d.h0 + dy); const c = near(b + by, 1); if (c) { b += c; d.guide.gy = b + by; } d.w.h = Math.max(4, b - d.y0); }
+      if (dir.includes('w')) { let nx = gs(d.x0 + dx); const c = near(nx + bx, 0); if (c) { nx += c; d.guide.gx = nx + bx; } nx = Math.min(nx, d.x0 + d.w0 - 4); d.w.w = d.x0 + d.w0 - nx; d.w.x = nx; }
+      if (dir.includes('n')) { let ny = gs(d.y0 + dy); const c = near(ny + by, 1); if (c) { ny += c; d.guide.gy = ny + by; } ny = Math.min(ny, d.y0 + d.h0 - 4); d.w.h = d.y0 + d.h0 - ny; d.w.y = ny; }
     }
     M.st.dirty = true;
     if (!d.raf) d.raf = requestAnimationFrame(() => {
@@ -277,11 +297,47 @@ Object.assign(Canvas, {
       return;
     }
     if (d.mode === 'vertex') { if (d.moved) { M.fitPoints(d.w); App.refresh(); } return; }     // (the box takes the points in)
+    if (d.mode === 'reorder') { this.reorderUp(d); return; }
     if (d.dropEl) d.dropEl.classList.remove('hd-drop');
     if (d.tip) { d.tip.remove(); d.tip = null; }
     if (d.mode === 'move' && d.moved && d.drop) this.dropInto(d);
     if (d.moved) App.refresh();
     else if (d.together) App.select(d.path);          // a plain click on one of several: just that one
+  },
+  // Reordering in a flex panel: the place among the others the pointer is at (along the row or the column), shown as
+  // a line; on release the widget goes there. Out of the panel: it stays, and says how to take it out.
+  reorderMove(d, e) {
+    if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 4) return;
+    d.moved = true;
+    const cp = d.path.slice(0, -1), me = d.path[d.path.length - 1], col = /column/.test(d.flex), rev = /reverse/.test(d.flex);
+    const pe = this.root.querySelector('[data-path="' + U.pathStr(cp) + '"]');
+    const pr = pe && pe.getBoundingClientRect();
+    d.out = !pr || e.clientX < pr.left || e.clientX > pr.right || e.clientY < pr.top || e.clientY > pr.bottom;
+    const sibs = (M.get(cp).children || []).map((c, i) => ({ i, el: this.root.querySelector('[data-path="' + U.pathStr(cp.concat(i)) + '"]') }))
+      .filter(s => s.i !== me && s.el).map(s => ({ i: s.i, r: s.el.getBoundingClientRect() }));
+    if (d.line) { d.line.remove(); d.line = null; }
+    if (d.out || !sibs.length) { d.to = null; return; }
+    // the one nearest to the pointer, and before or after its middle (wrapped rows: the nearest in both directions)
+    let best = null;
+    for (const s of sibs) { const dist = Math.hypot(e.clientX - (s.r.left + s.r.width / 2), e.clientY - (s.r.top + s.r.height / 2)); if (!best || dist < best.dist) best = Object.assign({ dist }, s); }
+    let after = col ? e.clientY > best.r.top + best.r.height / 2 : e.clientX > best.r.left + best.r.width / 2;
+    if (rev) after = !after;
+    let to = best.i + (after ? 1 : 0);
+    if (to > me) to--;                                          // (counted without the one that moves)
+    d.to = to;
+    const r = best.r, edgeAfter = rev ? !after : after;
+    d.line = U.el('div', { class: 'hd-insert' });
+    document.body.append(d.line);
+    Object.assign(d.line.style, col
+      ? { left: r.left + 'px', width: r.width + 'px', top: (edgeAfter ? r.bottom + 1 : r.top - 3) + 'px', height: '2px' }
+      : { top: r.top + 'px', height: r.height + 'px', left: (edgeAfter ? r.right + 1 : r.left - 3) + 'px', width: '2px' });
+  },
+  reorderUp(d) {
+    if (d.line) d.line.remove();
+    if (!d.moved) return;
+    const me = d.path[d.path.length - 1];
+    if (d.out) { App.toast(I18N.t('A widget in a panel with a layout keeps to it: take it out with ⇤ above the tree, or drag it in the tree'), 4500); return; }
+    if (d.to !== null && d.to !== undefined && d.to !== me) { M.moveWidget(d.path, d.to - me); App.refresh(); }
   },
   // Dragging one widget: the container its middle is over (the screen, or a panel), when that is not
   // the one it is in now - it goes there on release (Alt: it does not). Only one it fits in, whole: a card

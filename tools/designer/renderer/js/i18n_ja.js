@@ -221,8 +221,8 @@ Object.assign(I18N.TEXT_JA, {
   'Space out horizontally (equal gaps)': '左右に等間隔で並べる', 'Space out vertically (equal gaps)': '上下に等間隔で並べる',
   'Same width as the first selected': '最初に選んだ部品と同じ幅にする', 'Same height as the first selected': '最初に選んだ部品と同じ高さにする',
   "These widgets are placed by their panel's layout (flex); change the order in the tree instead.": 'これらの部品はパネルのレイアウト（flex）で配置されています。並び順はツリーで変えてください。',
-  'Drag one of them to move all. Arrow keys move by 1 px (Shift: 10). Ctrl+C / Ctrl+V copy and paste, Ctrl+D duplicates, Del deletes. Ctrl+click adds or removes a widget.':
-    'どれか 1 つをドラッグすると全部が動きます。矢印キーで 1 px（Shift で 10 px）移動。Ctrl+C / Ctrl+V でコピーと貼り付け、Ctrl+D で複製、Del で削除。Ctrl+クリックで部品を選択に追加 / 解除します。',
+  'Drag one of them to move all. Arrow keys move by 1 px (Shift: 10; with a grid: to its next line, Shift: 1 px). Ctrl+C / Ctrl+V copy and paste, Ctrl+D duplicates, Del deletes. Ctrl+click adds or removes a widget.':
+    'どれか 1 つをドラッグすると全部が動きます。矢印キーで 1 px（Shift で 10 px。グリッドがあるときは次の線まで、Shift で 1 px）移動。Ctrl+C / Ctrl+V でコピーと貼り付け、Ctrl+D で複製、Del で削除。Ctrl+クリックで部品を選択に追加 / 解除します。',
   'Problems ({0})': '問題 ({0})', '{0} problem(s)': '問題 {0} 件', 'no problems': '問題なし',
   'Show what will not work on the device': '装置で動かない箇所を一覧表示します',
   'no problems, {0} advice': '問題なし（助言 {0} 件）', 'Show the advice': '助言を一覧表示します', 'Advice': '助言', 'Advice ({0})': '助言 ({0})',
@@ -292,8 +292,8 @@ Object.assign(I18N.TEXT_JA, {
   'Screen editor, tags, drivers, scripts, logs, users': '画面の編集、タグ、ドライバー、スクリプト、ログ、ユーザー',
   'Add a widget to the selection, or take it out': '部品を選択に追加 / 選択から外す', 'Select everything in the same panel': '同じパネル内の部品をすべて選択',
   'Copy / cut / paste widgets (also onto another screen)': '部品のコピー / 切り取り / 貼り付け（別の画面へも可）', 'Duplicate': '複製',
-  'Move by 1 px (with Shift: 10 px)': '1 px 移動（Shift で 10 px）', 'Move without snapping to other widgets, nor into a panel': 'ほかの部品に吸着させず、パネルにも出し入れせずに移動', 'Drag onto a panel / out of it': 'パネルの上へ / 外へドラッグ', 'Put the widget into the panel / take it out (it stays where it is seen)': '部品をパネルに入れる / 出す（見た目の位置はそのまま）',
-  'Clear the selection / close a dialog': '選択を解除 / ダイアログを閉じる', 'This list': 'この一覧',
+  'Move by 1 px (with Shift: 10 px); with a grid: to its next line (with Shift: 1 px)': '1 px 移動（Shift で 10 px）。グリッドがあるときは次の線まで（Shift で 1 px）', 'Move without snapping to other widgets, nor into a panel': 'ほかの部品に吸着させず、パネルにも出し入れせずに移動', 'Drag onto a panel / out of it': 'パネルの上へ / 外へドラッグ', 'Put the widget into the panel / take it out (it stays where it is seen)': '部品をパネルに入れる / 出す（見た目の位置はそのまま）',
+  'Select the panel the widget is in (on the screen: none) / close a dialog': '部品が入っているパネルを選ぶ（画面の上の部品なら選択を外す）／ダイアログを閉じる', 'This list': 'この一覧',
 });
 
 // ---- screen tabs, context menu, tag uses
@@ -787,7 +787,7 @@ Object.assign(I18N.TEXT_JA, {
   '{0} tag(s) are not in the project yet: {1}': 'プロジェクトにまだ無いタグが {0} 個あります: {1}',
   '{0}: import / export': '{0}: 取り込み / 書き出し',
   'One row per line: {0}. Copy this into a spreadsheet, or paste lines from one here (commas or tabs) and press Import: the lines replace the rows of the table. The first line may name the columns in another order.':
-    '1 行に 1 つ: {0}。これを表計算ソフトにコピーするか、表計算ソフトから行をここに貼り付けて（カンマかタブ区切り）「取り込む」を押します。表の行は、貼り付けた行に置き換わります。1 行目に列の名前を書けば、列の順番を変えたり省いたりできます。', 'Not a number: left as it was': '数字ではないので、元のままにしました', 'Shift + drag on a panel': 'パネルの上で Shift + ドラッグ', 'Select the widgets of the panel inside the rectangle': '囲んだ範囲にある、そのパネルの部品を選ぶ', 'Into this panel (Alt: not)': 'このパネルの中へ（Alt で入れない）', 'Onto the screen (Alt: not)': '画面の上へ（Alt で出さない）',
+    '1 行に 1 つ: {0}。これを表計算ソフトにコピーするか、表計算ソフトから行をここに貼り付けて（カンマかタブ区切り）「取り込む」を押します。表の行は、貼り付けた行に置き換わります。1 行目に列の名前を書けば、列の順番を変えたり省いたりできます。', 'Not a number: left as it was': '数字ではないので、元のままにしました', 'Shift + drag on a panel': 'パネルの上で Shift + ドラッグ', 'Select the widgets of the panel inside the rectangle': '囲んだ範囲にある、そのパネルの部品を選ぶ', 'A widget in a panel with a layout keeps to it: take it out with ⇤ above the tree, or drag it in the tree': 'レイアウトのあるパネルの部品は、その並びに従います。外へ出すには、ツリーの上の ⇤ を押すか、ツリーでドラッグしてください', 'Into this panel (Alt: not)': 'このパネルの中へ（Alt で入れない）', 'Onto the screen (Alt: not)': '画面の上へ（Alt で出さない）',
   'A size is pixels (0 or more), 50%, content or full: left as it was': '大きさは 0 以上の数字（px）、50%、content、full のどれかです。元のままにしました',
   'Drag to change the width (double-click: back to the default)': 'ドラッグで幅を変える（ダブルクリックで元の幅）',
   'Convert to a light theme…': '明るいテーマに変換…', 'Convert to a dark theme…': '暗いテーマに変換…',

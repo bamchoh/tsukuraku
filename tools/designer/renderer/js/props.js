@@ -409,7 +409,7 @@ const Props = {
         btn('↔', 'samew', 'Same width as the first selected'), btn('↕', 'sameh', 'Same height as the first selected')),
       flex ? U.el('div', { class: 'hint' }, 'These widgets are placed by their panel\'s layout (flex); change the order in the tree instead.') : null));
     this.severalFields(el, sels.map(p => M.get(p)).filter(Boolean));
-    el.append(U.el('div', { class: 'hint' }, 'Drag one of them to move all. Arrow keys move by 1 px (Shift: 10). Ctrl+C / Ctrl+V copy and paste, Ctrl+D duplicates, Del deletes. Ctrl+click adds or removes a widget.'));
+    el.append(U.el('div', { class: 'hint' }, 'Drag one of them to move all. Arrow keys move by 1 px (Shift: 10; with a grid: to its next line, Shift: 1 px). Ctrl+C / Ctrl+V copy and paste, Ctrl+D duplicates, Del deletes. Ctrl+click adds or removes a widget.'));
   },
 
   // The properties the selected widgets share, edited for all at once (one undo step). A field

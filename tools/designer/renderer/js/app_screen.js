@@ -217,7 +217,7 @@ Object.assign(App, {
       { label: 'Cut', key: 'Ctrl+X', disabled: none, onclick: () => this.cut() },
       { label: 'Copy', key: 'Ctrl+C', disabled: none, onclick: () => this.copy() },
       { label: 'Paste', key: 'Ctrl+V', disabled: !this.clip, onclick: () => this.paste() },
-      { label: 'Duplicate', key: 'Ctrl+D', disabled: none, onclick: () => M.duplicateSelection() },
+      { label: 'Duplicate', key: 'Ctrl+D', disabled: none, onclick: () => M.duplicateSelection(Canvas.grid) },
       { label: 'Delete', key: 'Del', disabled: none, onclick: () => M.deleteSelection() },
       null,
       { label: 'Copy style', key: 'Ctrl+Alt+C', disabled: none, onclick: () => this.copyStyle() },
