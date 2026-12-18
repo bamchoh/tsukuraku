@@ -228,6 +228,20 @@
     ok(bar.hidden, 'no tabs on the other pages');
   });
 
+  await test('what the device does not show (hidden, the keyboard) is not drawn over the screen, unless it is selected', async () => {
+    Panels.showView('screen');
+    M.mutate(() => { M.screen().children.push({ type: 'keyboard' }, { type: 'label', text: 'gone', hidden: true }); });
+    const n = M.screen().children.length;
+    App.doRefresh(); await frame();
+    const op = i => getComputedStyle(document.querySelector('#canvas [data-path="' + i + '"]')).opacity;
+    eq([op(n - 2), op(n - 1)], ['0', '0'], 'not drawn');
+    M.st.sel = [n - 2]; M.st.more = []; App.doRefresh(); await frame();
+    eq(op(n - 2), '1', 'the keyboard selected: drawn');
+    M.st.sel = [n - 1]; App.doRefresh(); await frame();
+    eq(op(n - 1), '0.6', 'a hidden widget selected: drawn faint');
+    M.undo(); M.st.sel = []; App.doRefresh(); await frame();
+  });
+
   await test('a widget added by a click goes to a free spot near the middle, not over the one added before', async () => {
     Panels.showView('screen');
     const cur = M.st.cur;
