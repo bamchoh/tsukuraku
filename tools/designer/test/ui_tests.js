@@ -307,6 +307,23 @@
     eq(M.st.undo.length, 0, 'selecting is not an undo step');
   });
 
+  await test('a widget pasted into a small panel is moved inside it (it was pasted at its x 600, cut and not seen)', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_paste_in');
+    const idx = M.st.cur;
+    M.mutate(() => { M.screen().children = [{ type: 'button', x: 600, y: 400, w: 120, h: 40, text: 'B' },
+      { type: 'panel', x: 20, y: 20, w: 200, h: 120, children: [{ type: 'label', x: 10, y: 10, text: 'L' }] }]; });
+    App.doRefresh(); await frame();
+    App.clip = [U.clone(M.get([0]))];
+    M.st.sel = [1, 0]; M.st.more = []; App.doRefresh(); await frame();
+    App.paste(); App.doRefresh(); await frame();
+    eq(M.get([1]).children.length, 2, 'pasted into the panel');
+    const p = el('1').getBoundingClientRect(), b = el('1.1').getBoundingClientRect();
+    ok(b.left >= p.left && b.right <= p.right + 1 && b.top >= p.top && b.bottom <= p.bottom + 1, 'inside the panel');
+    M.removeScreen(idx); M.selectScreen(cur); App.clip = null; App.doRefresh(); await frame();
+  });
+
   await test('right click: menu with copy / paste / order', async () => {
     const r = el('2').getBoundingClientRect();
     el('2').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 }));
