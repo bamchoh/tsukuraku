@@ -183,13 +183,14 @@ Object.assign(M, {
     name = String(name || '').trim();
     if (!t || t.name === name) return 0;
     if (!this.validTagName(name)) return -1;
+    // a name another tag has: refused (two tags of one name, and what used the old name lost it)
+    if (tags.some(x => x !== t && x.name === name)) return -2;
     let n = 0;
     this.mutate(() => {
       const old = t.name;
       t.name = name;
-      // (not when another tag has the old name too, or the new name is already taken: then the
-      // references are ambiguous and stay as they are)
-      if (!old || !name || tags.some(x => x !== t && (x.name === old || x.name === name))) return;
+      // (not when another tag has the old name too: then the references are ambiguous and stay as they are)
+      if (!old || !name || tags.some(x => x !== t && x.name === old)) return;
       this.eachTagRef((ref, set) => { if (ref === old) { set(name); n++; } });
     });
     return n;
