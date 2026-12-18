@@ -2491,6 +2491,23 @@
     return n;
   };
 
+  await test('a number field: letters typed are not let in (the widget stayed, not at 0); full-width digits are the number', async () => {
+    Panels.showView('screen');
+    clickAt('1');
+    App.doRefresh(); await settle();
+    const w = M.selected(), x0 = w.x;
+    const field = () => document.querySelector('#props [data-fk$=".x"]') || [...document.querySelectorAll('#props input[type=number]')].find(i => i.value === String(x0));
+    let f = field();
+    ok(f && f.type === 'number', 'the x field is a number field');
+    f.focus(); f.select();
+    await realType('abc'); await realKey('Tab'); await settle();
+    eq(M.selected().x, x0, 'letters: x as it was');
+    f = field(); f.focus(); f.select();
+    await realType('１２３'); await realKey('Tab'); await settle();
+    eq(M.selected().x, 123, 'full-width digits: 123');
+    M.undo(); App.doRefresh(); await settle();
+  });
+
   await test('what is being typed is taken before every command that reads the project: each kind of field, each command (review 5 D-U1)', async () => {
     const MARK = '90817';
     const hasIt = () => JSON.stringify([M.st.project, M.st.screens.map(s => s.data)]).includes(MARK);
