@@ -260,6 +260,22 @@
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
+  await test('Panel clicked three times: three panels side by side, not one in the other; labels go into a selected panel, apart', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_into_panel');
+    const idx = M.st.cur;
+    App.doRefresh(); await frame();
+    for (let i = 0; i < 3; i++) { App.addWidget('panel'); App.doRefresh(); await frame(); }
+    eq(M.screen().children.map(w => w.type), ['panel', 'panel', 'panel'], 'all three on the screen');
+    M.st.sel = [0]; M.st.more = [];
+    for (let i = 0; i < 2; i++) { M.st.sel = [0]; App.doRefresh(); await frame(); App.addWidget('label'); App.doRefresh(); await frame(); }
+    eq((M.get([0]).children || []).map(w => w.type), ['label', 'label'], 'both labels in the selected panel');
+    const a = el('0.0').getBoundingClientRect(), b = el('0.1').getBoundingClientRect();
+    ok(!(a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom), 'the labels do not overlap');
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
+  });
+
   await test('a rectangle dragged on the background selects the widgets it touches', async () => {
     const a = el('1').getBoundingClientRect(), b = el('2').getBoundingClientRect();
     const x0 = a.left + 10, y0 = a.bottom + 3;                              // on the background, just below the first panel

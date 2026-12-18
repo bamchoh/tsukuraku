@@ -307,24 +307,41 @@ const App = {
   addWidget(type) {
     Panels.showView('screen');
     const scr = M.screen();
-    if (!scr || scr.flex || M.containerPathFor(M.st.sel).length) { M.addWidget(type, M.st.sel); return; }
+    if (!scr) { M.addWidget(type, M.st.sel); return; }
     const z = M.st.zoom;
-    let { w: W, h: H } = M.display();
-    let c = document.getElementById('canvas').getBoundingClientRect();
+    // (its size: what it says; a label is as big as its text - 120 x 40 for one found no room in a card)
+    const w0 = M.newWidget(type), txt = type === 'label' ? String(w0.text || 'Label') : '';
+    const ww = typeof w0.w === 'number' ? w0.w : txt ? Math.max(24, txt.length * 8) : 120, hh = typeof w0.h === 'number' ? w0.h : txt ? 20 : 40;
+    // where the widgets of a container are placed: its content box (a popup: its own box - the middle of the screen put
+    // them outside it)
+    const contentOf = p => {
+      const e = p.length ? document.querySelector('#canvas [data-path="' + U.pathStr(p) + '"]') : scr.popup ? document.querySelector('#canvas .lv-popup-box') : null;
+      return e ? e.querySelector(':scope > .lv-content') || e : null;
+    };
+    // The container: the selected panel (or the one the selected widget is in) - when the new widget fits in it; else
+    // the one around it. (Panel clicked three times: each went into the one before, as big as it, and was cut.)
+    let cp = M.containerPathFor(M.st.sel);
+    while (cp.length) {
+      const e = contentOf(cp), q = e && e.getBoundingClientRect();
+      if (q && ww <= q.width / z + 0.5 && hh <= q.height / z + 0.5) break;
+      cp = M.containerPathFor(cp.slice(0, -1));
+    }
+    const box = cp.length ? M.get(cp) : scr;
+    if (box.flex) { M.addWidget(type, cp); return; }
+    const ce = contentOf(cp);
+    let c = document.getElementById('canvas').getBoundingClientRect(), { w: W, h: H } = M.display();
+    if (ce) { c = ce.getBoundingClientRect(); W = c.width / z; H = c.height / z; }
     const v = document.getElementById('canvas-wrap').getBoundingClientRect();
-    // a popup: its own box is where its widgets are placed (the middle of the screen put them outside it)
-    const box = scr.popup ? document.querySelector('#canvas .lv-popup-box > .lv-content') : null;
-    if (box) { c = box.getBoundingClientRect(); W = c.width / z; H = c.height / z; }
     const l = Math.max(c.left, v.left), r = Math.min(c.right, v.right), t = Math.max(c.top, v.top), b = Math.min(c.bottom, v.bottom);
     let cx = W / 2, cy = H / 2;
     if (r > l && b > t && z > 0) { cx = ((l + r) / 2 - c.left) / z; cy = ((t + b) / 2 - c.top) / z; }
-    const w0 = M.newWidget(type), ww = typeof w0.w === 'number' ? w0.w : 120, hh = typeof w0.h === 'number' ? w0.h : 40;
     const fit = (px, py) => [Math.max(0, Math.min(px, Math.max(0, W - ww))), Math.max(0, Math.min(py, Math.max(0, H - hh)))];
     let [x, y] = fit(Math.round(cx - ww / 2), Math.round(cy - hh / 2));
-    // A spot where it covers nothing that is drawn, the nearest to the middle of the view: it was put in the middle,
-    // over what was there. (A panel with widgets in it is ground, the widgets in it are not; what the device does not
-    // show now is not drawn either.) None: the middle, as before.
-    const obstacles = [...document.querySelectorAll('#canvas [data-path]')].filter(e => e.dataset.path !== '' &&
+    // A spot where it covers nothing that is drawn, the nearest to the middle of what is seen of the container: it was put
+    // in the middle, over what was there (in a panel: 10,10 / 22,22 / 34,34). A panel with widgets in it is ground, the
+    // widgets in it are not; what the device does not show now is not drawn either. None: the middle, as before.
+    const scope = ce || document.getElementById('canvas');
+    const obstacles = [...scope.querySelectorAll('[data-path]')].filter(e => e.dataset.path !== '' &&
       !e.querySelector('[data-path]') && !e.matches('.lv-hidden, .lv-cond-hidden, .lv-keyboard, .hd-ghost')).map(e => {
       const q = e.getBoundingClientRect();
       return { l: (q.left - c.left) / z, t: (q.top - c.top) / z, r: (q.right - c.left) / z, b: (q.bottom - c.top) / z };
@@ -340,9 +357,9 @@ const App = {
           if (!best || d < best.d) best = { x: px, y: py, d };
         }
       if (best) { x = best.x; y = best.y; }
-      else { const taken = (px, py) => (scr.children || []).some(o => o && o.x === px && o.y === py); for (let i = 0; i < 12 && taken(x, y); i++) { x += 16; y += 16; } [x, y] = fit(x, y); }
+      else { const taken = (px, py) => (box.children || []).some(o => o && o.x === px && o.y === py); for (let i = 0; i < 12 && taken(x, y); i++) { x += 16; y += 16; } [x, y] = fit(x, y); }
     }
-    M.addWidget(type, M.st.sel, { x: Canvas.snapGrid(x), y: Canvas.snapGrid(y) });
+    M.addWidget(type, cp, { x: Canvas.snapGrid(x), y: Canvas.snapGrid(y) });
   },
 
   toolbar() {
