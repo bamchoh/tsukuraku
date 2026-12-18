@@ -233,17 +233,17 @@
     const cur = M.st.cur;
     M.addScreen('ui_free_spot');
     const idx = M.st.cur;
-    App.doRefresh(); await settle();
+    App.doRefresh(); await frame();
     const boxes = [];
     for (let i = 0; i < 3; i++) {
       M.st.sel = []; M.st.more = [];
-      App.addWidget('button'); App.doRefresh(); await settle();
+      App.addWidget('button'); App.doRefresh(); await frame();
       const q = document.querySelector('#canvas [data-path="' + i + '"]').getBoundingClientRect();
       boxes.push(q);
     }
     const overlap = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
     ok(!overlap(boxes[0], boxes[1]) && !overlap(boxes[0], boxes[2]) && !overlap(boxes[1], boxes[2]), 'no two of them overlap');
-    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await settle();
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
   await test('a rectangle dragged on the background selects the widgets it touches', async () => {
