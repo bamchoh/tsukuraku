@@ -293,7 +293,7 @@ Object.assign(I18N.TEXT_JA, {
   'Add a widget to the selection, or take it out': '部品を選択に追加 / 選択から外す', 'Select everything in the same panel': '同じパネル内の部品をすべて選択',
   'Copy / cut / paste widgets (also onto another screen)': '部品のコピー / 切り取り / 貼り付け（別の画面へも可）', 'Duplicate': '複製',
   'Move by 1 px (with Shift: 10 px); with a grid: to its next line (with Shift: 1 px)': '1 px 移動（Shift で 10 px）。グリッドがあるときは次の線まで（Shift で 1 px）', 'Move without snapping to other widgets, nor into a panel': 'ほかの部品に吸着させず、パネルにも出し入れせずに移動', 'Drag onto a panel / out of it': 'パネルの上へ / 外へドラッグ', 'Put the widget into the panel / take it out (it stays where it is seen)': '部品をパネルに入れる / 出す（見た目の位置はそのまま）',
-  'Clear the selection / close a dialog': '選択を解除 / ダイアログを閉じる', 'This list': 'この一覧',
+  'Select the panel the widget is in (on the screen: none) / close a dialog': '部品が入っているパネルを選ぶ（画面の上の部品なら選択を外す）／ダイアログを閉じる', 'This list': 'この一覧',
 });
 
 // ---- screen tabs, context menu, tag uses

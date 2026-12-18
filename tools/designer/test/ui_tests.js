@@ -334,25 +334,16 @@
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
-  await test('a thin line can be clicked 3 px beside it; Shift while drawing makes it straight', async () => {
+  await test('Esc selects the panel the widget is in, then nothing', async () => {
     Panels.showView('screen');
     const cur = M.st.cur;
-    M.addScreen('ui_line_hit');
+    M.addScreen('ui_esc_parent');
     const idx = M.st.cur;
-    M.mutate(() => { M.screen().children = [{ type: 'line', x: 100, y: 200, points: [[0, 0], [300, 0]], stroke_width: 2 }]; });
-    M.st.sel = []; App.doRefresh(); await frame();
-    const r = el('0').getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    const hit = document.elementFromPoint(cx, cy + 3);
-    eq(hit && hit.closest('[data-path]') && hit.closest('[data-path]').dataset.path, '0', '3 px below the line is the line');
-    M.mutate(() => { M.screen().children = []; }); App.doRefresh(); await frame();
-    Canvas.startDraw('line');
-    const rr = Canvas.root.getBoundingClientRect();
-    const put = (x, y, sh) => { const t = document.elementFromPoint(x, y); mouse(t, 'mousedown', x, y, { detail: 1, shiftKey: !!sh }); mouse(t, 'mouseup', x, y, { shiftKey: !!sh }); };
-    put(rr.left + 100, rr.top + 150); await frame();
-    put(rr.left + 300, rr.top + 153, true); await frame();
-    Canvas.endDraw(true); App.doRefresh(); await frame();
-    const pts = M.screen().children[0].points;
-    eq(pts[1][1], pts[0][1], 'Shift: straight across');
+    M.mutate(() => { M.screen().children = [{ type: 'panel', x: 40, y: 40, w: 300, h: 200, children: [{ type: 'panel', x: 0, y: 0, w: 260, h: 160, children: [{ type: 'button', x: 0, y: 0, w: 240, h: 140 }] }] }]; });
+    App.select([0, 0, 0]); await frame();
+    key('Escape'); eq(U.pathStr(M.st.sel), '0.0', 'the inner panel');
+    key('Escape'); eq(U.pathStr(M.st.sel), '0', 'the outer panel');
+    key('Escape'); ok(!M.st.sel || !M.st.sel.length, 'nothing');
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
@@ -378,6 +369,28 @@
     mouse(document, 'mousemove', p.left + 10, p.bottom + 80); await frame();
     mouse(document, 'mouseup', p.left + 10, p.bottom + 80); await frame();
     eq(order(), 'CAB', 'out of the panel: it stays');
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
+  });
+
+  await test('a thin line can be clicked 3 px beside it; Shift while drawing makes it straight', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_line_hit');
+    const idx = M.st.cur;
+    M.mutate(() => { M.screen().children = [{ type: 'line', x: 100, y: 200, points: [[0, 0], [300, 0]], stroke_width: 2 }]; });
+    M.st.sel = []; App.doRefresh(); await frame();
+    const r = el('0').getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const hit = document.elementFromPoint(cx, cy + 3);
+    eq(hit && hit.closest('[data-path]') && hit.closest('[data-path]').dataset.path, '0', '3 px below the line is the line');
+    M.mutate(() => { M.screen().children = []; }); App.doRefresh(); await frame();
+    Canvas.startDraw('line');
+    const rr = Canvas.root.getBoundingClientRect();
+    const put = (x, y, sh) => { const t = document.elementFromPoint(x, y); mouse(t, 'mousedown', x, y, { detail: 1, shiftKey: !!sh }); mouse(t, 'mouseup', x, y, { shiftKey: !!sh }); };
+    put(rr.left + 100, rr.top + 150); await frame();
+    put(rr.left + 300, rr.top + 153, true); await frame();
+    Canvas.endDraw(true); App.doRefresh(); await frame();
+    const pts = M.screen().children[0].points;
+    eq(pts[1][1], pts[0][1], 'Shift: straight across');
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
