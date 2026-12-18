@@ -432,6 +432,20 @@
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
+  await test('a bar or slider taller than wide is filled from the bottom, as on the device', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_vert_bar');
+    const idx = M.st.cur;
+    M.mutate(() => { M.screen().children = [{ type: 'bar', x: 40, y: 40, w: 40, h: 300, value: 25 }, { type: 'slider', x: 140, y: 40, w: 30, h: 300, value: 50 }]; });
+    App.select(null); await frame();
+    for (const [p, want] of [['0', 25], ['1', 50]]) {
+      const b = el(p).getBoundingClientRect(), i = el(p).querySelector('.lv-ind').getBoundingClientRect();
+      eq([Math.round(i.height / b.height * 100), Math.round(i.width / b.width * 100), Math.abs(i.bottom - b.bottom) < 1], [want, 100, true], p);
+    }
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
+  });
+
   await test('a rectangle dragged on the background selects the widgets it touches', async () => {
     const a = el('1').getBoundingClientRect(), b = el('2').getBoundingClientRect();
     const x0 = a.left + 10, y0 = a.bottom + 3;                              // on the background, just below the first panel
