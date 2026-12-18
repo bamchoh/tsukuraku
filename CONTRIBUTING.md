@@ -25,6 +25,11 @@ is a webview app (`tools/designer/`), and a project is JSON (`project.json` + `s
   (`tests/CMakeLists.txt`).
 - The designer: `node --test tools/designer/test/*.test.js`; its UI tests: `python -I tools/designer/test/ui_test.py`.
 - A project without a window: `hml_runtime --check --render <project>` (the problems, and a picture of each screen).
+- Every screen of `projects/` is compared, pixel for pixel, with its picture in `tests/golden/` (the test
+  `hml_runtime_golden`, run with the remaining tests: `ctest --test-dir build -E hml_tests`). A screen that differs leaves
+  the picture drawn and `<screen>.diff.png` (what differs in magenta) in `build/golden/`; the CI keeps them as the
+  artifact `golden-<system>`. When the change is meant, commit the projects first, then `tools/update_goldens.sh`
+  draws the pictures again from the committed files; look at them before you commit them.
 
 ## A pull request
 
