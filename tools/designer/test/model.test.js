@@ -955,6 +955,20 @@ test('M copy and paste: several widgets, onto another screen, not on top of each
   assert.equal(M.get([3]).children.length, 2);
 });
 
+test('M.nudgeSelection: presses one after another are one Undo; after a pause or another change, a new one', () => {
+  const { M } = threeButtons();
+  M.st.sel = [0]; M.st.more = [];
+  const x0 = M.get([0]).x, undos = M.st.undo.length;
+  for (let i = 0; i < 5; i++) M.nudgeSelection(1, 0);
+  assert.equal(M.get([0]).x, x0 + 5);
+  assert.equal(M.st.undo.length, undos + 1);
+  M._nudge.t -= 2000;                                            // a pause
+  M.nudgeSelection(1, 0);
+  assert.equal(M.st.undo.length, undos + 2);
+  M.undo(); assert.equal(M.get([0]).x, x0 + 5);
+  M.undo(); assert.equal(M.get([0]).x, x0);
+});
+
 test('M delete / duplicate / nudge work on the whole selection', () => {
   const { M } = threeButtons();
   M.st.sel = [0]; M.st.more = [[2]];
