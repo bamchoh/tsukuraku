@@ -445,7 +445,7 @@
       row.querySelector('button.danger').click(); await frame();
       ok(/\b1\b/.test(q) && q.includes('ui_del_refs'), 'the question names one place: ' + q);
       ok(M.screenNames().includes('ui_del_refs'), 'kept (answered no)');
-    } finally { App.ask = ask; }
+    } finally { App.ask = ask; document.querySelector('[data-tab="widgets"]').click(); }
     M.mutate(() => { M.screen().children.pop(); });
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
