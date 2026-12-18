@@ -94,9 +94,24 @@ Object.assign(App, {
       box.innerHTML = '';
       box.dataset.scr = String(M.st.cur);
       const names = this.screenTags();
-      box.append(U.el('div', { class: 'trial-head' }, U.el('b', null, I18N.t('Try values')),
+      // (the head moves the panel - it covered the top right of the canvas, the widgets and handles there; ▾ folds it)
+      const head = U.el('div', { class: 'trial-head', title: I18N.t('Drag to move') }, U.el('b', null, I18N.t('Try values')),
+        U.el('button', { class: 'mini', title: I18N.t('Fold'), onclick: e => { this.trialMin = !this.trialMin; box.classList.toggle('trial-min', this.trialMin); e.target.textContent = this.trialMin ? '▸' : '▾'; } }, this.trialMin ? '▸' : '▾'),
         U.el('button', { class: 'mini', title: I18N.t('Back to the initial values'), onclick: () => { Canvas.trial = {}; fill(); Canvas.render(); } }, I18N.t('Reset')),
-        U.el('button', { class: 'mini', title: I18N.t('Close'), onclick: () => this.trialPanel() }, '×')));
+        U.el('button', { class: 'mini', title: I18N.t('Close'), onclick: () => this.trialPanel() }, '×'));
+      head.addEventListener('mousedown', e => {
+        if (e.button !== 0 || e.target.closest('button')) return;
+        e.preventDefault();
+        const q = box.getBoundingClientRect(), dx = e.clientX - q.left, dy = e.clientY - q.top;
+        const mv = ev => {
+          const x = Math.max(0, Math.min(window.innerWidth - 40, ev.clientX - dx)), y = Math.max(0, Math.min(window.innerHeight - 24, ev.clientY - dy));
+          Object.assign(box.style, { left: x + 'px', top: y + 'px', right: 'auto' }); this.trialPos = { x, y };
+        };
+        const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); };
+        document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
+      });
+      box.append(head);
+      box.classList.toggle('trial-min', !!this.trialMin);
       if (!names.length) box.append(U.el('div', { class: 'hint' }, I18N.t('No widget of this screen is bound to a tag.')));
       for (const n of names) {
         const t = tags.find(x => x.name === n) || {};
@@ -112,7 +127,8 @@ Object.assign(App, {
     fill();
     this.trialRefill = fill;
     const r = document.getElementById('canvas-wrap').getBoundingClientRect();
-    box.style.top = (r.top + 8) + 'px'; box.style.right = (window.innerWidth - r.right + 18) + 'px';
+    if (this.trialPos) Object.assign(box.style, { left: this.trialPos.x + 'px', top: this.trialPos.y + 'px' });    // (where it was put last)
+    else { box.style.top = (r.top + 8) + 'px'; box.style.right = (window.innerWidth - r.right + 18) + 'px'; }
     document.body.append(box);
     Canvas.render();
   },

@@ -496,6 +496,24 @@
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
+  await test('Try values: the panel is moved by its head and folded, and opens again where it was put', async () => {
+    Panels.showView('screen');
+    App.trialPanel(); await frame();
+    try {
+      const box = document.getElementById('trial'), head = box.querySelector('.trial-head'), q = box.getBoundingClientRect();
+      mouse(head, 'mousedown', q.left + 20, q.top + 8); mouse(document, 'mousemove', q.left - 280, q.top + 208); mouse(document, 'mouseup', q.left - 280, q.top + 208);
+      const r = box.getBoundingClientRect();
+      ok(Math.abs(r.left - (q.left - 300)) < 2 && Math.abs(r.top - (q.top + 200)) < 2, 'moved: ' + q.left + ',' + q.top + ' -> ' + r.left + ',' + r.top);
+      const fold = [...head.querySelectorAll('button')].find(b => b.textContent === '▾');
+      fold.click();
+      ok(box.classList.contains('trial-min'), 'folded');
+      App.trialPanel(); App.trialPanel(); await frame();
+      const again = document.getElementById('trial').getBoundingClientRect();
+      ok(Math.abs(again.left - r.left) < 2 && Math.abs(again.top - r.top) < 2, 'opens where it was put');
+      document.querySelector('#trial .trial-head button').click();
+    } finally { if (document.getElementById('trial')) App.trialPanel(); App.trialPos = null; App.trialMin = false; await frame(); }
+  });
+
   await test('a bar or slider taller than wide is filled from the bottom, as on the device', async () => {
     Panels.showView('screen');
     const cur = M.st.cur;
