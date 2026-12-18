@@ -318,10 +318,29 @@ const App = {
     let cx = W / 2, cy = H / 2;
     if (r > l && b > t && z > 0) { cx = ((l + r) / 2 - c.left) / z; cy = ((t + b) / 2 - c.top) / z; }
     const w0 = M.newWidget(type), ww = typeof w0.w === 'number' ? w0.w : 120, hh = typeof w0.h === 'number' ? w0.h : 40;
-    let x = Math.round(cx - ww / 2), y = Math.round(cy - hh / 2);
-    const taken = (px, py) => (scr.children || []).some(o => o && o.x === px && o.y === py);
-    for (let i = 0; i < 12 && taken(x, y); i++) { x += 16; y += 16; }
-    x = Math.max(0, Math.min(x, Math.max(0, W - ww))); y = Math.max(0, Math.min(y, Math.max(0, H - hh)));
+    const fit = (px, py) => [Math.max(0, Math.min(px, Math.max(0, W - ww))), Math.max(0, Math.min(py, Math.max(0, H - hh)))];
+    let [x, y] = fit(Math.round(cx - ww / 2), Math.round(cy - hh / 2));
+    // A spot where it covers nothing that is drawn, the nearest to the middle of the view: it was put in the middle,
+    // over what was there. (A panel with widgets in it is ground, the widgets in it are not; what the device does not
+    // show now is not drawn either.) None: the middle, as before.
+    const obstacles = [...document.querySelectorAll('#canvas [data-path]')].filter(e => e.dataset.path !== '' &&
+      !e.querySelector('[data-path]') && !e.matches('.lv-hidden, .lv-cond-hidden, .lv-keyboard, .hd-ghost')).map(e => {
+      const q = e.getBoundingClientRect();
+      return { l: (q.left - c.left) / z, t: (q.top - c.top) / z, r: (q.right - c.left) / z, b: (q.bottom - c.top) / z };
+    });
+    const free = (px, py) => !obstacles.some(o => px < o.r + 4 && px + ww > o.l - 4 && py < o.b + 4 && py + hh > o.t - 4);
+    if (!free(x, y)) {
+      const vl = Math.max(0, (l - c.left) / z), vt = Math.max(0, (t - c.top) / z), vr = Math.min(W, (r - c.left) / z), vb = Math.min(H, (b - c.top) / z);
+      let best = null;
+      for (let py = Math.ceil(vt / 8) * 8; py + hh <= vb; py += 8)
+        for (let px = Math.ceil(vl / 8) * 8; px + ww <= vr; px += 8) {
+          if (!free(px, py)) continue;
+          const d = (px + ww / 2 - cx) ** 2 + (py + hh / 2 - cy) ** 2;
+          if (!best || d < best.d) best = { x: px, y: py, d };
+        }
+      if (best) { x = best.x; y = best.y; }
+      else { const taken = (px, py) => (scr.children || []).some(o => o && o.x === px && o.y === py); for (let i = 0; i < 12 && taken(x, y); i++) { x += 16; y += 16; } [x, y] = fit(x, y); }
+    }
     M.addWidget(type, M.st.sel, { x: Canvas.snapGrid(x), y: Canvas.snapGrid(y) });
   },
 
