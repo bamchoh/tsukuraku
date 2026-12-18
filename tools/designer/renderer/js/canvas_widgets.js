@@ -86,15 +86,19 @@ Object.assign(Canvas, {
     const tag = this.bindTag(w, 'value'), cfg = w.bind && typeof w.bind === 'object' && typeof w.bind.value === 'object' ? w.bind.value : {};
     const tv = tag && this.trial && tag in this.trial ? Number(this.trial[tag]) * U.num(cfg.scale, 1) + U.num(cfg.offset, 0) : undefined;
     const v = tv !== undefined && !isNaN(tv) ? tv : U.num(w.value, mn + (mx - mn) * 0.4); return mx === mn ? 0 : Math.max(0, Math.min(1, (v - mn) / (mx - mn))); },
+  // taller than wide: LVGL fills it from the bottom (a tank level was drawn as a stripe on its left)
+  vertical(w) { const ww = Number(w.w), hh = Number(w.h); return isFinite(ww) && isFinite(hh) && hh > ww; },
   w_bar(el, w, st, th) {
-    const ind = U.el('div', { class: 'lv-ind' }); ind.style.width = (this.ratio(w) * 100) + '%';
+    const ind = U.el('div', { class: 'lv-ind' }), v = this.vertical(w);
+    if (v) { el.classList.add('lv-vert'); ind.style.height = (this.ratio(w) * 100) + '%'; } else ind.style.width = (this.ratio(w) * 100) + '%';
     if (w.style_indicator) this.applyStyle(ind, w.style_indicator, th, {});
     el.append(ind);
   },
   w_slider(el, w, st, th) {
-    const r = this.ratio(w);
-    const ind = U.el('div', { class: 'lv-ind' }); ind.style.width = (r * 100) + '%';
-    const knob = U.el('div', { class: 'lv-knob' }); knob.style.left = 'calc(' + (r * 100) + '% - 10px)';
+    const r = this.ratio(w), v = this.vertical(w);
+    const ind = U.el('div', { class: 'lv-ind' }), knob = U.el('div', { class: 'lv-knob' });
+    if (v) { el.classList.add('lv-vert'); ind.style.height = (r * 100) + '%'; knob.style.bottom = 'calc(' + (r * 100) + '% - 10px)'; }
+    else { ind.style.width = (r * 100) + '%'; knob.style.left = 'calc(' + (r * 100) + '% - 10px)'; }
     if (w.style_indicator) this.applyStyle(ind, w.style_indicator, th, {});
     if (w.style_knob) this.applyStyle(knob, w.style_knob, th, {});
     el.append(ind, knob);
