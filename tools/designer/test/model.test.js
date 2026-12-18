@@ -4474,3 +4474,10 @@ test('points: add, remove (not below 2 / 3), the box takes the points in, one un
   assert.equal(M.get([0]).points.length, 3);
   assert.equal(M.hasPoints({ type: 'shape', shape: 'rect' }), false);
 });
+
+test('problems: max not above min on a bar or a numeric display', () => {
+  const { M } = load();
+  M.newProject('T');
+  M.mutate(() => { M.screen().children = [{ type: 'bar', min: 100, max: 0 }, { type: 'numeric_display', min: 0, max: -5 }, { type: 'slider', min: 0, max: 10 }, { type: 'bar', min: 5 }]; });
+  deq(M.problems().map(p => p.text).filter(x => /max has to be above min/.test(x)), ['max has to be above min (100 .. 0)', 'max has to be above min (0 .. -5)']);
+});
