@@ -63,6 +63,7 @@ const Canvas = {
     this.handleFor = null;
     this.renderScreen();
     this.placeHandles();
+    this.placeHidden();
     this.placeUsability();
     if (this.drawing) this.drawPreview();         // (a line being drawn by clicks: still shown)
   },
@@ -82,6 +83,31 @@ const Canvas = {
       box.append(U.el('div', { class: 'hd-rs hd-rs-' + dir, dataset: { dir }, title: 'drag to resize' }));
     this.root.append(box);
     if (h.points) this.placeVertices(h);
+  },
+  // What the device does not show now ("hidden", or a visible binding false with the values tried) is not drawn (two
+  // labels of one place read as one): a dotted box says where it is, so that nothing is put over it unseen, and a
+  // click there selects it (hiddenAt). Clicks go through the box.
+  placeHidden() {
+    if (this.thumbing) return;
+    const z = M.st.zoom, rr = this.root.getBoundingClientRect();
+    for (const el of this.root.querySelectorAll('.lv-hidden, .lv-cond-hidden')) {
+      if (el.matches('.hd-selected') || el.querySelector('.hd-selected') || (el.parentElement && el.parentElement.closest('.lv-hidden, .lv-cond-hidden'))) continue;
+      const r = el.getBoundingClientRect(); if (!r.width || !r.height) continue;
+      const m = U.el('div', { class: 'hd-hidden-mark' });
+      Object.assign(m.style, { left: (r.left - rr.left) / z + 'px', top: (r.top - rr.top) / z + 'px', width: r.width / z + 'px', height: r.height / z + 'px' });
+      this.root.append(m);
+    }
+  },
+  // The hidden widget at a point of the screen inside the widget the click found (its parent, or the screen): the
+  // last one drawn, as the device would put it on top. null: none there.
+  hiddenAt(x, y, inside) {
+    let found = null;
+    for (const el of this.root.querySelectorAll('.lv-hidden, .lv-cond-hidden')) {
+      const p = U.pathArr(el.dataset.path || ''); if (!p.length || p.length <= inside.length || !U.samePath(p.slice(0, inside.length), inside)) continue;
+      const r = el.getBoundingClientRect();
+      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom && !M.flag(M.get(p), 'locked')) found = p;
+    }
+    return found;
   },
   // The usability check's marks (#368; App.usab): an orange dashed box on each widget of this screen it found, a number,
   // the reasons on hover; a line to the other widget of "close" / "danger". Lighter while the project has changes the

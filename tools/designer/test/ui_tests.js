@@ -496,6 +496,24 @@
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
+  await test('a widget the device does not show now has a dotted box and is selected by a click there', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_hidden_click');
+    const idx = M.st.cur;
+    M.mutate(() => { M.screen().children = [{ type: 'panel', x: 40, y: 40, w: 300, h: 200, children: [{ type: 'label', text: 'RUN', x: 20, y: 20, w: 100, h: 30, hidden: true }] }]; });
+    M.st.sel = []; M.st.more = []; App.doRefresh(); await frame();
+    eq(document.querySelectorAll('.hd-hidden-mark').length, 1, 'a dotted box where it is');
+    const r = el('0.0').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const t = document.elementFromPoint(x, y);
+    mouse(t, 'mousedown', x, y); mouse(document, 'mouseup', x, y); await frame();
+    eq(M.st.sel, [0, 0], 'the hidden label is selected');
+    const p = el('0').getBoundingClientRect();
+    mouse(el('0'), 'mousedown', p.right - 10, p.bottom - 10); mouse(document, 'mouseup', p.right - 10, p.bottom - 10); await frame();
+    eq(M.st.sel, [0], 'beside it: the panel');
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
+  });
+
   await test('a bar or slider taller than wide is filled from the bottom, as on the device', async () => {
     Panels.showView('screen');
     const cur = M.st.cur;
