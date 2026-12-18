@@ -4474,3 +4474,14 @@ test('points: add, remove (not below 2 / 3), the box takes the points in, one un
   assert.equal(M.get([0]).points.length, 3);
   assert.equal(M.hasPoints({ type: 'shape', shape: 'rect' }), false);
 });
+
+test('M.paste: a widget with no h is kept inside the room by the size it was drawn at', () => {
+  const { M } = load();
+  M.newProject('T');
+  const nd = { type: 'numeric_display', x: 600, y: 420, w: 150 };
+  M.st.sel = [];
+  M.paste([nd], { w: 480, h: 288 }, [{ w: 150, h: 39 }]);
+  const w = M.screen().children[0];
+  assert.ok(w.y + 39 <= 288, 'inside: y ' + w.y);
+  assert.equal(w.h, undefined, 'the size is not written into it');
+});

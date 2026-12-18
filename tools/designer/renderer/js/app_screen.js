@@ -123,6 +123,12 @@ Object.assign(App, {
     const ws = M.copySelection();
     if (!ws.length) return false;
     this.clip = ws;
+    // their sizes as drawn (a numeric display with no h was taken as 20 high, and hung out of a popup when pasted)
+    const z = M.st.zoom;
+    this.clipSizes = M.selection().slice().sort((a, b) => a[a.length - 1] - b[b.length - 1]).map(p => {
+      const e = document.querySelector('#canvas [data-path="' + U.pathStr(p) + '"]'), q = e && z > 0 ? e.getBoundingClientRect() : null;
+      return q ? { w: q.width / z, h: q.height / z } : null;
+    });
     this.toast(I18N.f('{0} widget(s) copied', ws.length), 1200);
     return true;
   },
@@ -136,7 +142,7 @@ Object.assign(App, {
     let room = null;
     if (box && z > 0) { const q = box.getBoundingClientRect(); room = { w: q.width / z, h: q.height / z }; }
     else if (!cp.length) { const d = M.display(); room = { w: d.w, h: d.h }; }
-    M.paste(this.clip, room);
+    M.paste(this.clip, room, this.clipSizes);
   },
 
   // ---- screen tabs: the screens being worked on, above the canvas -----------
