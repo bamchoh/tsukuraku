@@ -506,7 +506,9 @@ void Checker::check_widget(const json& w, const std::string& path, bool screen)
            && (equal_ok ? w[hi].get<double>() < w[lo].get<double>() : w[hi].get<double>() <= w[lo].get<double>()))
             add(where, std::string(hi) + " has to be above " + lo);
     };
-    if(type == "chart" || type == "trend" || type == "meter" || type == "bar" || type == "slider" || type == "arc" || type == "shape") range("min", "max", false);
+    // (numeric_display: the limits of what can be typed in - max under min took every entry to a limit, unsaid)
+    if(type == "chart" || type == "trend" || type == "meter" || type == "bar" || type == "slider" || type == "arc" || type == "shape"
+       || type == "numeric_display") range("min", "max", false);
     // (trend range_s: 60 s at least; bar_chart bars 1 .. 48, bucket_s 60 .. 86400, mode, start; alarm_list mode;
     // alarm_summary sort, days 1 or more; log_view min_level)
     check_values(where, w, "widget:" + type);

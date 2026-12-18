@@ -385,6 +385,9 @@ Object.assign(M, {
           }
         };
         colours(w, '');
+        // min / max the wrong way round (as --check, check_screens.cpp): "No problems" was shown for a bar of 100 .. 0
+        if (['chart', 'trend', 'meter', 'bar', 'slider', 'arc', 'shape', 'numeric_display'].includes(w.type) && typeof w.min === 'number' && typeof w.max === 'number' && w.max <= w.min)
+          out.push(Object.assign({ text: 'max has to be above min (' + w.min + ' .. ' + w.max + ')' }, at));
         for (const [k, v] of Object.entries(w)) {
           if (!/^on_/.test(k) || !v) continue;
           // a tag set twice in one list goes out once, with the last value: no pulse - advice, the project runs (as --check; #452 P8)

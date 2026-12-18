@@ -1498,6 +1498,13 @@ test('M library: the selection becomes a part that begins at 0,0; a part is past
   assert.equal(M.pastePart({ name: 'x', widgets: [] }), 0);
 });
 
+test('problems: max not above min on a bar or a numeric display', () => {
+  const { M } = load();
+  M.newProject('T');
+  M.mutate(() => { M.screen().children = [{ type: 'bar', min: 100, max: 0 }, { type: 'numeric_display', min: 0, max: -5 }, { type: 'slider', min: 0, max: 10 }, { type: 'bar', min: 5 }]; });
+  deq(M.problems().map(p => p.text).filter(x => /max has to be above min/.test(x)), ['max has to be above min (100 .. 0)', 'max has to be above min (0 .. -5)']);
+});
+
 test('M library: export and import; a part with a name that is there is replaced; what is no library is refused', () => {
   const { M } = lineProject();
   M.st.sel = [0];
