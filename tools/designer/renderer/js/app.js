@@ -221,6 +221,7 @@ const App = {
     if (path && (await this.open(path))) return;
     M.newProject('New HMI', 800, 480); M.markClean(); this.base = ''; this.second = false; this.stamp = null; this.declined = null; this.halfSaved = null;
     this.doRefresh();
+    setTimeout(() => this.zoomFit(), 50);          // (the whole screen in view, as after New and Open: at 100 % its right side was cut)
     if (path) await this.notice('The project cannot be opened', path + '\n\n' + I18N.t(this.openError));
     await this.offerRecovery();
   },
