@@ -16,8 +16,8 @@ Object.assign(I18N.TEXT_JA, {
   'Screen editor (Ctrl+1)': '画面の編集 (Ctrl+1)', 'Tag list (Ctrl+2)': 'タグ一覧 (Ctrl+2)', 'Drivers (Ctrl+3)': 'ドライバー (Ctrl+3)',
   'Lua scripts (Ctrl+4)': 'Lua スクリプト (Ctrl+4)', 'Data log, alarms, operation log, system log (Ctrl+5)': '変数ロギング、アラーム、操作ログ、システムログ (Ctrl+5)',
   'Users, levels and login (Ctrl+6)': 'ユーザー、レベル、ログイン (Ctrl+6)',
-  'Duplicate (Ctrl+D)': '複製 (Ctrl+D)', 'Delete (Del)': '削除 (Del)', 'Move up (earlier = drawn below)': '前へ（前にあるほど下に描かれる）',
-  'Move down (later = drawn on top)': '後ろへ（後ろにあるほど上に描かれる）', 'Move into the previous panel': '1 つ前のパネルの中へ入れる',
+  'Duplicate (Ctrl+D)': '複製 (Ctrl+D)', 'Delete (Del)': '削除 (Del)', 'One step back (up in the list: drawn under the widget after it)': '1 つ奥へ（一覧で 1 つ上へ。次の部品の下に描かれる）',
+  'One step forward (down in the list: drawn over the widget before it)': '1 つ手前へ（一覧で 1 つ下へ。前の部品の上に描かれる）', 'Move into the previous panel': '1 つ前のパネルの中へ入れる',
   'Move out of the parent panel': '親パネルの外へ出す',
 
   // ---- screens / tags
