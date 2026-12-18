@@ -183,7 +183,11 @@ Object.assign(Canvas, {
     // x / y / rotation by a tried value (#689): tag * scale + offset, as the runtime; the place in the JSON without one
     const moved = k => { if (!tried(k)) return null; const c = typeof b[k] === 'string' ? {} : b[k], n = Number(this.trial[typeof b[k] === 'string' ? b[k] : c.tag]) * U.num(c.scale, 1) + U.num(c.offset, 0); return isFinite(n) ? n : null; };
     const nx = moved('x'), ny = moved('y'), nr = moved('rotation');
-    if (nx !== null || ny !== null) el.style.translate = (nx !== null ? Math.round(nx) - U.num(w.x, 0) : 0) + 'px ' + (ny !== null ? Math.round(ny) - U.num(w.y, 0) : 0) + 'px';
+    // (while it is dragged: where the mouse puts it - drawn at the tried place, it stayed still and its place in the
+    // JSON went off unseen, off the screen. onUp says why it jumps back.)
+    const d = this.drag, dragged = d && d.mode === 'move' && d.moved && d.items && d.items.some(it => it.w === w);
+    if ((nx !== null || ny !== null) && dragged) d.triedPlace = typeof b[nx !== null ? 'x' : 'y'] === 'string' ? b[nx !== null ? 'x' : 'y'] : b[nx !== null ? 'x' : 'y'].tag;
+    else if (nx !== null || ny !== null) el.style.translate = (nx !== null ? Math.round(nx) - U.num(w.x, 0) : 0) + 'px ' + (ny !== null ? Math.round(ny) - U.num(w.y, 0) : 0) + 'px';
     if (nr !== null) {
       const piv = v => (typeof v === 'number' ? v + 'px' : typeof v === 'string' && /^-?\d+(\.\d+)?%$/.test(v) ? v : '50%');
       el.style.transformOrigin = piv(w.pivot_x) + ' ' + piv(w.pivot_y);
