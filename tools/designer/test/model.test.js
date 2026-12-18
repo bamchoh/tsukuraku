@@ -4474,3 +4474,17 @@ test('points: add, remove (not below 2 / 3), the box takes the points in, one un
   assert.equal(M.get([0]).points.length, 3);
   assert.equal(M.hasPoints({ type: 'shape', shape: 'rect' }), false);
 });
+
+test('M.screenRefs: the places that open a screen or build on it', () => {
+  const { M } = load();
+  M.newProject('T');
+  M.addScreen('settings'); M.addScreen('other');
+  M.mutate(() => {
+    M.st.screens[0].data.children = [{ type: 'button', on_click: [{ action: 'popup', screen: 'settings' }] }, { type: 'button', on_click: { action: 'goto', screen: 'other' } }];
+    M.st.screens[2].data.template = 'settings';
+    M.st.project.schedules = [{ name: 's', at: '08:00', do: { action: 'goto', screen: 'settings' } }];
+  });
+  assert.equal(M.screenRefs('settings'), 3);
+  assert.equal(M.screenRefs('other'), 1);
+  assert.equal(M.screenRefs('main'), 0);
+});
