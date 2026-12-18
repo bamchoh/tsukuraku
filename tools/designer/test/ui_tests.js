@@ -461,6 +461,21 @@
     M.removeScreen(idx); M.selectScreen(cur); App.clip = null; App.doRefresh(); await frame();
   });
 
+  await test('undo of a screen delete brings its tab back where it was', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_tab_a'); App.doRefresh(); await frame();
+    M.addScreen('ui_tab_b'); App.doRefresh(); await frame();
+    const tabs = () => [...document.querySelectorAll('#screen-tabs .stab')].map(t => t.textContent.replace('×', '').replace('▶ ', ''));
+    const before = tabs();
+    M.removeScreen(M.screenNames().indexOf('ui_tab_a')); App.doRefresh(); await frame();
+    ok(!tabs().includes('ui_tab_a'), 'gone');
+    M.undo(); App.doRefresh(); await frame();
+    eq(tabs(), before, 'back where it was');
+    M.removeScreen(M.screenNames().indexOf('ui_tab_b')); M.removeScreen(M.screenNames().indexOf('ui_tab_a'));
+    M.selectScreen(cur); App.doRefresh(); await frame();
+  });
+
   await test('right click: menu with copy / paste / order', async () => {
     const r = el('2').getBoundingClientRect();
     el('2').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 }));

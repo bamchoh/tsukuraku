@@ -153,7 +153,15 @@ Object.assign(App, {
     bar.innerHTML = '';
     if (bar.hidden) return;
     const files = st.screens.map(s => s.file), cur = st.screens[st.cur];
+    // a tab whose screen goes (deleted) is kept in mind, and comes back where it was when the screen does (undo; it
+    // came back only in the list of the other screens)
+    this.tabsGone = this.tabsGone || {};
+    this.tabs.forEach((f, i) => { if (!files.includes(f)) this.tabsGone[f] = i; });
     this.tabs = this.tabs.filter(f => files.includes(f));
+    for (const f of Object.keys(this.tabsGone)) if (files.includes(f)) {
+      if (!this.tabs.includes(f)) this.tabs.splice(Math.min(this.tabsGone[f], this.tabs.length), 0, f);
+      delete this.tabsGone[f];
+    }
     if (cur && !this.tabs.includes(cur.file)) this.tabs.push(cur.file);
     for (const f of this.tabs) {
       const i = files.indexOf(f), s = st.screens[i];
