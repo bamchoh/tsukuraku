@@ -99,6 +99,31 @@
     eq(M.selection().length, 2, 'still selected');
   });
 
+  await test('a resize snaps the moved edge to the edge of the screen (3 px short: w 796) and shows a guide; Alt: not', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_resize_snap');
+    const idx = M.st.cur, W = M.display().w;
+    M.mutate(() => { M.screen().children = [{ type: 'panel', x: 0, y: 0, w: W - 100, h: 60 }]; });
+    M.st.sel = [0]; M.st.more = []; App.doRefresh(); await frame();
+    const z = M.st.zoom;
+    const drag = async (alt) => {
+      const h = document.querySelector('[data-dir="e"]'), r = h.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      mouse(h, 'mousedown', x, y);
+      mouse(document, 'mousemove', x + 97 * z, y, { altKey: alt });
+      await frame();
+      const guides = document.querySelectorAll('.hd-guide').length;
+      mouse(document, 'mouseup', x + 97 * z, y, { altKey: alt }); await frame();
+      return guides;
+    };
+    ok(await drag(false) > 0, 'a guide line while resizing');
+    eq(M.get([0]).w, W, 'snapped to the edge of the screen');
+    M.undo(); App.doRefresh(); await frame();
+    await drag(true);
+    ok(Math.abs(M.get([0]).w - (W - 3)) <= 1, 'Alt: where the mouse is');
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
+  });
+
   await test('a drag snaps to the edge of a neighbour and shows guide lines', async () => {
     clickAt('2');
     const x0 = M.get([2]).x || 0, y0 = M.get([2]).y || 0, z = M.st.zoom;
