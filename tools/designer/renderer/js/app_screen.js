@@ -127,7 +127,17 @@ Object.assign(App, {
     return true;
   },
   cut() { if (this.copy()) M.deleteSelection(); },
-  paste() { if (this.clip) M.paste(this.clip); },
+  paste() {
+    if (!this.clip) return;
+    // the box it goes into, as drawn (what would be outside it is moved in: model paste)
+    const cp = M.containerPathFor(M.st.sel), z = M.st.zoom, scr = M.screen();
+    const e = cp.length ? document.querySelector('#canvas [data-path="' + U.pathStr(cp) + '"]') : scr && scr.popup ? document.querySelector('#canvas .lv-popup-box') : null;
+    const box = e ? e.querySelector(':scope > .lv-content') || e : null;
+    let room = null;
+    if (box && z > 0) { const q = box.getBoundingClientRect(); room = { w: q.width / z, h: q.height / z }; }
+    else if (!cp.length) { const d = M.display(); room = { w: d.w, h: d.h }; }
+    M.paste(this.clip, room);
+  },
 
   // ---- screen tabs: the screens being worked on, above the canvas -----------
   tabs: [],                                         // the files of the open screens

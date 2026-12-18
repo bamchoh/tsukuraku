@@ -402,14 +402,28 @@ const M = {
   },
   // Paste into the selected container, else next to the selected widget, else onto the
   // screen. Works across screens (the clipboard is plain data). The pasted widgets are selected.
-  paste(widgets) {
+  // room: { w, h } of the container's box - what would be outside it is moved in, all together (a button of x 600
+  // pasted into a 200 px card was there, cut and not seen; only the tree had it)
+  paste(widgets, room) {
     if (!widgets || !widgets.length || !this.screen()) return;
     this.mutate(() => {
       const cp = this.containerPathFor(this.st.sel), parent = this.get(cp);
       parent.children = parent.children || [];
       const first = parent.children.length;
+      let sx = 0, sy = 0;
+      if (room && !parent.flex) {
+        const placed = widgets.filter(w => w.align === undefined || w.align === 'top_left');
+        if (placed.length) {
+          const x0 = Math.min(...placed.map(w => U.num(w.x, 0))), y0 = Math.min(...placed.map(w => U.num(w.y, 0)));
+          const x1 = Math.max(...placed.map(w => U.num(w.x, 0) + (typeof w.w === 'number' ? w.w : 40)));
+          const y1 = Math.max(...placed.map(w => U.num(w.y, 0) + (typeof w.h === 'number' ? w.h : 20)));
+          if (x1 > room.w || x0 < 0) sx = Math.max(0, Math.round(room.w - (x1 - x0))) - x0;
+          if (y1 > room.h || y0 < 0) sy = Math.max(0, Math.round(room.h - (y1 - y0))) - y0;
+        }
+      }
       for (const src of widgets) {
         const w = U.clone(src);
+        if ((sx || sy) && (w.align === undefined || w.align === 'top_left')) { w.x = U.num(w.x, 0) + sx; w.y = U.num(w.y, 0) + sy; }
         if (parent.flex) { delete w.x; delete w.y; }               // (the layout places it, as when it is dropped in)
         // not exactly on top of a widget that is already there (pasting where it was copied)
         while (!parent.flex && parent.children.some(c => U.num(c.x, 0) === U.num(w.x, 0) && U.num(c.y, 0) === U.num(w.y, 0) && (c.align || '') === (w.align || ''))) {
