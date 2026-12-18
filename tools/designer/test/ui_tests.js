@@ -99,6 +99,31 @@
     eq(M.selection().length, 2, 'still selected');
   });
 
+  await test('a resize snaps the moved edge to the edge of the screen (3 px short: w 796) and shows a guide; Alt: not', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_resize_snap');
+    const idx = M.st.cur, W = M.display().w;
+    M.mutate(() => { M.screen().children = [{ type: 'panel', x: 0, y: 0, w: W - 100, h: 60 }]; });
+    M.st.sel = [0]; M.st.more = []; App.doRefresh(); await frame();
+    const z = M.st.zoom;
+    const drag = async (alt) => {
+      const h = document.querySelector('[data-dir="e"]'), r = h.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      mouse(h, 'mousedown', x, y);
+      mouse(document, 'mousemove', x + 97 * z, y, { altKey: alt });
+      await frame();
+      const guides = document.querySelectorAll('.hd-guide').length;
+      mouse(document, 'mouseup', x + 97 * z, y, { altKey: alt }); await frame();
+      return guides;
+    };
+    ok(await drag(false) > 0, 'a guide line while resizing');
+    eq(M.get([0]).w, W, 'snapped to the edge of the screen');
+    M.undo(); App.doRefresh(); await frame();
+    await drag(true);
+    ok(Math.abs(M.get([0]).w - (W - 3)) <= 1, 'Alt: where the mouse is');
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
+  });
+
   await test('a drag snaps to the edge of a neighbour and shows guide lines', async () => {
     clickAt('2');
     const x0 = M.get([2]).x || 0, y0 = M.get([2]).y || 0, z = M.st.zoom;
@@ -112,6 +137,22 @@
     await frame();
     eq(Canvas.root.querySelectorAll('.hd-guide').length, 0, 'guides are gone after the drag');
     ok((M.get([2]).y || 0) !== y0, 'moved down');
+  });
+
+  await test('with a grid: an arrow goes to the next line of it, Shift 1 px; Ctrl+D puts the copy one grid away', async () => {
+    const g0 = Canvas.grid;
+    Canvas.grid = 8;
+    clickAt('1');
+    M.mutate(() => { M.get([1]).x = 298; M.get([1]).y = 100; }); App.doRefresh(); await frame();
+    key('ArrowRight'); eq(M.get([1]).x, 304, 'to the next line');
+    key('ArrowRight'); eq(M.get([1]).x, 312);
+    key('ArrowRight', { shiftKey: true }); eq(M.get([1]).x, 313, 'Shift: 1 px');
+    key('ArrowUp'); eq(M.get([1]).y, 96, 'up to the line before');
+    const n = M.screen().children.length;
+    key('d', { ctrlKey: true });
+    eq([M.screen().children.length, M.selected().x, M.selected().y], [n + 1, 321, 104], 'the copy one grid away');
+    for (let i = 0; i < 6; i++) M.undo();
+    Canvas.grid = g0; App.doRefresh(); await frame();
   });
 
   await test('keyboard: copy, paste onto another screen, arrows, duplicate, delete', async () => {
