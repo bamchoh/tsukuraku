@@ -320,6 +320,8 @@ select.add-event { flex: 1; }
 .lv-bar, .lv-slider { background: var(--lv-grey); border-radius: 999px; position: relative; }
 .lv-bar .lv-ind, .lv-slider .lv-ind { position: absolute; left: 0; top: 0; bottom: 0; background: var(--lv-primary); border-radius: inherit; }
 .lv-slider .lv-knob { position: absolute; top: 50%; width: 20px; height: 20px; margin-top: -10px; border-radius: 50%; background: var(--lv-primary); border: 4px solid rgba(255,255,255,.25); box-sizing: border-box; }
+.lv-vert .lv-ind { top: auto; right: 0; bottom: 0; }
+.lv-slider.lv-vert .lv-knob { top: auto; left: 50%; margin-top: 0; margin-left: -10px; }
 .lv-arc { position: relative; }
 .lv-arc .lv-knob { position: absolute; width: 18px; height: 18px; border-radius: 50%; background: var(--lv-primary); }
 .lv-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
