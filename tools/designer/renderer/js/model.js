@@ -339,13 +339,15 @@ const M = {
       this.st.sel = sels[0].slice(0, -1); this.st.more = [];
     });
   },
-  duplicateSelection() {
+  // off: how far the copies are put from the originals (the grid of the canvas when it is on; 10 px else)
+  duplicateSelection(off) {
+    const o = off > 0 ? off : 10;
     const sels = this.selection();
     if (!sels.length) return;
     this.mutate(() => {
       const cp = sels[0].slice(0, -1), parent = this.get(cp), idx = sels.map(p => p[p.length - 1]).sort((a, b) => a - b);
       const at = idx[idx.length - 1] + 1;
-      const copies = idx.map(i => { const c = U.clone(parent.children[i]); if (!parent.flex) { c.x = U.num(c.x, 0) + 10; c.y = U.num(c.y, 0) + 10; } return c; });
+      const copies = idx.map(i => { const c = U.clone(parent.children[i]); if (!parent.flex) { c.x = U.num(c.x, 0) + o; c.y = U.num(c.y, 0) + o; } return c; });
       parent.children.splice(at, 0, ...copies);
       this.st.sel = cp.concat(at); this.st.more = copies.slice(1).map((c, k) => cp.concat(at + 1 + k));
     });

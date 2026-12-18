@@ -99,6 +99,31 @@
     eq(M.selection().length, 2, 'still selected');
   });
 
+  await test('a resize snaps the moved edge to the edge of the screen (3 px short: w 796) and shows a guide; Alt: not', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_resize_snap');
+    const idx = M.st.cur, W = M.display().w;
+    M.mutate(() => { M.screen().children = [{ type: 'panel', x: 0, y: 0, w: W - 100, h: 60 }]; });
+    M.st.sel = [0]; M.st.more = []; App.doRefresh(); await frame();
+    const z = M.st.zoom;
+    const drag = async (alt) => {
+      const h = document.querySelector('[data-dir="e"]'), r = h.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      mouse(h, 'mousedown', x, y);
+      mouse(document, 'mousemove', x + 97 * z, y, { altKey: alt });
+      await frame();
+      const guides = document.querySelectorAll('.hd-guide').length;
+      mouse(document, 'mouseup', x + 97 * z, y, { altKey: alt }); await frame();
+      return guides;
+    };
+    ok(await drag(false) > 0, 'a guide line while resizing');
+    eq(M.get([0]).w, W, 'snapped to the edge of the screen');
+    M.undo(); App.doRefresh(); await frame();
+    await drag(true);
+    ok(Math.abs(M.get([0]).w - (W - 3)) <= 1, 'Alt: where the mouse is');
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
+  });
+
   await test('a drag snaps to the edge of a neighbour and shows guide lines', async () => {
     clickAt('2');
     const x0 = M.get([2]).x || 0, y0 = M.get([2]).y || 0, z = M.st.zoom;
@@ -112,6 +137,22 @@
     await frame();
     eq(Canvas.root.querySelectorAll('.hd-guide').length, 0, 'guides are gone after the drag');
     ok((M.get([2]).y || 0) !== y0, 'moved down');
+  });
+
+  await test('with a grid: an arrow goes to the next line of it, Shift 1 px; Ctrl+D puts the copy one grid away', async () => {
+    const g0 = Canvas.grid;
+    Canvas.grid = 8;
+    clickAt('1');
+    M.mutate(() => { M.get([1]).x = 298; M.get([1]).y = 100; }); App.doRefresh(); await frame();
+    key('ArrowRight'); eq(M.get([1]).x, 304, 'to the next line');
+    key('ArrowRight'); eq(M.get([1]).x, 312);
+    key('ArrowRight', { shiftKey: true }); eq(M.get([1]).x, 313, 'Shift: 1 px');
+    key('ArrowUp'); eq(M.get([1]).y, 96, 'up to the line before');
+    const n = M.screen().children.length;
+    key('d', { ctrlKey: true });
+    eq([M.screen().children.length, M.selected().x, M.selected().y], [n + 1, 321, 104], 'the copy one grid away');
+    for (let i = 0; i < 6; i++) M.undo();
+    Canvas.grid = g0; App.doRefresh(); await frame();
   });
 
   await test('keyboard: copy, paste onto another screen, arrows, duplicate, delete', async () => {
@@ -290,6 +331,44 @@
     eq((M.get([0]).children || []).map(w => w.type), ['label', 'label'], 'both labels in the selected panel');
     const a = el('0.0').getBoundingClientRect(), b = el('0.1').getBoundingClientRect();
     ok(!(a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom), 'the labels do not overlap');
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
+  });
+
+  await test('Esc selects the panel the widget is in, then nothing', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_esc_parent');
+    const idx = M.st.cur;
+    M.mutate(() => { M.screen().children = [{ type: 'panel', x: 40, y: 40, w: 300, h: 200, children: [{ type: 'panel', x: 0, y: 0, w: 260, h: 160, children: [{ type: 'button', x: 0, y: 0, w: 240, h: 140 }] }] }]; });
+    App.select([0, 0, 0]); await frame();
+    key('Escape'); eq(U.pathStr(M.st.sel), '0.0', 'the inner panel');
+    key('Escape'); eq(U.pathStr(M.st.sel), '0', 'the outer panel');
+    key('Escape'); ok(!M.st.sel || !M.st.sel.length, 'nothing');
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
+  });
+
+  await test('in a flex panel a drag puts the widget before another one (a line shows where); out of the panel it says how', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_flex_order');
+    const idx = M.st.cur;
+    M.mutate(() => { M.screen().children = [{ type: 'panel', x: 40, y: 40, w: 500, h: 80, flex: 'row', children: [
+      { type: 'button', text: 'A', w: 100, h: 40 }, { type: 'button', text: 'B', w: 100, h: 40 }, { type: 'button', text: 'C', w: 100, h: 40 }] }]; });
+    App.doRefresh(); await frame();
+    const order = () => M.get([0]).children.map(w => w.text).join('');
+    const c = el('0.2').getBoundingClientRect(), a = el('0.0').getBoundingClientRect();
+    mouse(el('0.2'), 'mousedown', c.left + 10, c.top + 10);
+    mouse(document, 'mousemove', a.left + 5, a.top + 10); await frame();
+    eq(document.querySelectorAll('.hd-insert').length, 1, 'a line where it goes');
+    mouse(document, 'mouseup', a.left + 5, a.top + 10); await frame();
+    eq(order(), 'CAB', 'C before A');
+    eq(document.querySelectorAll('.hd-insert').length, 0, 'the line goes');
+    App.doRefresh(); await frame();
+    const b = el('0.1').getBoundingClientRect(), p = el('0').getBoundingClientRect();
+    mouse(el('0.1'), 'mousedown', b.left + 10, b.top + 10);
+    mouse(document, 'mousemove', p.left + 10, p.bottom + 80); await frame();
+    mouse(document, 'mouseup', p.left + 10, p.bottom + 80); await frame();
+    eq(order(), 'CAB', 'out of the panel: it stays');
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
