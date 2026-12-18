@@ -242,7 +242,9 @@ void Host::bind_all()
     });
     g.bind("hml_preview", [this, args_of, str](const std::string& id, const std::string& req, void*) {
         json a = args_of(req);
-        preview_async(id, str(a, 0), str(a, 1));
+        std::vector<std::string> sets;                        // ["tag=value", ...]: the values tried in the designer
+        if(a.size() > 2 && a[2].is_array()) for(const json& s : a[2]) if(s.is_string()) sets.push_back(s.get<std::string>());
+        preview_async(id, str(a, 0), str(a, 1), sets);
     }, nullptr);
 }
 

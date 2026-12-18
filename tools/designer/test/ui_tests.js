@@ -496,6 +496,16 @@
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
+  await test('Preview: the runtime draws the screen with the values tried (--check --render --set)', async () => {
+    if (!M.runPath()) { ok(true, 'no saved project'); return; }
+    const tag = ((M.st.project && M.st.project.tags) || []).find(t => (t.type === 'float' || t.type === 'int') && App.screenTags().includes(t.name));
+    if (!tag) { ok(true, 'no number tag on this screen'); return; }
+    const a = await host.preview(M.runPath(), M.screen().name, []);
+    ok(a && a.ok && /^data:image\/png;base64,/.test(a.image), 'a picture: ' + JSON.stringify(a && (a.error || a.log || '')).slice(0, 200));
+    const b = await host.preview(M.runPath(), M.screen().name, [tag.name + '=' + (Number(tag.init || 0) + 37)]);
+    ok(b && b.ok && b.image !== a.image, 'with ' + tag.name + ' tried it is another picture');
+  });
+
   await test('a bar or slider taller than wide is filled from the bottom, as on the device', async () => {
     Panels.showView('screen');
     const cur = M.st.cur;
