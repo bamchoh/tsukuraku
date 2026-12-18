@@ -1108,9 +1108,9 @@ test('M renameTag: everything that uses the tag follows, in one undo step', () =
   assert.equal(M.problems().length, 0);
   M.undo();
   assert.equal(JSON.stringify(M.st.screens) + JSON.stringify(M.st.project), before);   // (undo replaces the project object)
-  assert.equal(M.renameTag(1, 'temp'), 0);                               // the name is taken: only the tag itself changes
+  assert.equal(M.renameTag(1, 'temp'), -2);                              // the name is taken: refused, nothing changes
   assert.equal(M.screen().children[1].bind, 'run');
-  M.undo();
+  assert.equal(M.st.project.tags[1].name, 'run');
   assert.equal(M.renameTag(1, 'run'), 0);                                // unchanged: nothing happens
   assert.equal(M.st.undo.length, 0);
 });
@@ -4473,6 +4473,17 @@ test('points: add, remove (not below 2 / 3), the box takes the points in, one un
   M.undo(); M.undo();
   assert.equal(M.get([0]).points.length, 3);
   assert.equal(M.hasPoints({ type: 'shape', shape: 'rect' }), false);
+});
+
+test('M.paste: a widget with no h is kept inside the room by the size it was drawn at', () => {
+  const { M } = load();
+  M.newProject('T');
+  const nd = { type: 'numeric_display', x: 600, y: 420, w: 150 };
+  M.st.sel = [];
+  M.paste([nd], { w: 480, h: 288 }, [{ w: 150, h: 39 }]);
+  const w = M.screen().children[0];
+  assert.ok(w.y + 39 <= 288, 'inside: y ' + w.y);
+  assert.equal(w.h, undefined, 'the size is not written into it');
 });
 
 test('M.screenRefs: the places that open a screen or build on it', () => {

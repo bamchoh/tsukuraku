@@ -155,6 +155,22 @@
     Canvas.grid = g0; App.doRefresh(); await frame();
   });
 
+  await test('a screen name in Japanese is refused with what can be used (it became _____ without a word)', async () => {
+    const cur = M.st.cur;
+    M.addScreen('ui_name_chars');
+    const idx = M.st.cur, prompt = App.prompt, toast = App.toast;
+    let said = '';
+    App.toast = (t, ms) => { said = I18N.t(t); };
+    try {
+      App.prompt = async () => 'タンク監視';
+      await App.newScreen();
+      eq(M.screenNames().includes('_____'), false, 'no screen _____');
+      ok(/A-Z|英字/.test(said), 'says what can be used: ' + said);
+      eq(App.screenNameOk('tank_01-a'), true);
+    } finally { App.prompt = prompt; App.toast = toast; }
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
+  });
+
   await test('keyboard: copy, paste onto another screen, arrows, duplicate, delete', async () => {
     ok(M.st.screens.length > 1, 'the demo has several screens');
     clickAt('1'); clickAt('2', { ctrlKey: true });
@@ -318,6 +334,20 @@
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
+  await test('a trend (100% wide) added by a click goes under a title bar and a readout, not over them', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, z0 = M.st.zoom;
+    M.addScreen('ui_add_wide');
+    const idx = M.st.cur;
+    M.mutate(() => { M.screen().children = [{ type: 'panel', x: 0, y: 0, w: M.display().w, h: 50 }, { type: 'numeric_display', x: 300, y: 80, w: 120, h: 40 }]; });
+    M.st.sel = []; M.st.more = []; App.zoomFit(); App.doRefresh(); await frame();
+    App.addWidget('trend'); App.doRefresh(); await frame();
+    const R = p => el(p).getBoundingClientRect(), a = R('2');
+    const overlap = (p, q) => p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1;
+    ok(!overlap(a, R('0')) && !overlap(a, R('1')), 'covers neither: y ' + M.screen().children[2].y);
+    M.removeScreen(idx); M.selectScreen(cur); M.st.zoom = z0; App.doRefresh(); await frame();
+  });
+
   await test('Panel clicked three times: three panels side by side, not one in the other; labels go into a selected panel, apart', async () => {
     Panels.showView('screen');
     const cur = M.st.cur;
@@ -416,6 +446,20 @@
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
+  await test('a bar or slider taller than wide is filled from the bottom, as on the device', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_vert_bar');
+    const idx = M.st.cur;
+    M.mutate(() => { M.screen().children = [{ type: 'bar', x: 40, y: 40, w: 40, h: 300, value: 25 }, { type: 'slider', x: 140, y: 40, w: 30, h: 300, value: 50 }]; });
+    App.select(null); await frame();
+    for (const [p, want] of [['0', 25], ['1', 50]]) {
+      const b = el(p).getBoundingClientRect(), i = el(p).querySelector('.lv-ind').getBoundingClientRect();
+      eq([Math.round(i.height / b.height * 100), Math.round(i.width / b.width * 100), Math.abs(i.bottom - b.bottom) < 1], [want, 100, true], p);
+    }
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
+  });
+
   await test('a rectangle dragged on the background selects the widgets it touches', async () => {
     const a = el('1').getBoundingClientRect(), b = el('2').getBoundingClientRect();
     const x0 = a.left + 10, y0 = a.bottom + 3;                              // on the background, just below the first panel
@@ -465,6 +509,21 @@
     const p = el('1').getBoundingClientRect(), b = el('1.1').getBoundingClientRect();
     ok(b.left >= p.left && b.right <= p.right + 1 && b.top >= p.top && b.bottom <= p.bottom + 1, 'inside the panel');
     M.removeScreen(idx); M.selectScreen(cur); App.clip = null; App.doRefresh(); await frame();
+  });
+
+  await test('undo of a screen delete brings its tab back where it was', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_tab_a'); App.doRefresh(); await frame();
+    M.addScreen('ui_tab_b'); App.doRefresh(); await frame();
+    const tabs = () => [...document.querySelectorAll('#screen-tabs .stab')].map(t => t.textContent.replace('×', '').replace('▶ ', ''));
+    const before = tabs();
+    M.removeScreen(M.screenNames().indexOf('ui_tab_a')); App.doRefresh(); await frame();
+    ok(!tabs().includes('ui_tab_a'), 'gone');
+    M.undo(); App.doRefresh(); await frame();
+    eq(tabs(), before, 'back where it was');
+    M.removeScreen(M.screenNames().indexOf('ui_tab_b')); M.removeScreen(M.screenNames().indexOf('ui_tab_a'));
+    M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
   await test('right click: menu with copy / paste / order', async () => {

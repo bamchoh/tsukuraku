@@ -123,6 +123,12 @@ Object.assign(App, {
     const ws = M.copySelection();
     if (!ws.length) return false;
     this.clip = ws;
+    // their sizes as drawn (a numeric display with no h was taken as 20 high, and hung out of a popup when pasted)
+    const z = M.st.zoom;
+    this.clipSizes = M.selection().slice().sort((a, b) => a[a.length - 1] - b[b.length - 1]).map(p => {
+      const e = document.querySelector('#canvas [data-path="' + U.pathStr(p) + '"]'), q = e && z > 0 ? e.getBoundingClientRect() : null;
+      return q ? { w: q.width / z, h: q.height / z } : null;
+    });
     this.toast(I18N.f('{0} widget(s) copied', ws.length), 1200);
     return true;
   },
@@ -136,7 +142,7 @@ Object.assign(App, {
     let room = null;
     if (box && z > 0) { const q = box.getBoundingClientRect(); room = { w: q.width / z, h: q.height / z }; }
     else if (!cp.length) { const d = M.display(); room = { w: d.w, h: d.h }; }
-    M.paste(this.clip, room);
+    M.paste(this.clip, room, this.clipSizes);
   },
 
   // ---- screen tabs: the screens being worked on, above the canvas -----------
@@ -147,7 +153,15 @@ Object.assign(App, {
     bar.innerHTML = '';
     if (bar.hidden) return;
     const files = st.screens.map(s => s.file), cur = st.screens[st.cur];
+    // a tab whose screen goes (deleted) is kept in mind, and comes back where it was when the screen does (undo; it
+    // came back only in the list of the other screens)
+    this.tabsGone = this.tabsGone || {};
+    this.tabs.forEach((f, i) => { if (!files.includes(f)) this.tabsGone[f] = i; });
     this.tabs = this.tabs.filter(f => files.includes(f));
+    for (const f of Object.keys(this.tabsGone)) if (files.includes(f)) {
+      if (!this.tabs.includes(f)) this.tabs.splice(Math.min(this.tabsGone[f], this.tabs.length), 0, f);
+      delete this.tabsGone[f];
+    }
     if (cur && !this.tabs.includes(cur.file)) this.tabs.push(cur.file);
     for (const f of this.tabs) {
       const i = files.indexOf(f), s = st.screens[i];
@@ -168,9 +182,17 @@ Object.assign(App, {
     }
     bar.append(U.el('button', { class: 'stab-add', title: 'New screen', onclick: () => this.newScreen() }, '+'));
   },
+  // A screen's name is its file name: letters, digits, _ and - only. Other letters were turned into _ without a word
+  // ("タンク監視" became "_____"): refused here, with what can be used.
+  screenNameOk(n) {
+    if (/^[A-Za-z0-9_\-]*$/.test(String(n).trim())) return true;
+    this.toast(I18N.t('A screen name is letters A-Z, digits, _ and - (it is the file name): left as it was'), 4000);
+    return false;
+  },
   // a new screen, on the template chosen in the Screens tab (as its "Add screen" does)
   async newScreen() {
     const n = await this.prompt('New screen name', 'screen' + (M.st.screens.length + 1));
+    if (n && !this.screenNameOk(n)) return;
     if (n && !M.addScreen(n, Panels.newScreenTemplate || '')) this.toast('name already used or invalid', 2500);
   },
   closeTab(file) {
