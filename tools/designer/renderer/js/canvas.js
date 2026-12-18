@@ -22,7 +22,7 @@ const Canvas = {
     });
     this.root.addEventListener('contextmenu', e => {
       if (e.target.classList.contains('hd-vx')) { e.preventDefault(); this.vertexMenu(e); return; }
-      const path = this.widgetAt(e.target); if (path) { e.preventDefault(); App.widgetMenu(e, path, this.pointItems(e, path)); }
+      const path = this.widgetAt(e.target); if (path) { e.preventDefault(); App.widgetMenu(e, path, this.pointItems(e, path), { x: e.clientX, y: e.clientY }); }
     });
     // Ctrl + wheel over the canvas: the canvas zooms, around the point under the pointer (elsewhere
     // the designer keeps the zoom of the whole window). Not passive: the window must not zoom too.
