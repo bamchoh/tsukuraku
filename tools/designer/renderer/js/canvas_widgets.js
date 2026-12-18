@@ -715,5 +715,8 @@ Object.assign(Canvas, {
       'stroke-miterlimit': 4, 'stroke-dasharray': this.shapeDash(w) }));
     // (a head is a marker at the end of an invisible segment from its base to its tip: the direction is the segment's own)
     for (const h of [he, hs]) if (h) svg.append(U.svg('polyline', { points: h.base.join(',') + ' ' + h.tip.join(','), fill: 'none', stroke: 'none', 'marker-end': 'url(#' + id + ')' }));
+    // (last: the drawn line stays the first polyline) a wider line nobody sees, to click: a 2 px line at 75 % was 1.5 px to hit, and 1 px beside it selected nothing)
+    svg.append(U.svg('polyline', { class: 'lv-hit', points: pts.map(p => p.join(',')).join(' '), fill: 'none', stroke: 'transparent',
+      'stroke-width': Math.max(sw, 12 / (M.st.zoom || 1)), 'stroke-linecap': 'round', 'pointer-events': 'stroke' }));
   },
 });
