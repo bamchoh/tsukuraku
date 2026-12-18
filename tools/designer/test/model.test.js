@@ -1108,9 +1108,9 @@ test('M renameTag: everything that uses the tag follows, in one undo step', () =
   assert.equal(M.problems().length, 0);
   M.undo();
   assert.equal(JSON.stringify(M.st.screens) + JSON.stringify(M.st.project), before);   // (undo replaces the project object)
-  assert.equal(M.renameTag(1, 'temp'), 0);                               // the name is taken: only the tag itself changes
+  assert.equal(M.renameTag(1, 'temp'), -2);                              // the name is taken: refused, nothing changes
   assert.equal(M.screen().children[1].bind, 'run');
-  M.undo();
+  assert.equal(M.st.project.tags[1].name, 'run');
   assert.equal(M.renameTag(1, 'run'), 0);                                // unchanged: nothing happens
   assert.equal(M.st.undo.length, 0);
 });
