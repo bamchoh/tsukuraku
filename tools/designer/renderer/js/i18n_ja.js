@@ -787,7 +787,7 @@ Object.assign(I18N.TEXT_JA, {
   '{0} tag(s) are not in the project yet: {1}': 'プロジェクトにまだ無いタグが {0} 個あります: {1}',
   '{0}: import / export': '{0}: 取り込み / 書き出し',
   'One row per line: {0}. Copy this into a spreadsheet, or paste lines from one here (commas or tabs) and press Import: the lines replace the rows of the table. The first line may name the columns in another order.':
-    '1 行に 1 つ: {0}。これを表計算ソフトにコピーするか、表計算ソフトから行をここに貼り付けて（カンマかタブ区切り）「取り込む」を押します。表の行は、貼り付けた行に置き換わります。1 行目に列の名前を書けば、列の順番を変えたり省いたりできます。', 'Not a number: left as it was': '数字ではないので、元のままにしました', 'Into this panel (Alt: not)': 'このパネルの中へ（Alt で入れない）', 'Onto the screen (Alt: not)': '画面の上へ（Alt で出さない）',
+    '1 行に 1 つ: {0}。これを表計算ソフトにコピーするか、表計算ソフトから行をここに貼り付けて（カンマかタブ区切り）「取り込む」を押します。表の行は、貼り付けた行に置き換わります。1 行目に列の名前を書けば、列の順番を変えたり省いたりできます。', 'Not a number: left as it was': '数字ではないので、元のままにしました', 'Shift + drag on a panel': 'パネルの上で Shift + ドラッグ', 'Select the widgets of the panel inside the rectangle': '囲んだ範囲にある、そのパネルの部品を選ぶ', 'Into this panel (Alt: not)': 'このパネルの中へ（Alt で入れない）', 'Onto the screen (Alt: not)': '画面の上へ（Alt で出さない）',
   'A size is pixels (0 or more), 50%, content or full: left as it was': '大きさは 0 以上の数字（px）、50%、content、full のどれかです。元のままにしました',
   'Drag to change the width (double-click: back to the default)': 'ドラッグで幅を変える（ダブルクリックで元の幅）',
   'Convert to a light theme…': '明るいテーマに変換…', 'Convert to a dark theme…': '暗いテーマに変換…',

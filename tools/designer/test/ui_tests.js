@@ -293,6 +293,28 @@
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
+  await test('Shift + drag on a panel selects the widgets of the panel in the rectangle; a Shift + click there: as before', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_band_panel');
+    const idx = M.st.cur;
+    M.mutate(() => { M.screen().children = [{ type: 'panel', x: 40, y: 40, w: 500, h: 300, children: [
+      { type: 'button', x: 100, y: 20, w: 80, h: 40 }, { type: 'button', x: 200, y: 20, w: 80, h: 40 }, { type: 'button', x: 300, y: 200, w: 80, h: 40 }] }]; });
+    App.select(null); await frame();
+    const pr = el('0').getBoundingClientRect(), b2 = el('0.1').getBoundingClientRect();
+    const t = document.elementFromPoint(pr.left + 20, pr.top + 20);
+    mouse(t, 'mousedown', pr.left + 20, pr.top + 20, { shiftKey: true });
+    mouse(document, 'mousemove', b2.right - 5, b2.bottom - 5, { shiftKey: true });
+    mouse(document, 'mouseup', b2.right - 5, b2.bottom - 5, { shiftKey: true }); await frame();
+    eq(M.selection().map(U.pathStr), ['0.0', '0.1'], 'the two in the rectangle');
+    eq(M.get([0]).x, 40, 'the panel did not move');
+    App.select(null); await frame();
+    mouse(document.elementFromPoint(pr.left + 20, pr.top + 20), 'mousedown', pr.left + 20, pr.top + 20, { shiftKey: true });
+    mouse(document, 'mouseup', pr.left + 20, pr.top + 20, { shiftKey: true }); await frame();
+    eq(M.selection().map(U.pathStr), ['0'], 'a click: the panel');
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
+  });
+
   await test('a rectangle dragged on the background selects the widgets it touches', async () => {
     const a = el('1').getBoundingClientRect(), b = el('2').getBoundingClientRect();
     const x0 = a.left + 10, y0 = a.bottom + 3;                              // on the background, just below the first panel

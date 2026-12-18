@@ -540,7 +540,7 @@ const App = {
   SHORTCUTS: [
     ['Ctrl+N / Ctrl+O / Ctrl+S', 'New / open / save (Ctrl+Shift+S: save as)'], ['Ctrl+Z / Ctrl+Y', 'Undo / redo'],
     ['Ctrl+1 … Ctrl+9', 'Screen editor, tags, drivers, scripts, logs, users, recipes, texts, project settings'], ['Ctrl+Tab / Ctrl+Shift+Tab', 'Next / previous screen tab'],
-    ['Drag on the background', 'Select the widgets inside the rectangle'], ['Right click', 'Menu: copy, paste, order …'],
+    ['Drag on the background', 'Select the widgets inside the rectangle'], ['Shift + drag on a panel', 'Select the widgets of the panel inside the rectangle'], ['Right click', 'Menu: copy, paste, order …'],
     ['Ctrl+click, Shift+click', 'Add a widget to the selection, or take it out'], ['Ctrl+A', 'Select everything in the same panel'],
     ['Ctrl+C / Ctrl+X / Ctrl+V', 'Copy / cut / paste widgets (also onto another screen)'], ['Ctrl+Alt+C / Ctrl+Alt+V', 'Copy / paste the style (look) of a widget'], ['Ctrl+D', 'Duplicate'], ['Del', 'Delete'],
     ['← ↑ → ↓', 'Move by 1 px (with Shift: 10 px)'], ['Drag onto a panel / out of it', 'Put the widget into the panel / take it out (it stays where it is seen)'], ['Alt + drag', 'Move without snapping to other widgets, nor into a panel'], ['Esc', 'Clear the selection / close a dialog'],

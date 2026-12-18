@@ -108,6 +108,12 @@ Object.assign(Canvas, {
       if (w && ['label', 'button', 'checkbox'].includes(w.type)) { e.preventDefault(); e.stopPropagation(); this.editText(path); return; }
     }
     e.stopPropagation();
+    // Shift on a panel's own background: a rectangle dragged from there selects the widgets in the panel (a plain
+    // drag there moves the panel, so the widgets of a full panel could be taken together only one by one). A click
+    // with no drag: as before (the panel in or out of the selection).
+    if (e.shiftKey && path.length && M.isContainer(M.get(path))) {                // (path: the innermost widget under the mouse)
+      this.drag = { mode: 'band', in: path, click: path, sx: e.clientX, sy: e.clientY }; e.preventDefault(); return;
+    }
     // Ctrl / Shift + click: several widgets (of one parent) at once
     if ((e.ctrlKey || e.shiftKey || e.metaKey) && path.length) { M.toggleSelect(path); App.selectionChanged(); e.preventDefault(); return; }
     // a click on one of several selected widgets keeps them selected, so that they can be dragged together
@@ -257,15 +263,15 @@ Object.assign(Canvas, {
     const d = this.drag; if (!d) return;
     this.drag = null;
     if (d.mode === 'band') {
-      if (!d.box) return;
+      if (!d.box) { if (d.click) { M.toggleSelect(d.click); App.selectionChanged(); } return; }
       d.box.remove();
-      // the widgets of the screen that the rectangle touches
-      const hit = [];
-      ((M.screen() && M.screen().children) || []).forEach((c, i) => {
-        const el = this.root.querySelector('[data-path="' + i + '"]'); if (!el) return;
+      // the widgets of the screen (or of the panel it started on) that the rectangle touches
+      const hit = [], cp = d.in || [], par = cp.length ? M.get(cp) : M.screen();
+      ((par && par.children) || []).forEach((c, i) => {
+        const el = this.root.querySelector('[data-path="' + U.pathStr(cp.concat(i)) + '"]'); if (!el) return;
         const r = el.getBoundingClientRect();
         if (M.flag(c, 'locked')) return;
-        if (r.width && r.height && r.left < d.x + d.w && r.right > d.x && r.top < d.y + d.h && r.bottom > d.y) hit.push([i]);
+        if (r.width && r.height && r.left < d.x + d.w && r.right > d.x && r.top < d.y + d.h && r.bottom > d.y) hit.push(cp.concat(i));
       });
       if (hit.length) { M.st.sel = hit[0]; M.st.more = hit.slice(1); App.selectionChanged(); }
       return;
