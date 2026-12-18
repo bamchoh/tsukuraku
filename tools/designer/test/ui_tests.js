@@ -99,6 +99,28 @@
     eq(M.selection().length, 2, 'still selected');
   });
 
+  await test('a widget placed from the right / bottom / middle: the edge held follows the mouse when it is resized', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_resize_aligned');
+    const idx = M.st.cur, z = M.st.zoom;
+    const grab = async (align, dir, ddx, ddy) => {
+      M.mutate(() => { M.screen().children = [{ type: 'button', align, x: -20, y: -20, w: 100, h: 40 }]; });
+      M.st.sel = [0]; M.st.more = []; App.doRefresh(); await frame();
+      const h = document.querySelector('[data-dir="' + dir + '"]'), r = h.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      const b0 = el('0').getBoundingClientRect();
+      mouse(h, 'mousedown', x, y); mouse(document, 'mousemove', x + ddx * z, y + ddy * z, { altKey: true }); await frame();
+      mouse(document, 'mouseup', x + ddx * z, y + ddy * z, { altKey: true }); await frame();
+      return [b0, el('0').getBoundingClientRect()];
+    };
+    let [a, b] = await grab('bottom_right', 'se', 30, 20);
+    ok(Math.abs(b.right - a.right - 30 * z) < 2 && Math.abs(b.left - a.left) < 2, 'bottom_right: the right edge follows, the left stays');
+    ok(Math.abs(b.bottom - a.bottom - 20 * z) < 2 && Math.abs(b.top - a.top) < 2, 'bottom_right: the bottom edge follows, the top stays');
+    [a, b] = await grab('center', 'e', 40, 0);
+    ok(Math.abs(b.right - a.right - 40 * z) < 2 && Math.abs(b.left - a.left) < 2, 'center: the right edge follows, the left stays');
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
+  });
+
   await test('a resize snaps the moved edge to the edge of the screen (3 px short: w 796) and shows a guide; Alt: not', async () => {
     Panels.showView('screen');
     const cur = M.st.cur;
