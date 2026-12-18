@@ -155,6 +155,22 @@
     Canvas.grid = g0; App.doRefresh(); await frame();
   });
 
+  await test('a screen name in Japanese is refused with what can be used (it became _____ without a word)', async () => {
+    const cur = M.st.cur;
+    M.addScreen('ui_name_chars');
+    const idx = M.st.cur, prompt = App.prompt, toast = App.toast;
+    let said = '';
+    App.toast = (t, ms) => { said = I18N.t(t); };
+    try {
+      App.prompt = async () => 'タンク監視';
+      await App.newScreen();
+      eq(M.screenNames().includes('_____'), false, 'no screen _____');
+      ok(/A-Z|英字/.test(said), 'says what can be used: ' + said);
+      eq(App.screenNameOk('tank_01-a'), true);
+    } finally { App.prompt = prompt; App.toast = toast; }
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
+  });
+
   await test('keyboard: copy, paste onto another screen, arrows, duplicate, delete', async () => {
     ok(M.st.screens.length > 1, 'the demo has several screens');
     clickAt('1'); clickAt('2', { ctrlKey: true });
