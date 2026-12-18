@@ -149,7 +149,7 @@ const App = {
     window.addEventListener('focus', () => this.checkOutside());
     setInterval(() => { if (document.hasFocus()) this.checkOutside(); }, 3000);
     q('sel-screen').onchange = e => { Panels.showView('screen'); M.selectScreen(Number(e.target.value)); };
-    q('t-dup').onclick = () => M.duplicateSelection();
+    q('t-dup').onclick = () => M.duplicateSelection(Canvas.grid);
     q('t-del').onclick = () => M.deleteSelection();
     q('status-prob').onclick = () => this.problemsDialog();
     q('b-replace').onclick = () => this.replaceDialog();
@@ -543,7 +543,7 @@ const App = {
     ['Drag on the background', 'Select the widgets inside the rectangle'], ['Right click', 'Menu: copy, paste, order …'],
     ['Ctrl+click, Shift+click', 'Add a widget to the selection, or take it out'], ['Ctrl+A', 'Select everything in the same panel'],
     ['Ctrl+C / Ctrl+X / Ctrl+V', 'Copy / cut / paste widgets (also onto another screen)'], ['Ctrl+Alt+C / Ctrl+Alt+V', 'Copy / paste the style (look) of a widget'], ['Ctrl+D', 'Duplicate'], ['Del', 'Delete'],
-    ['← ↑ → ↓', 'Move by 1 px (with Shift: 10 px)'], ['Drag onto a panel / out of it', 'Put the widget into the panel / take it out (it stays where it is seen)'], ['Alt + drag', 'Move without snapping to other widgets, nor into a panel'], ['Esc', 'Clear the selection / close a dialog'],
+    ['← ↑ → ↓', 'Move by 1 px (with Shift: 10 px); with a grid: to its next line (with Shift: 1 px)'], ['Drag onto a panel / out of it', 'Put the widget into the panel / take it out (it stays where it is seen)'], ['Alt + drag', 'Move without snapping to other widgets, nor into a panel'], ['Esc', 'Clear the selection / close a dialog'],
     ['Double-click a label / button', 'Edit its text on the canvas (Enter: keep, Esc: leave)'],
     ['Ctrl + wheel, Ctrl+ / Ctrl- / Ctrl+0', 'Zoom the canvas around the pointer / in / out / fit'],
     ['F1', 'This list'],
@@ -640,7 +640,7 @@ const App = {
     const sel = M.st.sel, key = e.key.toLowerCase();
     if (ctrl && e.altKey && key === 'c') { e.preventDefault(); this.copyStyle(); return; }
     if (ctrl && e.altKey && key === 'v') { e.preventDefault(); if (this.styleClip) M.pasteStyle(this.styleClip); return; }
-    if (ctrl && key === 'd') { e.preventDefault(); M.duplicateSelection(); return; }
+    if (ctrl && key === 'd') { e.preventDefault(); M.duplicateSelection(Canvas.grid); return; }
     if (ctrl && key === 'a') { e.preventDefault(); M.selectSiblings(); this.selectionChanged(); return; }
     if (ctrl && (key === 'c' || key === 'x')) {
       if (String(window.getSelection() || '')) return;            // text is marked somewhere: the normal copy
@@ -651,8 +651,18 @@ const App = {
     if (e.key === 'Escape') { this.select(null); return; }
     if (/^Arrow/.test(e.key) && sel && sel.length) {
       e.preventDefault();
-      const step = e.shiftKey ? 10 : 1;
-      M.nudgeSelection(e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0, e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0);
+      const sx = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0, sy = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+      const g = Canvas.grid;
+      if (g > 0 && !e.shiftKey) {
+        // a grid on: to its next line (the first one selected; the others keep their places to it) - two presses took
+        // x 296 to 298, off the grid. Shift: 1 px, off it on purpose.
+        const w = M.get(sel) || {}, x = U.num(w.x, 0), y = U.num(w.y, 0);
+        const next = (v, s) => (s > 0 ? Math.floor(v / g) * g + g : s < 0 ? Math.ceil(v / g) * g - g : v);
+        M.nudgeSelection(next(x, sx) - x, next(y, sy) - y);
+      } else {
+        const step = g > 0 ? 1 : e.shiftKey ? 10 : 1;
+        M.nudgeSelection(sx * step, sy * step);
+      }
     }
   },
 };

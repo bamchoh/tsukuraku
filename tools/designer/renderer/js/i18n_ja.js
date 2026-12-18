@@ -221,8 +221,8 @@ Object.assign(I18N.TEXT_JA, {
   'Space out horizontally (equal gaps)': '左右に等間隔で並べる', 'Space out vertically (equal gaps)': '上下に等間隔で並べる',
   'Same width as the first selected': '最初に選んだ部品と同じ幅にする', 'Same height as the first selected': '最初に選んだ部品と同じ高さにする',
   "These widgets are placed by their panel's layout (flex); change the order in the tree instead.": 'これらの部品はパネルのレイアウト（flex）で配置されています。並び順はツリーで変えてください。',
-  'Drag one of them to move all. Arrow keys move by 1 px (Shift: 10). Ctrl+C / Ctrl+V copy and paste, Ctrl+D duplicates, Del deletes. Ctrl+click adds or removes a widget.':
-    'どれか 1 つをドラッグすると全部が動きます。矢印キーで 1 px（Shift で 10 px）移動。Ctrl+C / Ctrl+V でコピーと貼り付け、Ctrl+D で複製、Del で削除。Ctrl+クリックで部品を選択に追加 / 解除します。',
+  'Drag one of them to move all. Arrow keys move by 1 px (Shift: 10; with a grid: to its next line, Shift: 1 px). Ctrl+C / Ctrl+V copy and paste, Ctrl+D duplicates, Del deletes. Ctrl+click adds or removes a widget.':
+    'どれか 1 つをドラッグすると全部が動きます。矢印キーで 1 px（Shift で 10 px。グリッドがあるときは次の線まで、Shift で 1 px）移動。Ctrl+C / Ctrl+V でコピーと貼り付け、Ctrl+D で複製、Del で削除。Ctrl+クリックで部品を選択に追加 / 解除します。',
   'Problems ({0})': '問題 ({0})', '{0} problem(s)': '問題 {0} 件', 'no problems': '問題なし',
   'Show what will not work on the device': '装置で動かない箇所を一覧表示します',
   'no problems, {0} advice': '問題なし（助言 {0} 件）', 'Show the advice': '助言を一覧表示します', 'Advice': '助言', 'Advice ({0})': '助言 ({0})',
@@ -292,7 +292,7 @@ Object.assign(I18N.TEXT_JA, {
   'Screen editor, tags, drivers, scripts, logs, users': '画面の編集、タグ、ドライバー、スクリプト、ログ、ユーザー',
   'Add a widget to the selection, or take it out': '部品を選択に追加 / 選択から外す', 'Select everything in the same panel': '同じパネル内の部品をすべて選択',
   'Copy / cut / paste widgets (also onto another screen)': '部品のコピー / 切り取り / 貼り付け（別の画面へも可）', 'Duplicate': '複製',
-  'Move by 1 px (with Shift: 10 px)': '1 px 移動（Shift で 10 px）', 'Move without snapping to other widgets, nor into a panel': 'ほかの部品に吸着させず、パネルにも出し入れせずに移動', 'Drag onto a panel / out of it': 'パネルの上へ / 外へドラッグ', 'Put the widget into the panel / take it out (it stays where it is seen)': '部品をパネルに入れる / 出す（見た目の位置はそのまま）',
+  'Move by 1 px (with Shift: 10 px); with a grid: to its next line (with Shift: 1 px)': '1 px 移動（Shift で 10 px）。グリッドがあるときは次の線まで（Shift で 1 px）', 'Move without snapping to other widgets, nor into a panel': 'ほかの部品に吸着させず、パネルにも出し入れせずに移動', 'Drag onto a panel / out of it': 'パネルの上へ / 外へドラッグ', 'Put the widget into the panel / take it out (it stays where it is seen)': '部品をパネルに入れる / 出す（見た目の位置はそのまま）',
   'Clear the selection / close a dialog': '選択を解除 / ダイアログを閉じる', 'This list': 'この一覧',
 });
 
