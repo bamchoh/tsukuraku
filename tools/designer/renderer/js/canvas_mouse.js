@@ -17,15 +17,23 @@ Object.assign(Canvas, {
     if (!scr || scr.flex) { App.addWidget(kind === 'polygon' ? 'shape' : 'line'); return; }     // (no free places: as before)
     this.drawing = { kind, pts: [], at: null };
     document.getElementById('canvas-wrap').classList.add('hd-drawing');
-    App.toast(kind === 'polygon' ? 'Click to put the corners; click the first one, double-click or Enter to end, Esc to stop'
-                                 : 'Click to put the points; double-click or Enter to end, Esc to stop', 6000);
+    App.toast(kind === 'polygon' ? 'Click to put the corners (Shift: straight or at 45 degrees); click the first one, double-click or Enter to end, Esc to stop'
+                                 : 'Click to put the points (Shift: straight or at 45 degrees); double-click or Enter to end, Esc to stop', 6000);
     this.drawPreview();
   },
-  // the point under the mouse, in screen pixels (on the grid unless Alt is held)
+  // the point under the mouse, in screen pixels (on the grid unless Alt is held). Shift: from the point before,
+  // straight across, straight down or at 45 degrees (points at y 200 and 201 made a slanted line)
   drawPoint(e) {
     const z = M.st.zoom, rr = this.root.getBoundingClientRect();
     const g = v => (e.altKey ? Math.round(v) : this.snapGrid(Math.round(v)));
-    return [g((e.clientX - rr.left) / z), g((e.clientY - rr.top) / z)];
+    const p = [g((e.clientX - rr.left) / z), g((e.clientY - rr.top) / z)];
+    const prev = e.shiftKey && this.drawing && this.drawing.pts[this.drawing.pts.length - 1];
+    if (!prev) return p;
+    const dx = p[0] - prev[0], dy = p[1] - prev[1], ax = Math.abs(dx), ay = Math.abs(dy);
+    if (ay <= ax * 0.414) return [p[0], prev[1]];                    // (under 22.5 degrees: across)
+    if (ax <= ay * 0.414) return [prev[0], p[1]];                    // (over 67.5: down)
+    const m = Math.max(ax, ay);
+    return [prev[0] + Math.sign(dx) * m, prev[1] + Math.sign(dy) * m];
   },
   drawDown(e) {
     const d = this.drawing, p = this.drawPoint(e), z = M.st.zoom;

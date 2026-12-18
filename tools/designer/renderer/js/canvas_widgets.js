@@ -710,6 +710,9 @@ Object.assign(Canvas, {
     const id = 'arw' + (this.shapeSeq = (this.shapeSeq || 0) + 1);
     if (he || hs) svg.append(U.svg('defs', null, U.svg('marker', { id, markerUnits: 'userSpaceOnUse', orient: 'auto', refX: 0, refY: 0, markerWidth: 2 * hl, markerHeight: 2 * hw, overflow: 'visible' },
       U.svg('path', { d: 'M0,0 L' + -hl + ',' + -hw + ' L' + -hl + ',' + hw + ' Z', fill: strokeC }))));
+    // (a wider line nobody sees, to click: a 2 px line at 75 % was 1.5 px to hit, and 1 px beside it selected nothing)
+    svg.append(U.svg('polyline', { class: 'lv-hit', points: pts.map(p => p.join(',')).join(' '), fill: 'none', stroke: 'transparent',
+      'stroke-width': Math.max(sw, 12 / (M.st.zoom || 1)), 'stroke-linecap': 'round', 'pointer-events': 'stroke' }));
     svg.append(U.svg('polyline', { points: poly.map(p => p.join(',')).join(' '), fill: 'none', stroke: strokeC, 'stroke-width': sw,
       'stroke-linecap': ['round', 'square'].includes(w.stroke_linecap) ? w.stroke_linecap : 'butt', 'stroke-linejoin': ['round', 'bevel'].includes(w.stroke_linejoin) ? w.stroke_linejoin : 'miter',
       'stroke-miterlimit': 4, 'stroke-dasharray': this.shapeDash(w) }));
