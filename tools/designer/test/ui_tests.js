@@ -318,6 +318,20 @@
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
+  await test('a trend (100% wide) added by a click goes under a title bar and a readout, not over them', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, z0 = M.st.zoom;
+    M.addScreen('ui_add_wide');
+    const idx = M.st.cur;
+    M.mutate(() => { M.screen().children = [{ type: 'panel', x: 0, y: 0, w: M.display().w, h: 50 }, { type: 'numeric_display', x: 300, y: 80, w: 120, h: 40 }]; });
+    M.st.sel = []; M.st.more = []; App.zoomFit(); App.doRefresh(); await frame();
+    App.addWidget('trend'); App.doRefresh(); await frame();
+    const R = p => el(p).getBoundingClientRect(), a = R('2');
+    const overlap = (p, q) => p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1;
+    ok(!overlap(a, R('0')) && !overlap(a, R('1')), 'covers neither: y ' + M.screen().children[2].y);
+    M.removeScreen(idx); M.selectScreen(cur); M.st.zoom = z0; App.doRefresh(); await frame();
+  });
+
   await test('Panel clicked three times: three panels side by side, not one in the other; labels go into a selected panel, apart', async () => {
     Panels.showView('screen');
     const cur = M.st.cur;
