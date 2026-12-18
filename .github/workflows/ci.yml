@@ -162,6 +162,15 @@ jobs:
           path: build/Testing/Temporary/LastTest.log
           if-no-files-found: ignore
 
+      # the screens that are not drawn as tests/golden has them: the picture drawn and the difference (#800)
+      - name: Upload the pictures of the golden test on failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: golden-${{ runner.os }}
+          path: build/golden
+          if-no-files-found: ignore
+
   # What a running project does, compared with the previous release (tools/compare/BASELINE): the scenario projects of
   # tests/compare/ run on the runtime of that release (its linux-x64 asset, an fbdev build, on a framebuffer that is a
   # file: tools/compare/fakefb.c) and on this build, each against a fake Modbus / SLMP / FINS / S7 device that writes down every

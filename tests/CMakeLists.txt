@@ -241,6 +241,15 @@ add_test(NAME hml_runtime_check_render_same COMMAND ${CMAKE_COMMAND} -DEXE=$<TAR
   -DSRC=${CMAKE_SOURCE_DIR}/projects -DOUT=${CMAKE_BINARY_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_render_same.cmake)
 set_tests_properties(hml_runtime_check_render_same PROPERTIES TIMEOUT 120)
 
+# Every screen of projects/ drawn as tests/golden has it, pixel for pixel (#800): tests/golden_render.cmake;
+# tools/update_goldens.sh draws them again. hml_golden_diff writes the picture of what differs.
+add_executable(hml_golden_diff golden_diff.cpp)
+target_link_libraries(hml_golden_diff PRIVATE hml_miniz)
+add_test(NAME hml_runtime_golden COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:hml_runtime> -DDIFF=$<TARGET_FILE:hml_golden_diff>
+  -DSRC=${CMAKE_SOURCE_DIR}/projects -DGOLD=${CMAKE_SOURCE_DIR}/tests/golden -DOUT=${CMAKE_BINARY_DIR}
+  -P ${CMAKE_CURRENT_SOURCE_DIR}/golden_render.cmake)
+set_tests_properties(hml_runtime_golden PROPERTIES TIMEOUT 300)
+
 # hml_runtime --test <scenario>: the steps, the exit code (#491)
 add_test(NAME hml_runtime_scenario COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:hml_runtime>
   -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/assets/scenario -DOUT=${CMAKE_BINARY_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/scenario_cli.cmake)
