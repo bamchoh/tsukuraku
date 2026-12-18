@@ -49,6 +49,7 @@ Object.assign(I18N.TEXT_JA, {
     '起動中、HMI が始まるまで hml-splash.service（hml_runtime --splash）が表示します。PNG を中央に、収まるように縮小して表示。空欄ならプロジェクトのタイトル。背景の既定は黒です。',
   '3.5" LCD 480x320 (ADS7846 touch)': '3.5 インチ LCD 480x320（ADS7846 タッチ）', '7" touch display 800x480': '7 インチ タッチディスプレイ 800x480',
   '10.1" touch display 1024x600': '10.1 インチ タッチディスプレイ 1024x600', 'HD 1280x720': 'HD 1280x720',
+  'Undo / redo (in a field too, once what is typed is taken)': '元に戻す / やり直す（入力欄でも、Enter などで確定した後なら効きます）',
   'You will be asked where to save the project: as one file (name.hmlproj, easy to carry around), or as a folder (choose "Project folder" in the dialog: project.json with screens/ and assets/ next to it).':
     '保存先はこのあと尋ねます。1 つのファイル（名前.hmlproj。持ち運びしやすい）か、フォルダー（ダイアログで "Project folder" を選ぶ。project.json と、その隣に screens/ と assets/）を選べます。',
 
