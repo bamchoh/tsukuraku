@@ -455,6 +455,13 @@
     const r = el('0').getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
     const hit = document.elementFromPoint(cx, cy + 3);
     eq(hit && hit.closest('[data-path]') && hit.closest('[data-path]').dataset.path, '0', '3 px below the line is the line');
+    // an L-shaped line round a widget: the empty corner of its box is the widget under it, not the line
+    M.mutate(() => { M.screen().children = [{ type: 'label', text: 'T', x: 150, y: 250, w: 60, h: 40 }, { type: 'line', x: 100, y: 200, points: [[0, 0], [0, 200], [200, 200]], stroke_width: 4 }]; });
+    M.st.sel = []; App.doRefresh(); await frame();
+    const lr = el('0').getBoundingClientRect(), under = document.elementFromPoint(lr.left + lr.width / 2, lr.top + lr.height / 2);
+    eq(under && under.closest('[data-path]') && under.closest('[data-path]').dataset.path, '0', 'the label inside the line\'s box');
+    const lb = el('1').getBoundingClientRect(), stroke = document.elementFromPoint(lb.left + 2, lb.top + lb.height / 2);
+    eq(stroke && stroke.closest('[data-path]') && stroke.closest('[data-path]').dataset.path, '1', 'the stroke is the line');
     M.mutate(() => { M.screen().children = []; }); App.doRefresh(); await frame();
     Canvas.startDraw('line');
     const rr = Canvas.root.getBoundingClientRect();
