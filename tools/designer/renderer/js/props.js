@@ -137,7 +137,17 @@ const Props = {
         const usable = s => (s === '' ? '' : /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(s) ? s : undefined);   // names are applied when the field is left
         const txt = U.el('input', Object.assign(attrs, { type: 'text', class: 'color-text', value: v === undefined ? '' : v, placeholder: '#rrggbb / red',
           oninput: e => { const c = usable(e.target.value.trim()); this.live(st, obj, k, c); if (c) sw.value = U.hex6(c, '#808080'); },
-          onchange: e => this.commit(st, obj, k, e.target.value.trim()) }));
+          onchange: e => {
+            // what the device cannot draw is not taken (navy, #12, rgb(255,0,0) were kept: the device drew its own colour)
+            const c = e.target.value.trim();
+            if (!U.colorOk(c, k)) {
+              e.target.value = obj[k] === undefined ? '' : obj[k];
+              this.live(st, obj, k, obj[k]);
+              App.toast(I18N.f('"{0}" is not a colour the device draws: #rrggbb, #rgb or a palette name (red, blue_grey, ...). Left as it was', c), 4500);
+              return;
+            }
+            this.commit(st, obj, k, c);
+          } }));
         const sw = U.el('input', { type: 'color', value: U.hex6(v, '#808080'),
           oninput: e => { txt.value = e.target.value; this.live(st, obj, k, e.target.value); },
           onchange: e => this.commit(st, obj, k, e.target.value) });

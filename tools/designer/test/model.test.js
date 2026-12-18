@@ -4474,3 +4474,11 @@ test('points: add, remove (not below 2 / 3), the box takes the points in, one un
   assert.equal(M.get([0]).points.length, 3);
   assert.equal(M.hasPoints({ type: 'shape', shape: 'rect' }), false);
 });
+
+test('problems: a colour the device cannot draw (navy, #12) is named; a shape fill "none" is fine', () => {
+  const { M } = load();
+  M.newProject('T');
+  M.mutate(() => { M.screen().children = [{ type: 'button', style: { bg_color: 'navy', pressed: { text_color: '#12' } } }, { type: 'shape', fill: 'none', stroke: 'red' }, { type: 'label', style: { text_color: '#ABC' } }]; });
+  const t = M.problems().map(p => p.text).filter(x => /is not a colour/.test(x));
+  deq(t, ['style.bg_color: "navy" is not a colour ("#rrggbb", "#rgb" or a palette name)', 'style.pressed.text_color: "#12" is not a colour ("#rrggbb", "#rgb" or a palette name)']);
+});
