@@ -228,6 +228,20 @@
     ok(bar.hidden, 'no tabs on the other pages');
   });
 
+  await test('what the device does not show (hidden, the keyboard) is not drawn over the screen, unless it is selected', async () => {
+    Panels.showView('screen');
+    M.mutate(() => { M.screen().children.push({ type: 'keyboard' }, { type: 'label', text: 'gone', hidden: true }); });
+    const n = M.screen().children.length;
+    App.doRefresh(); await settle();
+    const op = sel => getComputedStyle(document.querySelector(sel)).opacity;
+    eq([op('.lv-keyboard'), op('.lv-hidden')], ['0', '0'], 'not drawn');
+    M.st.sel = [n - 2]; M.st.more = []; App.doRefresh(); await settle();
+    eq(op('.lv-keyboard'), '1', 'the keyboard selected: drawn');
+    M.st.sel = [n - 1]; App.doRefresh(); await settle();
+    eq(op('.lv-hidden'), '0.6', 'a hidden widget selected: drawn faint');
+    M.undo(); M.st.sel = []; App.doRefresh(); await settle();
+  });
+
   await test('a rectangle dragged on the background selects the widgets it touches', async () => {
     const a = el('1').getBoundingClientRect(), b = el('2').getBoundingClientRect();
     const x0 = a.left + 10, y0 = a.bottom + 3;                              // on the background, just below the first panel

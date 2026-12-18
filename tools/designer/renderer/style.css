@@ -366,9 +366,9 @@ td.missing input { background: rgba(255,152,0,.15); }
 .lv-alarm_banner .lv-grow { overflow: hidden; text-overflow: ellipsis; }
 .lv-chart { background: var(--lv-card); border: 1px solid var(--lv-border); border-radius: 6px; position: relative; overflow: hidden; }
 .lv-spinner { position: relative; }
-/* The keyboard shows on the device only while text is typed: here it is faint and lets the mouse
-   through to what is under it, unless it is selected (from the tree). */
-.lv-keyboard:not(.hd-selected) { opacity: .16; pointer-events: none; }
+/* The keyboard shows on the device only while text is typed: here it is not drawn and lets the mouse
+   through to what is under it, unless it is selected (from the tree). (Faint, it covered half of the screen.) */
+.lv-keyboard:not(.hd-selected) { opacity: 0; pointer-events: none; }
 .lv-keyboard { background: var(--lv-grey); display: flex; flex-direction: column; justify-content: space-evenly; padding: 4px; gap: 3px; border-radius: 0; }
 .lv-kbrow { display: flex; gap: 3px; flex: 1; }
 .lv-key { flex: 1; background: var(--lv-card); border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--lv-text); }
@@ -379,9 +379,12 @@ td.missing input { background: rgba(255,152,0,.15); }
 .lv-kbbox { flex: 1; background: var(--lv-card); border-radius: 4px; padding: 2px 6px; font-size: 11px; color: var(--lv-text); }
 .lv-kbx { flex: 0 0 24px; padding: 2px 0; }
 .lv-line { pointer-events: auto; }
-.lv-hidden { opacity: .25; }
-.lv-cond-hidden { opacity: .12; }
-.lv-cond-hidden.hd-selected { opacity: .6; }
+/* What the device does not show now - "hidden", or a visible binding that is false with the values tried - is not drawn
+   either, unless it (or a widget in it) is selected: drawn faint over the rest, two labels of one place read as one
+   ("Idle" and "Running": "Idleunning"). The tree lists them; a click there shows one. */
+.lv-hidden:not(.hd-selected):not(:has(.hd-selected)),
+.lv-cond-hidden:not(.hd-selected):not(:has(.hd-selected)) { opacity: 0; pointer-events: none; }
+.lv-hidden.hd-selected, .lv-cond-hidden.hd-selected { opacity: .6; }
 .lv-disabled { opacity: .4; }
 .lv-grow { flex: 1; }
 
