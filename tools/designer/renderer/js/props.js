@@ -622,10 +622,19 @@ const Props = {
   bindSection(w, fk) {
     const entries = this.bindEntries(w), blocks = [];
     const commit = () => M.mutate(() => this.writeBind(w, entries));
+    // The kinds this widget acts on and no other entry has (two of a kind are one key of "bind": the last one won);
+    // the entry's own kind stays offered, also one the widget does not act on (said in the problems)
+    const kindSelect = (cur, onpick) => {
+      const s = U.el('select', { onchange: ev => onpick(ev.target.value) });
+      const used = entries.map(x => x.kind);
+      const ks = SCHEMA.bindKindsFor(w.type).filter(k => k === cur || !used.includes(k));
+      if (cur && !ks.includes(cur)) ks.unshift(cur);
+      for (const k of ks) s.append(U.el('option', { value: k, selected: k === cur }, I18N.named(k) ? I18N.label(k) + '  (' + k + ')' : I18N.value(k)));
+      return s;
+    };
     entries.forEach((e, i) => {
       const cfg = e.cfg, bfk = fk + '.bind.' + i;
-      const kind = U.el('select', { onchange: ev => { e.kind = ev.target.value; commit(); } });
-      for (const k of SCHEMA.bindKinds) kind.append(U.el('option', { value: k, selected: k === e.kind }, I18N.named(k) ? I18N.label(k) + '  (' + k + ')' : I18N.value(k)));
+      const kind = kindSelect(e.kind, k => { e.kind = k; commit(); });
       const tag = U.el('input', { type: 'text', list: 'dl-tags', value: cfg.tag || '', placeholder: 'tag', dataset: { fk: bfk + '.tag' }, onchange: ev => { cfg.tag = ev.target.value.trim(); commit(); } });
       const del = U.el('button', { class: 'mini danger', onclick: () => { entries.splice(i, 1); commit(); } }, '×');
       const head = U.el('div', { class: 'row bind-head' }, kind, tag, del);
@@ -662,8 +671,22 @@ const Props = {
       details.push(opt('two_way', chk('two_way')));
       blocks.push(U.el('div', { class: 'bind-block' }, head, ...details));
     });
-    const add = U.el('button', { class: 'mini', onclick: () => { entries.push({ kind: SCHEMA.naturalBind[w.type] || 'value', cfg: { tag: M.tagNames()[0] || '' } }); commit(); } }, '+ bind');
-    return this.section('Bind (tags)', entries.length > 0, ...blocks, U.el('div', { class: 'row' }, U.el('label'), add));
+    // "+ bind" opens a new entry that is written once its tag is chosen (it bound the first tag of the list, unasked)
+    const free = SCHEMA.bindKindsFor(w.type).filter(k => !entries.some(x => x.kind === k));
+    const draft = this.bindDraft && this.bindDraft.w === w && free.includes(this.bindDraft.kind) ? this.bindDraft : null;
+    if (draft) {
+      const dfk = fk + '.bind.new';
+      const kind = kindSelect(draft.kind, k => { draft.kind = k; this.render(); });
+      const tag = U.el('input', { type: 'text', list: 'dl-tags', value: '', placeholder: I18N.t('choose a tag'), dataset: { fk: dfk + '.tag' },
+        onchange: ev => { const t = ev.target.value.trim(); if (!t) return; this.bindDraft = null; entries.push({ kind: draft.kind, cfg: { tag: t } }); commit(); } });
+      const del = U.el('button', { class: 'mini danger', onclick: () => { this.bindDraft = null; this.render(); } }, '×');
+      blocks.push(U.el('div', { class: 'bind-block' }, U.el('div', { class: 'row bind-head' }, kind, tag, del)));
+      setTimeout(() => { if (tag.isConnected && document.activeElement !== tag) tag.focus(); }, 0);
+    }
+    const nat = SCHEMA.naturalBind[w.type];
+    const add = U.el('button', { class: 'mini', disabled: !!draft || !free.length,
+      onclick: () => { this.bindDraft = { w, kind: free.includes(nat) ? nat : free[0] }; this.render(); } }, '+ bind');
+    return this.section('Bind (tags)', entries.length > 0 || !!draft, ...blocks, U.el('div', { class: 'row' }, U.el('label'), add));
   },
 
   // ---- events / actions --------------------------------------------------

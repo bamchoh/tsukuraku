@@ -155,6 +155,27 @@
     Canvas.grid = g0; App.doRefresh(); await frame();
   });
 
+  await test('"+ bind" waits for a tag and offers only the kinds the widget acts on (it bound the first tag, any kind)', async () => {
+    const cur = M.st.cur;
+    M.addScreen('ui_bind_add');
+    try {
+      App.addWidget('label'); App.doRefresh(); await frame();
+      const path = M.st.sel, addBtn = () => [...document.querySelectorAll('#props button')].find(b => /\+ (bind|連動)/.test(b.textContent));
+      addBtn().click(); await frame();
+      eq(M.get(path).bind, undefined, 'nothing bound before a tag is chosen');
+      const blk = document.querySelector('#props .bind-block'), kinds = [...blk.querySelectorAll('select option')].map(o => o.value);
+      eq(blk.querySelector('select').value, 'text', 'the natural kind of a label');
+      ok(!kinds.includes('options') && !kinds.includes('src') && !kinds.includes('fill'), 'no kinds a label ignores: ' + kinds);
+      eq(addBtn().disabled, true, 'one new entry at a time');
+      const tag = blk.querySelector('input');
+      tag.value = M.tagNames()[1] || 'x'; tag.dispatchEvent(new Event('change', { bubbles: true })); await frame();
+      eq(M.get(path).bind, M.tagNames()[1] || 'x', 'bound to the chosen tag');
+      addBtn().click(); await frame();
+      eq(document.querySelectorAll('#props .bind-block')[1].querySelector('select').value, 'value', 'the next kind not taken');
+      eq(SCHEMA.bindKindsFor('dropdown').includes('options'), true);
+    } finally { Props.bindDraft = null; M.removeScreen(M.st.cur); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('a screen name in Japanese is refused with what can be used (it became _____ without a word)', async () => {
     const cur = M.st.cur;
     M.addScreen('ui_name_chars');

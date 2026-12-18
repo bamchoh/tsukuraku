@@ -575,6 +575,19 @@ const SCHEMA = {
                  roller: 'value', bar: 'value', label: 'text', led: 'on', textarea: 'text', image: 'src', spinner: 'visible', panel: 'visible',
                  numeric_display: 'value', text_display: 'text', password_display: 'text', shape: 'value' },
   bindOps: ['', 'eq', 'ne', 'gt', 'lt', 'ge', 'le'],
+  // The kinds of bind a widget acts on, as the runtime applies them (ui_binding.cpp parse_bindings / on_tag_changed):
+  // "options" on a list only, "src" on an image only, ... ("+ bind" offered every kind on every widget)
+  bindKindsFor(type) {
+    const texts = ['label', 'button', 'checkbox', 'textarea', 'numeric_display', 'text_display', 'password_display'];
+    const only = {
+      text: texts,
+      value: texts.concat(['slider', 'bar', 'arc', 'meter', 'shape', 'dropdown', 'roller', 'led', 'datetime_input']),
+      checked: ['switch', 'checkbox', 'button', 'led'], on: ['switch', 'checkbox', 'button', 'led'],
+      options: ['dropdown', 'roller'], src: ['image'], image_recolor: ['image'],
+      fill: ['shape'], stroke: ['shape', 'line'],
+    };
+    return this.bindKinds.filter(k => !only[k] || only[k].includes(type));
+  },
 
   // Ready-made widgets of the palette: a type with what one usually sets right after adding it.
   // (`goto`: the screen is filled in when it is added - another screen of the project.)
