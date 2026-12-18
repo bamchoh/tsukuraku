@@ -315,7 +315,10 @@ const App = {
     const z = M.st.zoom;
     // (its size: what it says; a label is as big as its text - 120 x 40 for one found no room in a card)
     const w0 = M.newWidget(type), txt = type === 'label' ? String(w0.text || 'Label') : '';
-    const ww = typeof w0.w === 'number' ? w0.w : txt ? Math.max(24, txt.length * 8) : 120, hh = typeof w0.h === 'number' ? w0.h : txt ? 20 : 40;
+    // ("100%": of the container it goes into - a trend, 800 wide, was looked for room as if 120 wide, and covered all)
+    const dim = (v, total, dflt) => typeof v === 'number' ? v : /^\d+(\.\d+)?%$/.test(String(v || '')) && total > 0 ? Math.round(total * parseFloat(v) / 100) : dflt;
+    const ww0 = txt ? Math.max(24, txt.length * 8) : 120, hh0 = txt ? 20 : 40;
+    let ww = dim(w0.w, 0, ww0), hh = dim(w0.h, 0, hh0);
     // where the widgets of a container are placed: its content box (a popup: its own box - the middle of the screen put
     // them outside it)
     const contentOf = p => {
@@ -327,7 +330,7 @@ const App = {
     let cp = M.containerPathFor(M.st.sel);
     while (cp.length) {
       const e = contentOf(cp), q = e && e.getBoundingClientRect();
-      if (q && ww <= q.width / z + 0.5 && hh <= q.height / z + 0.5) break;
+      if (q && dim(w0.w, q.width / z, ww0) <= q.width / z + 0.5 && dim(w0.h, q.height / z, hh0) <= q.height / z + 0.5) break;
       cp = M.containerPathFor(cp.slice(0, -1));
     }
     const box = cp.length ? M.get(cp) : scr;
@@ -335,6 +338,7 @@ const App = {
     const ce = contentOf(cp);
     let c = document.getElementById('canvas').getBoundingClientRect(), { w: W, h: H } = M.display();
     if (ce) { c = ce.getBoundingClientRect(); W = c.width / z; H = c.height / z; }
+    ww = dim(w0.w, W, ww0); hh = dim(w0.h, H, hh0);
     const v = document.getElementById('canvas-wrap').getBoundingClientRect();
     const l = Math.max(c.left, v.left), r = Math.min(c.right, v.right), t = Math.max(c.top, v.top), b = Math.min(c.bottom, v.bottom);
     let cx = W / 2, cy = H / 2;
@@ -356,11 +360,13 @@ const App = {
       let best = null;
       for (let py = Math.ceil(vt / 8) * 8; py + hh <= vb; py += 8)
         for (let px = Math.ceil(vl / 8) * 8; px + ww <= vr; px += 8) {
-          if (!free(px, py)) continue;
+          // (no spot free: the one that covers the least - a wide trend went over the middle, where the readouts were)
+          const cover = obstacles.reduce((a, o) => a + Math.max(0, Math.min(px + ww, o.r) - Math.max(px, o.l)) * Math.max(0, Math.min(py + hh, o.b) - Math.max(py, o.t)), 0);
           const d = (px + ww / 2 - cx) ** 2 + (py + hh / 2 - cy) ** 2;
-          if (!best || d < best.d) best = { x: px, y: py, d };
+          if (!best || (free(px, py) ? 0 : 1) < best.f || ((free(px, py) ? 0 : 1) === best.f && (cover < best.cover || (cover === best.cover && d < best.d))))
+            best = { x: px, y: py, d, cover, f: free(px, py) ? 0 : 1 };
         }
-      if (best) { x = best.x; y = best.y; }
+      if (best && (best.f === 0 || best.cover > 0)) { x = best.x; y = best.y; }
       else { const taken = (px, py) => (box.children || []).some(o => o && o.x === px && o.y === py); for (let i = 0; i < 12 && taken(x, y); i++) { x += 16; y += 16; } [x, y] = fit(x, y); }
     }
     M.addWidget(type, cp, { x: Canvas.snapGrid(x), y: Canvas.snapGrid(y) });

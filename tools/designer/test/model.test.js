@@ -4474,3 +4474,24 @@ test('points: add, remove (not below 2 / 3), the box takes the points in, one un
   assert.equal(M.get([0]).points.length, 3);
   assert.equal(M.hasPoints({ type: 'shape', shape: 'rect' }), false);
 });
+
+test('M.paste: a widget with no h is kept inside the room by the size it was drawn at', () => {
+  const { M } = load();
+  M.newProject('T');
+  const nd = { type: 'numeric_display', x: 600, y: 420, w: 150 };
+  M.st.sel = [];
+  M.paste([nd], { w: 480, h: 288 }, [{ w: 150, h: 39 }]);
+  const w = M.screen().children[0];
+  assert.ok(w.y + 39 <= 288, 'inside: y ' + w.y);
+  assert.equal(w.h, undefined, 'the size is not written into it');
+});
+
+test('a set value is kept as its tag takes it; what the tag cannot hold is a problem', () => {
+  const { M } = load();
+  M.newProject('T');
+  M.mutate(() => { M.st.project.tags = [{ name: 'run', type: 'bool' }, { name: 'sp', type: 'float' }, { name: 'msg', type: 'string' }]; });
+  deq([M.valueForTag('run', 'false'), M.valueForTag('run', 'ON'), M.valueForTag('sp', ' 12.5'), M.valueForTag('sp', 'abc'), M.valueForTag('msg', '0'), M.valueForTag('nosuch', '1')],
+      [false, true, 12.5, 'abc', '0', '1']);
+  M.mutate(() => { M.screen().children = [{ type: 'button', on_click: [{ action: 'set', tag: 'sp', value: 'abc' }, { action: 'set', tag: 'run', value: 'maybe' }, { action: 'set', tag: 'run', value: 'false' }, { action: 'set', tag: 'sp', value: '3' }] }]; });
+  deq(M.problems().map(p => p.text).filter(x => /^set: /.test(x)), ['set: "abc" is not a number ("sp" is float)', 'set: "maybe" is not true or false ("run" is bool)']);
+});
