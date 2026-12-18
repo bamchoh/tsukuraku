@@ -655,6 +655,8 @@ Object.assign(I18N.TEXT_JA, {
 I18N.PATTERNS_JA.push(
   [/^screen "(.*)" is not a popup \((.*)\)$/, '画面「$1」はポップアップではありません ($2)'],
   [/^unknown screen "(.*)" \((popup|close)\)$/, '存在しない画面「$1」($2)'],
+  [/^(.*): (.*) is not a colour \("#rrggbb", "#rgb" or a palette name or "none"\)$/, '$1: $2 は色ではありません（"#rrggbb"、"#rgb"、パレットの名前、"none"）'],
+  [/^(.*): (.*) is not a colour \("#rrggbb", "#rgb" or a palette name\)$/, '$1: $2 は色ではありません（"#rrggbb"、"#rgb"、パレットの名前）'],
   [/^the start screen "(.*)" is a popup$/, '開始画面「$1」がポップアップになっています'],
   [/^"(.*)" is set twice in one action list \((.*)\): only the last value is written to the device - for a pulse let the PLC program clear the bit, or write 1 in on_press and 0 in on_release$/,
     '「$1」を 1 つのアクション列で 2 回書いています ($2)。機器に書かれるのは最後の値だけです。パルスにするには PLC のプログラムでビットを落とすか、on_press で 1、on_release で 0 を書きます'],
