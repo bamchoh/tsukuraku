@@ -1721,3 +1721,6 @@ Object.assign(I18N.TEXT_JA, {
   'UDP: this side\'s port, fixed (empty = any). For a PLC whose connection names the HMI\'s port; use frame 4e with it': 'UDP: こちら側のポートを固定する（空 = 任意）。接続設定で HMI のポートを指定する PLC 向け。フレーム 4e と組み合わせて使う',
   'FINS/UDP: this side\'s port, fixed (empty = any). For a PLC that answers one port only': 'FINS/UDP: こちら側のポートを固定する（空 = 任意）。決まったポートにしか応答しない PLC 向け',
 });
+Object.assign(I18N.TEXT_JA, { ' use (watch and record)': ' 使う（監視して記録する）' });
+I18N.PATTERNS_JA.push([/^(alarm_list|alarm_banner|alarm_summary): the project has no alarms \(Logs, Alarms: tick "use" and add them\): it always says "No alarms"$/,
+  '$1: プロジェクトにアラームがありません（ログのアラームで「使う」に印を付けて、アラームを足す）。いつも「アラームなし」と出ます']);

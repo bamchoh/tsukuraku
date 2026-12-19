@@ -385,6 +385,10 @@ Object.assign(M, {
           }
         };
         colours(w, '');
+        // a widget that shows the alarms, and the project has none (Logs: the alarms are off or have no items): it
+        // only ever says "No alarms" - advice, it works
+        if (['alarm_list', 'alarm_banner', 'alarm_summary'].includes(w.type) && !((((p.alarms || {}).items) || []).length))
+          out.push(Object.assign({ text: w.type + ': the project has no alarms (Logs, Alarms: tick "use" and add them): it always says "No alarms"', advice: true }, at));
         // min / max the wrong way round (as --check, check_screens.cpp): "No problems" was shown for a bar of 100 .. 0
         if (['chart', 'trend', 'meter', 'bar', 'slider', 'arc', 'shape', 'numeric_display'].includes(w.type) && typeof w.min === 'number' && typeof w.max === 'number' && w.max <= w.min)
           out.push(Object.assign({ text: 'max has to be above min (' + w.min + ' .. ' + w.max + ')' }, at));
