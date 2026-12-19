@@ -640,6 +640,14 @@ const Props = {
     for (const e of entries) o[e.kind] = simple(e) ? e.cfg.tag : e.cfg;
     w.bind = o;
   },
+  // Does a bind of this kind write the widget's changes back to the tag when two_way is not set (src/ui_binding.cpp)?
+  twoWayDefault(w, kind) {
+    const t = w.type, ta = t === 'textarea' || (['numeric_display', 'text_display', 'password_display'].includes(t) && w.input === true);
+    if (kind === 'value') return ['slider', 'arc', 'dropdown', 'roller'].includes(t) || ta;
+    if (kind === 'checked' || kind === 'on') return ['switch', 'checkbox', 'button'].includes(t);
+    if (kind === 'text') return ta;
+    return false;
+  },
   bindSection(w, fk) {
     const entries = this.bindEntries(w), blocks = [];
     const commit = () => M.mutate(() => this.writeBind(w, entries));
@@ -689,7 +697,11 @@ const Props = {
         if (e.kind === 'bg_color') details.push(opt('part', (() => { const s = U.el('select', { onchange: ev => { if (ev.target.value) cfg.part = ev.target.value; else delete cfg.part; commit(); } }); for (const p of ['', 'main', 'indicator', 'knob']) s.append(U.el('option', { value: p, selected: (cfg.part || '') === p }, p || '(main)')); return s; })()));
         details.push(U.el('div', { class: 'row sub' }, U.el('label', null, 'map value → color')), ...mrows, U.el('div', { class: 'row sub' }, U.el('label'), addMap));
       }
-      details.push(opt('two_way', chk('two_way')));
+      // two_way: shown as the runtime takes it (a slider writes unless told not to - it was shown off, and unticking it
+      // could not stop the writing); only where the widget can write (a bar, a lamp: it meant nothing)
+      const tw = this.twoWayDefault(w, e.kind);
+      if (tw || cfg.two_way !== undefined) details.push(opt('two_way', U.el('input', { type: 'checkbox', checked: cfg.two_way === undefined ? tw : !!cfg.two_way,
+        dataset: { fk: bfk + '.two_way' }, onchange: ev => { if (ev.target.checked === tw) delete cfg.two_way; else cfg.two_way = ev.target.checked; commit(); } })));
       blocks.push(U.el('div', { class: 'bind-block' }, head, ...details));
     });
     // "+ bind" opens a new entry that is written once its tag is chosen (it bound the first tag of the list, unasked)
