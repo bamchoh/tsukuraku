@@ -4492,6 +4492,7 @@
       ok(/^alarm\d+$/.test(it.name), 'named: ' + it.name);
       eq([it.tag, it.condition], ['', 'gt'], 'no tag yet, greater than');
       eq(document.activeElement && document.activeElement.dataset.fk, 'log.alarms.items.' + n + '.name', 'its name has the cursor');
+      { const a = document.activeElement; eq([a.selectionStart, a.selectionEnd], [0, a.value.length], 'the name selected: typing replaces it'); }
       const b = (M.st.project.tags || []).find(t => t.type === 'bool');
       if (b) {
         const tf = document.querySelector('[data-fk="log.alarms.items.' + n + '.tag"]');
