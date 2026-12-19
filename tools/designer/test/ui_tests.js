@@ -1940,6 +1940,29 @@
     }
   });
 
+  await test('several widgets selected: the tag they show, X / Y and the type, for all at once', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, toast = App.toast;
+    App.toast = () => {};
+    M.addScreen('ui_several_bind');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'numeric_display', x: 20, y: 20, w: 100, bind: 'ui_a' }, { type: 'numeric_display', x: 20, y: 80, w: 100, bind: { value: { tag: 'ui_b', scale: 2 } } }]; });
+      M.st.sel = [0]; M.st.more = [[1]]; App.doRefresh(); await frame();
+      const b = document.querySelector('#props [data-fk="multi.bind"]');
+      ok(b && b.placeholder && !b.value, 'the tags differ: shown as several');
+      b.value = 'ui_c'; b.dispatchEvent(new Event('change', { bubbles: true })); await frame();
+      eq([M.get([0]).bind, M.get([1]).bind.value.tag, M.get([1]).bind.value.scale], ['ui_c', 'ui_c', 2], 'both bound to ui_c, the scale kept');
+      const x = document.querySelector('#props [data-fk="multi.x"]');
+      ok(x, 'an X field');
+      const n = M.st.undo.length;
+      const ts = document.querySelector('#props .type-sel');
+      ts.value = 'text_display'; ts.dispatchEvent(new Event('change', { bubbles: true })); await frame();
+      eq([M.get([0]).type, M.get([1]).type], ['text_display', 'text_display'], 'both changed');
+      eq(M.st.undo.length, n + 1, 'one undo step');
+    } finally { App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('replace: what will change is listed before anything changes; new problems come with the way back; one undo', async () => {
     const $ = id => document.getElementById(id);
     const set = (id, v) => { $(id).value = v; $(id).dispatchEvent(new Event('input', { bubbles: true })); $(id).dispatchEvent(new Event('change', { bubbles: true })); };
@@ -2049,6 +2072,18 @@
     Panels.show('widgets');
   });
 
+  await test('screen list: duplicate / rename / delete only on the open screen\'s row (a click to open another hit them)', async () => {
+    Panels.showView('screen');
+    document.querySelector('[data-tab="screens"], #tabs [data-t="screens"]') && document.querySelector('[data-tab="screens"], #tabs [data-t="screens"]').click();
+    Panels.renderScreens(); await frame();
+    const rows = [...document.querySelectorAll('#tab-screens .list .item')];
+    ok(rows.length > 1, 'screens');
+    for (const r of rows) {
+      const shown = [...r.querySelectorAll(':scope > button')].some(b => getComputedStyle(b).display !== 'none');
+      eq(shown, r.classList.contains('sel'), 'buttons only on the open one');
+    }
+  });
+
   await test('uploads: added and edited on the Project tab; what is not secured is said; no field for the password', async () => {
     Panels.show('project'); App.doRefresh();
     const field = fk => document.querySelector('[data-fk="' + fk + '"]');
@@ -2102,6 +2137,18 @@
     Panels.show('widgets');
   });
 
+  await test('the toolbar does not move when the project becomes "not saved"', async () => {
+    const b = document.getElementById('b-save'), run = document.getElementById('b-run');
+    const was = b.classList.contains('unsaved');
+    try {
+      b.classList.remove('unsaved'); await frame();
+      const w0 = b.getBoundingClientRect().width, r0 = run.getBoundingClientRect();
+      b.classList.add('unsaved'); await frame();
+      eq(b.getBoundingClientRect().width, w0, 'Save keeps its width');
+      eq([run.getBoundingClientRect().left, run.getBoundingClientRect().top], [r0.left, r0.top], 'Run stays');
+    } finally { b.classList.toggle('unsaved', was); }
+  });
+
   await test('transfers: added and edited on the Project tab; the tags are picked from the list; a ring is a problem', async () => {
     Panels.show('project'); App.doRefresh();
     const field = fk => document.querySelector('[data-fk="' + fk + '"]');
@@ -2142,6 +2189,27 @@
     eq(M.st.project.transfers, undefined, 'the last one removed: no key left');
     if (had) M.mutate(() => { M.st.project.transfers = had; });
     Panels.show('widgets');
+  });
+
+  await test('snapping at a small zoom: at most 4 px of the screen; the widget snapped to is outlined; the status says Alt', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, z0 = M.st.zoom;
+    M.addScreen('ui_snap_gentle');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'panel', x: 100, y: 100, w: 60, h: 60 }, { type: 'panel', x: 300, y: 300, w: 60, h: 60 }]; });   // (same height: only top to top, middle to middle ... are close)
+      App.zoom(0.45); M.st.sel = [1]; App.doRefresh(); await frame();
+      const r = el('1').getBoundingClientRect(), z = M.st.zoom, x = r.left + 10, y = r.top + 10;
+      // B's top to y 100 + 8 (A's top): 8 px away, more than 4 - it stays at 108
+      mouse(el('1'), 'mousedown', x, y); mouse(document, 'mousemove', x, y - 192 * z);
+      for (let k = 0; k < 3; k++) await frame();
+      ok(Math.abs(M.get([1]).y - 108) <= 2, 'no snap 8 px away (mouse px are whole): ' + M.get([1]).y);
+      mouse(document, 'mousemove', x, y - 197 * z); for (let k = 0; k < 3; k++) await frame();
+      eq(M.get([1]).y, 100, 'snapped 3 px away');
+      ok(document.querySelector('.hd-snap-to'), 'the widget snapped to is outlined');
+      ok(/Alt/.test(document.getElementById('status-text').textContent), 'the status says Alt');
+      mouse(document, 'mouseup', x, y - 197 * z); await frame();
+    } finally { App.zoom(z0); M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
   await test('Preview: the runtime draws the screen with the values tried (--check --render --set)', async () => {
@@ -2187,29 +2255,10 @@
     Panels.show('widgets');
   });
 
-  await test('right-click menu: one step forward / back; with several selected, align and space out', async () => {
-    Panels.showView('screen');
-    const cur = M.st.cur;
-    M.addScreen('ui_menu_align');
-    const idx = M.st.cur;
-    try {
-      M.mutate(() => { M.screen().children = [{ type: 'label', x: 10, y: 10, w: 40, h: 20, text: 'A' }, { type: 'label', x: 30, y: 60, w: 40, h: 20, text: 'B' }]; });
-      M.st.sel = [0]; App.doRefresh(); await frame();
-      const r = el('0').getBoundingClientRect();
-      const menu = () => [...document.querySelectorAll('.mi')];
-      el('0').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 })); await frame();
-      let it = menu().find(b => /One step forward|1つ前へ/.test(b.textContent));
-      ok(it, 'one step forward');
-      it.click(); await frame();
-      eq(M.get([1]).text, 'A', 'A one step forward');
-      M.st.sel = [0]; M.st.more = [[1]]; App.doRefresh(); await frame();
-      const r2 = el('0').getBoundingClientRect();
-      el('0').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r2.left + 5, clientY: r2.top + 5 })); await frame();
-      it = menu().find(b => /Align left edges|左端を揃える/.test(b.textContent));
-      ok(it, 'align left in the menu');
-      it.click(); await frame();
-      eq(M.get([0]).x, M.get([1]).x, 'left edges lined up');
-    } finally { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  await test('Japanese: a checkable button and the toggle action are not both called "toggle"', async () => {
+    if (I18N.lang !== 'ja') { ok(true, 'not in Japanese'); return; }
+    ok(!/トグル|反転/.test(I18N.label('checkable')), 'checkable: ' + I18N.label('checkable'));
+    ok(/タグ/.test(I18N.action('toggle')), 'the action says it is the tag: ' + I18N.action('toggle'));
   });
 
   await test('schedules: added and edited on the Project tab; a wrong time is a problem', async () => {
@@ -2286,6 +2335,35 @@
     ok([...document.querySelectorAll('#props .warn')].some(e => /colour/.test(e.textContent)), 'and it is shown under the cards');
     App.addWidget('image'); await frame();
     ok([...q('.animate.add').options].some(o => o.value === 'frames'), 'pictures one after the other: for an image');
+  });
+
+  await test('a group: a click on a widget in it selects the group, a drag moves it whole; then a click selects the widget; Ungroup from a widget of it', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_group_whole');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'label', x: 50, y: 50, w: 60, h: 20, text: 'A' }, { type: 'label', x: 150, y: 50, w: 60, h: 20, text: 'B' }]; });
+      M.st.sel = [0]; M.st.more = [[1]]; App.doRefresh(); await frame();
+      App.group(); await frame();
+      ok(M.flag(M.get([0]), 'group'), 'the group is marked');
+      M.st.sel = []; M.st.more = []; App.doRefresh(); await frame();
+      const z = M.st.zoom, a = () => el('0.0').getBoundingClientRect();
+      let r = a(), x = r.left + 5, y = r.top + 5;
+      mouse(el('0.0'), 'mousedown', x, y); mouse(document, 'mouseup', x, y); await frame();
+      eq(M.st.sel, [0], 'the group selected');
+      M.st.sel = []; App.doRefresh(); await frame();
+      r = a(); x = r.left + 5; y = r.top + 5;
+      const gx = M.get([0]).x;
+      mouse(el('0.0'), 'mousedown', x, y); mouse(document, 'mousemove', x + 40 * z, y); mouse(document, 'mouseup', x + 40 * z, y); await frame();
+      ok(M.get([0]).x > gx + 20 && M.get([0]).children.length === 2, 'the group moved whole');
+      r = a(); x = r.left + 5; y = r.top + 5;
+      mouse(el('0.0'), 'mousedown', x, y); mouse(document, 'mouseup', x, y); await frame();
+      eq(M.st.sel, [0, 0], 'then the widget');
+      ok(App.canUngroup(), 'Ungroup with a widget of it selected');
+      App.ungroup(); await frame();
+      eq(M.screen().children.length, 2, 'ungrouped');
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
   await test('reader: switched on on the Project tab; its tag is picked from the tags; switched off leaves nothing', async () => {
@@ -4316,6 +4394,56 @@
     await frame();
     eq(M.st.sel, [i], 'the widget clicked in the picture');
     ok(document.getElementById('modal').hidden, 'the preview is closed');
+  });
+
+  await test('alarms: the table first; a new row has a name, "greater than", is in view with its name to type; an on / off tag makes it "true"', async () => {
+    const al = M.st.project.alarms, keep = JSON.stringify(al || null);
+    try {
+      Panels.showView('logs'); App.doRefresh(); await frame();
+      const sec = document.getElementById('logsec-alarms');
+      ok(sec && sec.querySelector('.alarm-items'), 'the alarm table');
+      const more = sec.querySelector('details.log-more');
+      ok(more && !more.open, 'the settings folded');
+      ok(more.compareDocumentPosition(sec.querySelector('.alarm-items')) & Node.DOCUMENT_POSITION_PRECEDING, 'the table before the settings');
+      const n = M.st.project.alarms.items.length;
+      [...sec.querySelectorAll('.alarm-items button')].find(b => /row|行/.test(b.textContent)).click();
+      for (let k = 0; k < 10 && !(document.activeElement && /\.name$/.test(document.activeElement.dataset.fk || '')); k++) await frame();
+      const it = M.st.project.alarms.items[n];
+      ok(/^alarm\d+$/.test(it.name), 'named: ' + it.name);
+      eq([it.tag, it.condition], ['', 'gt'], 'no tag yet, greater than');
+      eq(document.activeElement && document.activeElement.dataset.fk, 'log.alarms.items.' + n + '.name', 'its name has the cursor');
+      const b = (M.st.project.tags || []).find(t => t.type === 'bool');
+      if (b) {
+        const tf = document.querySelector('[data-fk="log.alarms.items.' + n + '.tag"]');
+        tf.value = b.name; tf.dispatchEvent(new Event('change', { bubbles: true })); await frame();
+        eq(M.st.project.alarms.items[n].condition, 'true', 'an on / off tag: "true"');
+      }
+    } finally { M.mutate(() => { if (keep === 'null') delete M.st.project.alarms; else M.st.project.alarms = JSON.parse(keep); }); Panels.showView('screen'); App.doRefresh(); await frame(); }
+  });
+
+  await test('right-click menu: one step forward / back; with several selected, align and space out', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_menu_align');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'label', x: 10, y: 10, w: 40, h: 20, text: 'A' }, { type: 'label', x: 30, y: 60, w: 40, h: 20, text: 'B' }]; });
+      M.st.sel = [0]; App.doRefresh(); await frame();
+      const r = el('0').getBoundingClientRect();
+      const menu = () => [...document.querySelectorAll('.mi')];
+      el('0').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 })); await frame();
+      let it = menu().find(b => /One step forward|1つ前へ/.test(b.textContent));
+      ok(it, 'one step forward');
+      it.click(); await frame();
+      eq(M.get([1]).text, 'A', 'A one step forward');
+      M.st.sel = [0]; M.st.more = [[1]]; App.doRefresh(); await frame();
+      const r2 = el('0').getBoundingClientRect();
+      el('0').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r2.left + 5, clientY: r2.top + 5 })); await frame();
+      it = menu().find(b => /Align left edges|左端を揃える/.test(b.textContent));
+      ok(it, 'align left in the menu');
+      it.click(); await frame();
+      eq(M.get([0]).x, M.get([1]).x, 'left edges lined up');
+    } finally { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
   await test('the usability check: the switch runs hml_runtime on the saved project, marks on the canvas, a group in the list that goes to the widget (#368)', async () => {
