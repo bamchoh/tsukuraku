@@ -107,9 +107,11 @@ Object.assign(Canvas, {
     }
     {
       const t = tagOf('value'); if (!t) return;
-      const el = this.root.querySelector('[data-path="' + U.pathStr(path) + '"]'); if (!el) return;
+      // (the widget's element is found again at each move: done() draws the canvas anew)
+      const elOf = () => this.root.querySelector('[data-path="' + U.pathStr(path) + '"]'); if (!elOf()) return;
       const cfg = b && typeof b === 'object' && typeof b.value === 'object' ? b.value : {}, mn = U.num(w.min, 0), mx = U.num(w.max, 100);
       const at = ev => {
+        const el = elOf(); if (!el) return;
         const r = el.getBoundingClientRect(), vert = this.vertical(w) && w.type === 'slider';
         let k = vert ? (r.bottom - ev.clientY) / r.height : (ev.clientX - r.left) / r.width;
         if (w.type === 'arc') { const a = Math.atan2(ev.clientY - (r.top + r.height / 2), ev.clientX - (r.left + r.width / 2)) * 180 / Math.PI; k = (((a - 135) % 360) + 360) % 360 / 270; }
