@@ -20,6 +20,7 @@
 // anyway (see TrendFill): a window so short that the slices are shorter than the interval of the
 // group, or a group that records on change.
 #include "locale_fmt.hpp"
+#include "system_i18n.hpp"
 #include "shown.hpp"
 #include "trend_view.hpp"
 #include <algorithm>
@@ -277,7 +278,7 @@ lv_obj_t* build_trend(lv_obj_t* parent, const json& w)
     c->refresh_ms = static_cast<uint32_t>(std::clamp(jnum(w, "refresh_ms", 2000), 250.0, 600000.0));
     c->fixed_y = jhas(w, "min") && jhas(w, "max") && jnum(w, "max", 1) > jnum(w, "min", 0);
     c->ymin = jnum(w, "min", 0); c->ymax = jnum(w, "max", 100);
-    std::string now_label = "Now";
+    std::string now_label = sys_text("Now");                  // (in the language of the system screens)
     if(const json* l = jget(w, "labels"); l && l->is_object()) now_label = texts().resolve(jstr(*l, "now", now_label));
 
     lv_obj_t* obj = lv_obj_create(parent);

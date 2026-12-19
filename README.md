@@ -3675,7 +3675,7 @@ The numbers of `kpis` (for the span chosen; alarms with `"ack": false` are messa
 | In a flood | under 1 % | The share of the 10-minute stretches with a flood (`flood_count` alarms or more, 10 by default) |
 | Chattering | 0 | Alarms raised 3 times or more within a minute (look at their deadband and delays) |
 | Standing | 5 or fewer | Alarms active for more than 24 hours (an alarm that means nothing, or a problem nobody fixes) |
-| `labels`     | The texts in the widget: `empty` `alarm` `count` `time` `day` `week` `month` `all` `by_count` `by_time` |
+| `labels`     | The texts in the widget (without it: in the language of the system screens): `empty` `alarm` `count` `time` `day` `week` `month` `all` `by_count` `by_time` |
 
 - One row is the message of the alarm, the count, the time (`h:mm:ss`. It stays in hours beyond 24 hours) and the bar. The top right is the total
   count and time of all alarms shown. **An alarm that is active now gets a mark (⚠)**, and its time keeps growing.
@@ -3711,7 +3711,7 @@ The numbers of `kpis` (for the span chosen; alarms with `"ack": false` are messa
 | `severity`     | Shows that severity only                                                                               |
 | `days`         | `history`: the last N days only (default 0 = all)                                                      |
 | `blink`        | Banner: blinks while unacknowledged (default `true`)                                                   |
-| `labels`       | Replaces the displayed texts: `unacked` `active` `cleared` `empty` `idle` `all` `more` (`%d` is the count; on a banner only when written, else `(+2)`) `raised` `cleared_event` `acked_event`, and the word of a severity in the column and the filter: `severity.critical`, `severity.warning`, ... |
+| `labels`       | Replaces the displayed texts (without it they are in the language of the system screens, `system_language`): `unacked` `active` `cleared` `empty` `idle` `all` `more` (`%d` is the count; on a banner only when written, else `(+2)`) `raised` `cleared_event` `acked_event`, and the word of a severity in the column and the filter: `severity.critical`, `severity.warning`, ... |
 | `colors`       | The colours, to match the colours of the project: `{ "critical": "#c62828", "warning": "#ef6c00", "info": ..., "text": text on a coloured row, "cleared": a cleared row, "history": a row of the history, "history_text": text on those }` (the banner takes the severities and `text` too) |
 
 - The color is the severity (`critical` red / `warning` amber / `info` blue, or `colors`); the state is shown by the fill (unacknowledged = filled, acknowledged = faint,

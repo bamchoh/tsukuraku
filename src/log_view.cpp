@@ -260,6 +260,7 @@ lv_obj_t* build_log_view(lv_obj_t* parent, const json& w)
     }
     c->own_columns = !c->q.columns.empty();
     c->cols = log_view_columns(c->q);
+    for(auto& [k, v] : c->labels) v = sys_text(v);            // (in the language of the system screens)
     if(const json* l = jget(w, "labels"); l && l->is_object())
         for(auto it = l->begin(); it != l->end(); ++it) if(it.value().is_string()) c->labels[it.key()] = log_view_text(texts().resolve(it.value().get<std::string>()), 64);
     if(const json* ws = jget(w, "widths"); ws && ws->is_object())
