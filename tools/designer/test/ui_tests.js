@@ -2199,6 +2199,24 @@
     Panels.show('widgets');
   });
 
+  await test('Ctrl + wheel zooms by the steps of + / -; small deltas add up to one step', async () => {
+    Panels.showView('screen');
+    const z0 = M.st.zoom, wrap = document.getElementById('canvas-wrap'), r = wrap.getBoundingClientRect();
+    const wheel = dy => wrap.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: true, deltaY: dy, clientX: r.left + 50, clientY: r.top + 50 }));
+    try {
+      App.zoom(1); await frame(); Canvas._wheel = null;
+      wheel(-100); await frame();
+      eq(M.st.zoom, 1.25, 'a notch in: 125 %');
+      Canvas._wheel = null; wheel(-100); await frame();
+      eq(M.st.zoom, 1.5, 'the next: 150 %');
+      Canvas._wheel = null; wheel(10); await frame();
+      eq(M.st.zoom, 1.5, 'a small delta alone: no step');
+      for (let k = 0; k < 6; k++) wheel(10);
+      await frame();
+      eq(M.st.zoom, 1.25, 'small deltas added up: one step out');
+    } finally { Canvas._wheel = null; App.zoom(z0); await frame(); }
+  });
+
   await test('the toolbar does not move when the project becomes "not saved"', async () => {
     const b = document.getElementById('b-save'), run = document.getElementById('b-run');
     const was = b.classList.contains('unsaved');

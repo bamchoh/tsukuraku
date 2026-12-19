@@ -31,8 +31,15 @@ const Canvas = {
       e.preventDefault();
       const z0 = M.st.zoom, r0 = this.root.getBoundingClientRect();
       const cx = (e.clientX - r0.left) / z0, cy = (e.clientY - r0.top) / z0;      // the screen's own pixels
-      const z1 = Math.max(0.2, Math.min(4, Math.round(z0 * Math.pow(1.0015, -e.deltaY) * 100) / 100));
-      if (z1 === z0) return;
+      // by the steps of + / - (it went 1.25 -> 1.45 ...): a notch of a mouse wheel is one step; a touchpad's pinch,
+      // many small deltas, adds up to one (a pause or the other way starts again)
+      const dy = e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1), now = Date.now();
+      if (!this._wheel || now - this._wheel.t > 400 || Math.sign(dy) !== Math.sign(this._wheel.acc)) this._wheel = { acc: 0, t: now };
+      this._wheel.acc += dy; this._wheel.t = now;
+      if (Math.abs(this._wheel.acc) < 50) return;
+      const z1 = App.zoomNext(z0, this._wheel.acc < 0 ? 1 : -1);
+      this._wheel.acc = 0;
+      if (!z1) return;
       App.zoom(z1);
       const r1 = this.root.getBoundingClientRect();
       this.wrap.scrollLeft += r1.left + cx * z1 - e.clientX;
