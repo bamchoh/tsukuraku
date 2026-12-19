@@ -514,18 +514,23 @@
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
-  await test('the canvas draws texts with the font of the device: Montserrat, or the project\'s font file', async () => {
+  await test('a selected panel is dragged from inside it; a click there without a drag selects the widget', async () => {
     Panels.showView('screen');
-    App.doRefresh(); await frame();
-    const lv = Canvas.root.querySelector('.lv');
-    ok(lv && /HMLMontserrat/.test(getComputedStyle(lv).fontFamily), 'Montserrat: ' + (lv && getComputedStyle(lv).fontFamily));
-    ok(await document.fonts.load('16px HMLMontserrat').then(f => f.length > 0), 'the font file of the designer loads');
-    const p = M.st.project, f = p.font && p.font.file;
-    if (f) {
-      for (let i = 0; i < 40 && !Canvas.fontReady; i++) await new Promise(r => setTimeout(r, 50));
-      App.doRefresh(); await frame();
-      ok(/HMLProjectFont/.test(getComputedStyle(Canvas.root.querySelector('.lv')).fontFamily), 'the project font ' + f);
-    }
+    const cur = M.st.cur;
+    M.addScreen('ui_drag_panel');
+    const idx = M.st.cur, z = M.st.zoom;
+    M.mutate(() => { M.screen().children = [{ type: 'panel', x: 40, y: 40, w: 300, h: 200, children: [{ type: 'label', text: 'BIG', align: 'center', w: 200, h: 120 }] }]; });
+    M.st.sel = [0]; M.st.more = []; App.doRefresh(); await frame();
+    let r = el('0.0').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    mouse(el('0.0'), 'mousedown', x, y); mouse(document, 'mousemove', x + 30 * z, y + 20 * z, { altKey: true }); await frame();
+    mouse(document, 'mouseup', x + 30 * z, y + 20 * z, { altKey: true }); await frame();
+    eq([M.get([0]).x, M.get([0]).y], [70, 60], 'the panel moved');
+    eq(M.get([0, 0]).x, undefined, 'the label stays centred');
+    eq(M.st.sel, [0], 'the panel stays selected');
+    r = el('0.0').getBoundingClientRect(); x = r.left + r.width / 2; y = r.top + r.height / 2;
+    mouse(el('0.0'), 'mousedown', x, y); mouse(document, 'mouseup', x, y); await frame();
+    eq(M.st.sel, [0, 0], 'a click: the label');
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
   await test('a bar or slider taller than wide is filled from the bottom, as on the device', async () => {
@@ -2321,6 +2326,20 @@
     ok(logo, 'the logo of the demo project is on the canvas');
     if (!logo.complete) await new Promise(r => { logo.onload = logo.onerror = r; });
     ok(logo.naturalWidth > 0, 'and it is loaded');
+  });
+
+  await test('the canvas draws texts with the font of the device: Montserrat, or the project\'s font file', async () => {
+    Panels.showView('screen');
+    App.doRefresh(); await frame();
+    const lv = Canvas.root.querySelector('.lv');
+    ok(lv && /HMLMontserrat/.test(getComputedStyle(lv).fontFamily), 'Montserrat: ' + (lv && getComputedStyle(lv).fontFamily));
+    ok(await document.fonts.load('16px HMLMontserrat').then(f => f.length > 0), 'the font file of the designer loads');
+    const p = M.st.project, f = p.font && p.font.file;
+    if (f) {
+      for (let i = 0; i < 40 && !Canvas.fontReady; i++) await new Promise(r => setTimeout(r, 50));
+      App.doRefresh(); await frame();
+      ok(/HMLProjectFont/.test(getComputedStyle(Canvas.root.querySelector('.lv')).fontFamily), 'the project font ' + f);
+    }
   });
 
   await test('security: a file dropped where the designer takes no drop does nothing; a text dragged into a field goes in; the canvas takes the palette (SEC4)', async () => {
