@@ -728,6 +728,55 @@ const M = {
 
   // move the widget into the previous sibling (if it is a container) or out to the grandparent
   // pos: { x, y } in the new parent, where it is drawn now (the canvas gives it): the widget stays where it is
+  // Group: the selected widgets (of one parent) go into a new panel of their size, where they were, with no background,
+  // border or padding of its own, so that nothing moves. rects: { x, y, w, h } of each, as drawn in the parent (by the
+  // order of M.selection()). A widget placed by "align" keeps its place (top left now); a size in % or "content" keeps
+  // the size it was drawn at. Ungroup: the widgets of the panel go to its parent, at the places given (rects in the
+  // parent of the panel), in its place of the order; the panel goes.
+  groupSelection(rects) {
+    const sels = this.selection();
+    if (!sels.length || !rects || rects.length !== sels.length) return false;
+    const cp = sels[0].slice(0, -1), parent = this.get(cp);
+    if (!parent || parent.flex) return false;
+    const order = sels.map((p, k) => ({ i: p[p.length - 1], r: rects[k] })).sort((a, b) => a.i - b.i);
+    const x0 = Math.min(...order.map(o => o.r.x)), y0 = Math.min(...order.map(o => o.r.y));
+    const x1 = Math.max(...order.map(o => o.r.x + o.r.w)), y1 = Math.max(...order.map(o => o.r.y + o.r.h));
+    this.mutate(() => {
+      const kids = order.map(o => {
+        const w = parent.children[o.i];
+        delete w.align;
+        w.x = Math.round(o.r.x - x0); w.y = Math.round(o.r.y - y0);
+        if (typeof w.w !== 'number' && w.w !== undefined) w.w = Math.round(o.r.w);
+        if (typeof w.h !== 'number' && w.h !== undefined) w.h = Math.round(o.r.h);
+        return w;
+      });
+      const at = order[0].i;
+      for (const o of order.slice().reverse()) parent.children.splice(o.i, 1);
+      parent.children.splice(at, 0, { type: 'panel', x: Math.round(x0), y: Math.round(y0), w: Math.round(x1 - x0), h: Math.round(y1 - y0), scrollable: false,
+        style: { bg_opa: 0, border_width: 0, pad: 0, radius: 0 }, children: kids });
+      this.st.sel = cp.concat(at); this.st.more = [];
+    });
+    return true;
+  },
+  ungroup(path, rects) {
+    const p = this.get(path);
+    if (!p || !path.length || p.type !== 'panel' || !Array.isArray(p.children) || !p.children.length || !rects || rects.length !== p.children.length) return false;
+    const gp = this.get(path.slice(0, -1));
+    if (!gp || gp.flex) return false;
+    const idx = path[path.length - 1];
+    this.mutate(() => {
+      const kids = p.children.map((w, k) => {
+        delete w.align;
+        w.x = Math.round(rects[k].x); w.y = Math.round(rects[k].y);
+        if (typeof w.w !== 'number' && w.w !== undefined) w.w = Math.round(rects[k].w);
+        if (typeof w.h !== 'number' && w.h !== undefined) w.h = Math.round(rects[k].h);
+        return w;
+      });
+      gp.children.splice(idx, 1, ...kids);
+      this.st.sel = path.slice(0, -1).concat(idx); this.st.more = kids.slice(1).map((w, k) => path.slice(0, -1).concat(idx + 1 + k));
+    });
+    return true;
+  },
   reparentWidget(path, dir, pos) {
     if (!path || !path.length) return;
     const place = (w, into) => {

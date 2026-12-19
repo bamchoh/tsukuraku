@@ -250,6 +250,30 @@ Object.assign(App, {
     if (m) m.remove();
     if (this._menuOff) { document.removeEventListener('mousedown', this._menuOff); this._menuOff = null; }
   },
+  // Group / ungroup (the right-click menu): measured where the widgets are drawn, so that nothing moves
+  group() {
+    const rects = M.selection().map(p => Canvas.rect(p));
+    if (rects.some(r => !r)) return;
+    if (!M.groupSelection(rects)) this.toast('Only widgets of a panel without a layout (or of the screen) can be grouped', 3500);
+  },
+  canUngroup() {
+    const sels = M.selection(), p = sels.length === 1 ? M.get(sels[0]) : null;
+    return !!(p && sels[0].length && p.type === 'panel' && Array.isArray(p.children) && p.children.length && !p.flex && !(M.parent(sels[0]) || {}).flex);
+  },
+  ungroup() {
+    if (!this.canUngroup()) return;
+    const path = M.selection()[0], z = M.st.zoom || 1;
+    const pel = document.querySelector('#canvas [data-path="' + U.pathStr(path) + '"]'), op = pel && pel.offsetParent;
+    if (!op) return;
+    const o = op.getBoundingClientRect();
+    const rects = M.get(path).children.map((c, k) => {
+      const e = document.querySelector('#canvas [data-path="' + U.pathStr(path.concat(k)) + '"]'); if (!e) return null;
+      const r = e.getBoundingClientRect();
+      return { x: (r.left - o.left) / z - op.clientLeft, y: (r.top - o.top) / z - op.clientTop, w: e.offsetWidth, h: e.offsetHeight };
+    });
+    if (rects.some(r => !r)) return;
+    M.ungroup(path, rects);
+  },
   // (`first`: items put before the others - the canvas gives "Add a point here" on a side of a line / polygon)
   // (`at`: the point of a right click on the canvas: Paste puts the widgets there)
   widgetMenu(e, path, first, at) {
@@ -270,6 +294,9 @@ Object.assign(App, {
       M.flag(M.selected(), 'locked') ? { label: 'Unlock', disabled: none, onclick: () => M.setFlag('locked', false) } : { label: 'Lock (cannot be clicked on the canvas)', disabled: none, onclick: () => M.setFlag('locked', true) },
       M.flag(M.selected(), 'hidden') ? { label: 'Show on the canvas', disabled: none, onclick: () => M.setFlag('hidden', false) } : { label: 'Hide on the canvas (designer only)', disabled: none, onclick: () => M.setFlag('hidden', true) },
       { label: 'Show all / unlock all', disabled: !M.anyFlag('hidden') && !M.anyFlag('locked'), onclick: () => M.clearFlag() },
+      null,
+      { label: 'Group into a panel', disabled: none || !!(M.parent(M.selection()[0]) || {}).flex, onclick: () => this.group() },
+      { label: 'Ungroup', disabled: !this.canUngroup(), onclick: () => this.ungroup() },
       null,
       { label: 'Bring to front', disabled: none, onclick: () => M.orderSelection('front') },
       { label: 'Send to back', disabled: none, onclick: () => M.orderSelection('back') },

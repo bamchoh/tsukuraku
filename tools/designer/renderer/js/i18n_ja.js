@@ -126,6 +126,7 @@ Object.assign(I18N.TEXT_JA, {
 
   // ---- serial ports dialog
   'Serial ports': 'シリアルポート', 'Looking for serial ports …': 'シリアルポートを探しています …', 'No serial port was found.': 'シリアルポートが見つかりませんでした。',
+  'Group into a panel': 'パネルにまとめる', 'Ungroup': 'まとめを解く', 'Only widgets of a panel without a layout (or of the screen) can be grouped': 'まとめられるのは、レイアウトのないパネル（または画面）の部品だけです',
   'On the target': 'ターゲット', 'On this PC': 'この PC',
   'Goes into the project ("device"): the name the port has where the project will run.': 'プロジェクト（シリアルポートの欄）に入ります。プロジェクトを動かす機械での名前です。',
   'The long name on the right stays the same when adapters are plugged in another order; /dev/ttyUSB0 may become /dev/ttyUSB1.':
