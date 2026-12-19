@@ -123,7 +123,7 @@ const SCHEMA = {
                      // (#726: a line written as { "tag", "color", "label" } was shown as "[object Object]" in a text field and
                      // lost at the next save - now a list: a line is a tag name until its colour or name is set)
                      { k: 'tags', t: 'list', wrap: 'tag', bare: true, max: 8, hint: 'the lines, at most 8 (empty: every tag of the group); a colour and a name are optional',
-                       fields: [{ k: 'tag', t: 'tag' }, { k: 'color', t: 'color' }, { k: 'label', t: 'text' }], item: () => '' },
+                       fields: [{ k: 'tag', t: 'tag' }, { k: 'color', t: 'color' }, { k: 'label', t: 'text', hint: 'the name of the line (empty: the tag)' }], item: () => '' },
                      { k: 'range_s', t: 'number', d: 3600, min: 60, max: 31622400, unit: 's', out: 'advice', ok: [60, null], loose: true },
                      { k: 'min', t: 'number', d: 0 }, { k: 'max', t: 'number' }, { k: 'buckets', t: 'number', d: 200 },
                      { k: 'refresh_ms', t: 'number', d: 2000, min: 250, max: 600000, unit: 'ms', hint: 'how often it reads the log again while it shows now' },
@@ -136,7 +136,7 @@ const SCHEMA = {
                      { k: 'start', t: 'select', o: ['', 'now', 'day'], empty: 'now', d: 'now', out: 'problem', hint: 'now: the last bars up to now; day: from midnight on' },
                      { k: 'max', t: 'number', hint: 'the top of the scale (empty: the largest bar)' }, { k: 'target', t: 'number', hint: 'a line at this value' },
                      { k: 'color', t: 'color' }, { k: 'target_color', t: 'color' }, { k: 'decimals', t: 'number', d: 0 }, { k: 'show_values', t: 'bool' },
-                     { k: 'label', t: 'text', hint: 'the time under each bar (strftime: %H = hour, %H:%M, %m/%d); empty: by bucket_s' },
+                     { k: 'label', label: 'label (time)', t: 'text', hint: 'the time under each bar (strftime: %H = hour, %H:%M, %m/%d); empty: by bucket_s' },
                      { k: 'refresh_ms', t: 'number', d: 10000, min: 1000, max: 3600000, unit: 'ms', hint: 'how often it reads the log again' }] },
     recipe_table: { label: 'Recipe table', def: { w: '100%', h: 300 }, props: [{ k: 'book', t: 'recipebook' }, { k: 'row_height', t: 'number', d: 40 }] },
     line:     { label: 'Line', def: { points: [[0, 0], [120, 60]], stroke_width: 2 },
@@ -640,7 +640,7 @@ const SCHEMA = {
                { k: 'heartbeat_tag', t: 'tag', hint: 'an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat' },
                { k: 'heartbeat_ms', t: 'number', ...SPEC_DRV.heartbeat, hint: 'how often the heartbeat counts up' },
                { k: 'send_wait_ms', t: 'number', d: 0, min: 0, max: 1000, whole: true, unit: 'ms', out: 'advice', hint: 'a wait after each answer before the next request (0 = none) - for a device or an RS-485 converter that misses a request sent right after its answer' },
-               { k: 'write_ranges', t: 'csv', hint: 'only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map)' }, { k: 'default_swap_words', t: 'bool', hint: 'the device sends the LOW word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json)' }],
+               { k: 'write_ranges', t: 'csv', placeholder: 'e.g. holding:100-199, coil:0-15', hint: 'only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map)' }, { k: 'default_swap_words', t: 'bool', hint: 'the device sends the LOW word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json)' }],
       table: { key: 'map', label: 'Register map', columns: [
         { k: 'tag', t: 'tag' }, { k: 'area', t: 'select', o: ['holding', 'input', 'coil', 'discrete'], d: 'holding', alias: { hr: 'holding', ir: 'input', di: 'discrete' }, nocase: true, out: 'problem', note: 'it is taken as holding' }, { k: 'addr', t: 'number', hint: 'the register number from 0 in its area (40001 = holding 0, 30001 = input 0)' },
         { k: 'dtype', t: 'select', o: ['', 'int16', 'uint16', 'int32', 'uint32', 'float', 'bool'] },
@@ -661,7 +661,7 @@ const SCHEMA = {
                { k: 'heartbeat_tag', t: 'tag', hint: 'an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat' },
                { k: 'heartbeat_ms', t: 'number', ...SPEC_DRV.heartbeat, hint: 'how often the heartbeat counts up' },
                { k: 'send_wait_ms', t: 'number', d: 0, min: 0, max: 1000, whole: true, unit: 'ms', out: 'advice', hint: 'a wait after each answer before the next request (0 = none) - for a device or an RS-485 converter that misses a request sent right after its answer' },
-               { k: 'write_ranges', t: 'csv', hint: 'only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map)' },
+               { k: 'write_ranges', t: 'csv', placeholder: 'e.g. holding:100-199, coil:0-15', hint: 'only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map)' },
                { k: 'default_swap_words', t: 'bool', hint: 'the device sends the LOW word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json)' },
                { k: 'host', t: 'text', hint: 'serial gateway: its address (only without device)' }, { k: 'port', t: 'number', ...SPEC_DRV.port(502), hint: 'serial gateway: its TCP port' }],
       table: { key: 'map', label: 'Register map', columns: [
@@ -684,7 +684,7 @@ const SCHEMA = {
                { k: 'heartbeat_tag', t: 'tag', hint: 'an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat' },
                { k: 'heartbeat_ms', t: 'number', ...SPEC_DRV.heartbeat, hint: 'how often the heartbeat counts up' },
                { k: 'send_wait_ms', t: 'number', d: 0, min: 0, max: 1000, whole: true, unit: 'ms', out: 'advice', hint: 'a wait after each answer before the next request (0 = none) - for a device or an RS-485 converter that misses a request sent right after its answer' },
-               { k: 'write_ranges', t: 'csv', hint: 'only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map)' },
+               { k: 'write_ranges', t: 'csv', placeholder: 'e.g. holding:100-199, coil:0-15', hint: 'only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map)' },
                { k: 'default_swap_words', t: 'bool', hint: 'the device sends the LOW word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json)' },
                { k: 'host', t: 'text', hint: 'serial gateway: its address (only without device)' }, { k: 'port', t: 'number', ...SPEC_DRV.port(502), hint: 'serial gateway: its TCP port' }],
       table: { key: 'map', label: 'Register map', columns: [
@@ -711,7 +711,7 @@ const SCHEMA = {
                { k: 'pc', t: 'number', ...SPEC_DRV.byte(255), hint: 'route: PC number' },
                { k: 'io', t: 'number', ...SPEC_DRV.byte(1023, 65535), hint: 'route: request destination module I/O number (1023 = 0x3FF, the CPU)' },
                { k: 'station', t: 'number', ...SPEC_DRV.byte(0), hint: 'route: request destination station number' },
-               { k: 'write_ranges', t: 'csv', hint: 'only these may be written, e.g. D0-D999, M0-M99 (empty = everything except SM / SD)' },
+               { k: 'write_ranges', t: 'csv', placeholder: 'e.g. D0-D999, M0-M99', hint: 'only these may be written, e.g. D0-D999, M0-M99 (empty = everything except SM / SD)' },
                { k: 'allow_system_write', t: 'bool', hint: 'also write SM / SD (the CPU\'s own relays and registers)' },
                { k: 'default_swap_words', t: 'bool', hint: 'the device sends the HIGH word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json)' }],
       table: { key: 'map', label: 'Device map', columns: [
@@ -736,7 +736,7 @@ const SCHEMA = {
                { k: 'dest_node', t: 'number', ...SPEC_DRV.byte(0), hint: 'route: destination node address (0 = the PLC the connection goes to)' },
                { k: 'dest_unit', t: 'number', ...SPEC_DRV.byte(0), hint: 'route: destination unit address (0 = the CPU)' },
                { k: 'node', t: 'number', ...SPEC_DRV.byte(0, 254), hint: 'our own node address (0 = the PLC gives us one)' },
-               { k: 'write_ranges', t: 'csv', hint: 'only these may be written, e.g. D0-D999, W0-W99 (empty = everything except the Auxiliary Area)' },
+               { k: 'write_ranges', t: 'csv', placeholder: 'e.g. D0-D999, W0-W99', hint: 'only these may be written, e.g. D0-D999, W0-W99 (empty = everything except the Auxiliary Area)' },
                { k: 'allow_system_write', t: 'bool', hint: 'also write the Auxiliary Area (A: the CPU\'s own flags and settings)' },
                { k: 'default_swap_words', t: 'bool', hint: 'the device sends the HIGH word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json)' }],
       table: { key: 'map', label: 'Device map', columns: [
@@ -758,7 +758,7 @@ const SCHEMA = {
                { k: 'heartbeat_tag', t: 'tag', hint: 'an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat' },
                { k: 'heartbeat_ms', t: 'number', ...SPEC_DRV.heartbeat, hint: 'how often the heartbeat counts up' },
                { k: 'send_wait_ms', t: 'number', d: 0, min: 0, max: 1000, whole: true, unit: 'ms', out: 'advice', hint: 'a wait after each answer before the next request (0 = none) - for a device or an RS-485 converter that misses a request sent right after its answer' },
-               { k: 'write_ranges', t: 'csv', hint: 'only these bytes may be written, e.g. DB1.DBB0-DB1.DBB99, MB0-MB19, DB5 (a whole DB) (empty = everything except the inputs)' },
+               { k: 'write_ranges', t: 'csv', placeholder: 'e.g. DB1.DBB0-DB1.DBB99, MB0-MB19, DB5', hint: 'only these bytes may be written, e.g. DB1.DBB0-DB1.DBB99, MB0-MB19, DB5 (a whole DB) (empty = everything except the inputs)' },
                { k: 'allow_system_write', t: 'bool', hint: 'also write the inputs (I: the CPU overwrites them with what the modules read)' }],
       table: { key: 'map', label: 'Device map', columns: [
         { k: 'tag', t: 'tag' }, { k: 'addr', t: 'text', placeholder: 'DB1.DBX0.0 / DB1.DBW4 / DB1.DBD6 / MW10 / I0.0 / QB0' },
@@ -778,7 +778,7 @@ const SCHEMA = {
                { k: 'heartbeat_tag', t: 'tag', hint: 'an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat' },
                { k: 'heartbeat_ms', t: 'number', ...SPEC_DRV.heartbeat, hint: 'how often the heartbeat counts up' },
                { k: 'send_wait_ms', t: 'number', d: 0, min: 0, max: 1000, whole: true, unit: 'ms', out: 'advice', hint: 'a wait after each answer before the next request (0 = none) - for a device or an RS-485 converter that misses a request sent right after its answer' },
-               { k: 'write_ranges', t: 'csv', hint: 'only these tags (and what is in them) may be written, e.g. Setpoint, Recipe, HMI_* (empty = every tag of the map)' }],
+               { k: 'write_ranges', t: 'csv', placeholder: 'e.g. Setpoint, Recipe, HMI_*', hint: 'only these tags (and what is in them) may be written, e.g. Setpoint, Recipe, HMI_* (empty = every tag of the map)' }],
       table: { key: 'map', label: 'Device map', columns: [
         { k: 'tag', t: 'tag' }, { k: 'addr', t: 'text', placeholder: 'Tank_Level / Program:Main.Count / Line.Speed / Values[3] / Flags.5' },
         { k: 'dtype', t: 'select', o: ['', 'bool', 'sint', 'int', 'dint', 'lint', 'usint', 'uint', 'udint', 'ulint', 'real', 'lreal', 'string'] },

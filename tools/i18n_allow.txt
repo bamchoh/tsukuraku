@@ -21,7 +21,6 @@ assets/img.png
 click
 hmi@example.com
 https://files.example.com/hml/
-mail
 ns=2;s=Temp / nsu=urn:...;i=5
 operation_log
 px / 50% / content

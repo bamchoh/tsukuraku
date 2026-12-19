@@ -26,8 +26,10 @@ const host = {
   addIcons: dir => host.call('hml_addIcons', dir || ''),
   writeFiles: (dir, files) => host.call('hml_writeFiles', dir, files),
   projectLock: key => host.call('hml_projectLock', key || ''),
-  openDialog: (kind, dir) => host.call('hml_openDialog', kind, dir || ''),
-  saveDialog: (name, dir) => host.call('hml_saveDialog', name, dir || ''),
+  // (the title of the system's dialog in the designer's language)
+  openDialog: (kind, dir) => host.call('hml_openDialog', kind, dir || '', I18N.t({ runtime: 'Locate hml_runtime', key: 'Choose the SSH private key',
+    targetRuntime: 'Choose the hml_runtime built for the target (Linux)' }[kind] || 'Open a project')),
+  saveDialog: (name, dir) => host.call('hml_saveDialog', name, dir || '', I18N.t('Save the project')),
   pickImage: dir => host.call('hml_pickImage', dir || ''),
   preview: (p, s, sets) => host.call('hml_preview', p, s, sets || []),
   compare: o => host.call('hml_compare', o),

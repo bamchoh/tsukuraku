@@ -244,7 +244,7 @@ const Props = {
   },
   // (f: the field - what the table says of it, its default and range, is a line of the tooltip)
   row(label, input, hint, f) {
-    const tip = [I18N.named(label) ? label : '', hint ? I18N.t(hint) : '', this.specLine(f)].filter(Boolean).join('\n');
+    const tip = [I18N.named(label) ? (f && f.k && f.label === label ? f.k : label) : '', hint ? I18N.t(hint) : '', this.specLine(f)].filter(Boolean).join('\n');
     return U.el('div', { class: 'row', title: tip }, U.el('label', null, I18N.label(label)), input);
   },
   // "default 50 · 1 .. 500 ms" of a field, from the table (schema.js); '' when it says nothing
@@ -306,7 +306,7 @@ const Props = {
     });
     const have = obj[f.k] && typeof obj[f.k] === 'object' ? Object.keys(obj[f.k]) : [];
     const keys = [...new Set((f.keys ? f.keys(obj) : []).concat(have))];        // (also what the file holds beyond them)
-    const rows = keys.map(k => U.el('div', { class: 'row sub map-item' }, U.el('label', { class: 'dim' }, document.createTextNode(k)), this.editor(holder, k, { t: f.vt || 'text' }, fk + '.' + f.k)));
+    const rows = keys.map(k => U.el('div', { class: 'row sub map-item' }, U.el('label', { class: 'dim', title: I18N.named(k) ? k : '' }, document.createTextNode(I18N.label(k))), this.editor(holder, k, { t: f.vt || 'text' }, fk + '.' + f.k)));
     return U.el('details', { class: 'sec map-editor', open: have.length > 0, dataset: { map: f.k }, title: f.k + (f.hint ? '\n' + I18N.t(f.hint) : '') },
       U.el('summary', null, I18N.label(f.label || f.k) + (have.length ? ' ●' : '')), U.el('div', { class: 'sec-body' }, ...rows));
   },

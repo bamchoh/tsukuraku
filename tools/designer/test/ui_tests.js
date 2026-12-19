@@ -4780,23 +4780,17 @@
     } finally { if (document.getElementById('trial')) App.trialPanel(); M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
-  await test('Recent projects show the title of a project, else its folder', async () => {
-    const recent = App.recent.slice(), titles = Object.assign({}, App.recentTitles), title = M.st.project.title;
+  await test('the colours of an alarm banner are named in Japanese, the key in the tooltip', async () => {
+    const lang = I18N.lang;
     try {
-      App.recent = ['C:/x/plain/project.json'];
-      App.recentTitles = {};
-      M.st.project.title = 'ポンプ場';
-      App.remember('C:/x/pump/project.json');
-      App.recentDialog(); await frame();
-      const names = [...document.querySelectorAll('#modal .recent .item')].map(r => r.firstChild.textContent);
-      eq(names, ['ポンプ場', 'plain'], 'the title of the one remembered with it, the folder of the other');
-      const saved = await host.settings();
-      eq(saved.recentTitles && saved.recentTitles['C:/x/pump/project.json'], 'ポンプ場', 'kept in the settings');
-      await realKey('Escape');
-    } finally {
-      M.st.project.title = title; App.recent = recent; App.recentTitles = titles;
-      await host.settings({ recent, recentTitles: titles });
-    }
+      I18N.set('ja');
+      M.screen().children.push({ type: 'alarm_banner' });
+      M.st.sel = [M.screen().children.length - 1]; App.doRefresh(); await frame();
+      const rows = [...document.querySelectorAll('.map-editor[data-map="colors"] .map-item label')];
+      ok(rows.length >= 4, 'the colour rows');
+      eq(rows[0].textContent, '重大', 'critical in Japanese');
+      eq(rows[0].title, 'critical', 'its key in the tooltip');
+    } finally { M.screen().children.pop(); M.st.sel = null; I18N.set(lang); App.doRefresh(); }
   });
   await test('Ctrl + wheel zooms by the steps of + / -; small deltas add up to one step', async () => {
     Panels.showView('screen');
@@ -4816,6 +4810,24 @@
     } finally { Canvas._wheel = null; App.zoom(z0); await frame(); }
   });
 
+  await test('Recent projects show the title of a project, else its folder', async () => {
+    const recent = App.recent.slice(), titles = Object.assign({}, App.recentTitles), title = M.st.project.title;
+    try {
+      App.recent = ['C:/x/plain/project.json'];
+      App.recentTitles = {};
+      M.st.project.title = 'ポンプ場';
+      App.remember('C:/x/pump/project.json');
+      App.recentDialog(); await frame();
+      const names = [...document.querySelectorAll('#modal .recent .item')].map(r => r.firstChild.textContent);
+      eq(names, ['ポンプ場', 'plain'], 'the title of the one remembered with it, the folder of the other');
+      const saved = await host.settings();
+      eq(saved.recentTitles && saved.recentTitles['C:/x/pump/project.json'], 'ポンプ場', 'kept in the settings');
+      await realKey('Escape');
+    } finally {
+      M.st.project.title = title; App.recent = recent; App.recentTitles = titles;
+      await host.settings({ recent, recentTitles: titles });
+    }
+  });
   await test('the usability check: the switch runs hml_runtime on the saved project, marks on the canvas, a group in the list that goes to the widget (#368)', async () => {
     const b = document.getElementById('b-usability');
     const until = async (f, ms) => { const end = performance.now() + (ms || 3000); while (!f() && performance.now() < end) await new Promise(r => setTimeout(r, 50)); return f(); };
@@ -4836,6 +4848,17 @@
       ok(document.querySelector('#modal .usab-head'), 'a "Usability" group in the problem list');
       const row = [...document.querySelectorAll('#modal .item.usab')].find(r => r.textContent.includes(I18N.t(it.text)));
       ok(row, 'the item is listed');
+      // where: the screen and the widget as the tree names it, not its JSON path
+      const where = row.querySelector('.where').textContent;
+      ok(!/\/children\//.test(where) && where.includes(it.screen), 'named, not a JSON path: ' + where);
+      ok(b.title.includes(it.screen), 'the switch says on which screens: ' + b.title);
+      // a place of the last Save that is gone now (its panel deleted): named by its screen, the list still opens
+      eq(App.whereText({ screen: 0, path: [999, 0] }), I18N.t('Screen') + ' "' + M.st.screens[0].data.name + '"', 'a path that is gone');
+      // with changes not saved: not named (the path is of the last Save: another widget may be at it now)
+      M.st.dirty = true; App.problemsDialog(); await frame();
+      const row2 = [...document.querySelectorAll('#modal .item.usab')].find(r => r.textContent.includes(I18N.t(it.text)));
+      ok(row2 && !row2.querySelector('.where').textContent.includes('›'), 'not named while not saved: ' + (row2 && row2.querySelector('.where').textContent));
+      await realKey('Escape'); M.st.dirty = false; App.problemsDialog(); await frame();
       row.click(); await frame();
       eq(M.screen().name, it.screen, 'its screen is shown');
       eq(M.st.sel, it.path.split('/children/').filter(x => x !== '').map(Number), 'its widget is selected');

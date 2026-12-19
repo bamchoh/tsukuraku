@@ -127,7 +127,10 @@ void Host::bind_all()
     g.bind("hml_openDialog", [this, args_of, str](const std::string& req) {
         json a = args_of(req);
         std::string kind = str(a, 0), dir = str(a, 1), p;
-        if(kind == "runtime") p = open_file_dialog(window(), "Locate hml_runtime", "Executables", "*.exe", dir);
+        // the title in the designer's language (the page translates it: a Japanese designer showed "Open a project")
+        const std::string given = str(a, 2);
+        auto title = [&](const char* english) { return given.empty() ? std::string(english) : given; };
+        if(kind == "runtime") p = open_file_dialog(window(), title("Locate hml_runtime"), "Executables", "*.exe", dir);
         else if(kind == "key") {                          // SSH private key: start in ~/.ssh
             if(dir.empty()) {
 #ifdef _WIN32
@@ -137,16 +140,16 @@ void Host::bind_all()
 #endif
                 if(home) dir = ustr(upath(home) / ".ssh");
             }
-            p = open_file_dialog(window(), "Choose the SSH private key", "All files", "*", dir);
+            p = open_file_dialog(window(), title("Choose the SSH private key"), "All files", "*", dir);
         }
-        else if(kind == "targetRuntime") p = open_file_dialog(window(), "Choose the hml_runtime built for the target (Linux)", "All files", "*", dir);
-        else p = open_file_dialog(window(), "Open a project", "Tsukuraku project (*.hmlproj, project.json)", "*.hmlproj;*.json", dir);
+        else if(kind == "targetRuntime") p = open_file_dialog(window(), title("Choose the hml_runtime built for the target (Linux)"), "All files", "*", dir);
+        else p = open_file_dialog(window(), title("Open a project"), "Tsukuraku project (*.hmlproj, project.json)", "*.hmlproj;*.json", dir);
         if(kind == "runtime" && !p.empty()) { settings["runtime"] = p; save_settings(); find_runtime(); }
         return json(p).dump(-1, ' ', false, json::error_handler_t::replace);
     });
     g.bind("hml_saveDialog", [this, args_of, str](const std::string& req) {
         json a = args_of(req);
-        return json(save_file_dialog(window(), "Save the project", str(a, 0).empty() ? "project.hmlproj" : str(a, 0), str(a, 1))).dump(-1, ' ', false, json::error_handler_t::replace);
+        return json(save_file_dialog(window(), str(a, 2).empty() ? std::string("Save the project") : str(a, 2), str(a, 0).empty() ? "project.hmlproj" : str(a, 0), str(a, 1))).dump(-1, ' ', false, json::error_handler_t::replace);
     });
     g.bind("hml_pickImage", [this, args_of, str](const std::string& req) { return pick_image(str(args_of(req), 0)).dump(-1, ' ', false, json::error_handler_t::replace); });
     g.bind("hml_launch", [this, args_of, str](const std::string& req) { return launch(str(args_of(req), 0)).dump(-1, ' ', false, json::error_handler_t::replace); });

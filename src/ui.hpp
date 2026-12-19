@@ -157,6 +157,8 @@ void             fonts_close();
 bool             has_font_file();
 const lv_font_t* font_of_size(int size);                               // nullptr without a font file
 int              font_size_of(const lv_font_t* f);                     // its size in px (0: not one of ours)
+// The font with every digit as wide as the widest (a counting number does not shift sideways); the same font elsewhere.
+const lv_font_t* tabular_font(const lv_font_t* f);
 // Has the project's font file every character of this text (UTF-8)? False without a font file.
 // (It only looks at the table of the file: no font is made, so it can be asked while loading.)
 bool             font_file_has(const std::string& text);
