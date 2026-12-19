@@ -1199,7 +1199,7 @@ Object.assign(I18N.TEXT_JA, { 'a red "No connection" badge on every screen while
 I18N.PATTERNS_JA.push([/^more than (\d+) tags in the file: export a part of the program \(a program or some tags\)$/, 'ファイルのタグが $1 個を超えています: プログラムの一部（1 つのプログラムや一部のタグ）を書き出してください']);
 I18N.PATTERNS_JA.push(
   [/^(.*): allow_system_write: the system areas of the PLC \(SM \/ SD \.\.\.\) can be written$/, '$1: allow_system_write: PLC のシステム領域（SM / SD など）に書き込めます'],
-  [/^(.*): no write_ranges: a wrong address in the map writes anywhere in the PLC \(give the ranges the HMI may write\)$/, '$1: write_ranges がありません: 割り付けのアドレスを間違えると PLC のどこにでも書き込みます（HMI が書いてよい範囲を入れてください）'],
+  [/^(.*): no write_ranges: a wrong address in the map writes anywhere in the PLC \(give the ranges the HMI may write\)$/, '$1: 「書き込みを許す範囲」（write_ranges）が空です。空でも書き込めますが、割り付けのアドレスを間違えると PLC のどこにでも書き込みます（HMI が書き込んでよい範囲を入れてください）'],
 );
 Object.assign(I18N.TEXT_JA, { 'the OPC UA node id needs {path} or {name} (else every tag gets the same node)': 'OPC UA のノード ID には {path} か {name} が要ります（ないと、すべてのタグが同じノードになります）' });
 
@@ -1724,3 +1724,4 @@ Object.assign(I18N.TEXT_JA, {
 I18N.PATTERNS_JA.push([/^(alarm_list|alarm_banner|alarm_summary): the project has no "alarms" \(Logs, Alarms: tick "record" and add them\)$/,
   '$1: プロジェクトにアラームがありません（ログのアラームで「記録する」に印を付けて、アラームを足す）']);
 Object.assign(I18N.TEXT_JA, { 'the name of the line (empty: the tag)': '線の名前（空 = タグ名）' });
+I18N.PATTERNS_JA.push([/^e\.g\. (.+)$/, '例: $1']);
