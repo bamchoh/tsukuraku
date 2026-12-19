@@ -1723,3 +1723,4 @@ Object.assign(I18N.TEXT_JA, {
 });
 I18N.PATTERNS_JA.push([/^(alarm_list|alarm_banner|alarm_summary): the project has no "alarms" \(Logs, Alarms: tick "record" and add them\)$/,
   '$1: プロジェクトにアラームがありません（ログのアラームで「記録する」に印を付けて、アラームを足す）']);
+Object.assign(I18N.TEXT_JA, { 'the name of the line (empty: the tag)': '線の名前（空 = タグ名）' });
