@@ -4062,6 +4062,28 @@
     }
   });
 
+  await test('Preview: a click on the picture selects the widget there and closes it', async () => {
+    if (!M.runPath()) { ok(true, 'no saved project'); return; }
+    Panels.showView('screen');
+    M.st.sel = []; App.doRefresh(); await frame();
+    // (a widget of the screen that a click at its middle finds: not hidden, nothing over it)
+    const kids = M.screen().children || [], i = kids.findIndex((w, k) => { const e = el(String(k)); if (!e) return false; const q = e.getBoundingClientRect();
+      const t = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2), at = t && t.closest('[data-path]');
+      return q.width > 20 && q.height > 20 && !e.querySelector('[data-path]') && at === e; });
+    if (i < 0) { ok(true, 'no plain widget on this screen'); return; }
+    const rr = Canvas.root.getBoundingClientRect(), q = el(String(i)).getBoundingClientRect(), z = M.st.zoom, d = M.display();
+    const fx = (q.left + q.width / 2 - rr.left) / z / d.w, fy = (q.top + q.height / 2 - rr.top) / z / d.h;
+    await App.preview(); await frame();
+    const img = document.querySelector('#modal img.preview');
+    ok(img, 'the picture');
+    if (!img) return;
+    const r = img.getBoundingClientRect();
+    img.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.left + fx * r.width, clientY: r.top + fy * r.height }));
+    await frame();
+    eq(M.st.sel, [i], 'the widget clicked in the picture');
+    ok(document.getElementById('modal').hidden, 'the preview is closed');
+  });
+
   await test('the usability check: the switch runs hml_runtime on the saved project, marks on the canvas, a group in the list that goes to the widget (#368)', async () => {
     const b = document.getElementById('b-usability');
     const until = async (f, ms) => { const end = performance.now() + (ms || 3000); while (!f() && performance.now() < end) await new Promise(r => setTimeout(r, 50)); return f(); };
