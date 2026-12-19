@@ -4805,6 +4805,11 @@
       ok(M.st.project && !M.st.path, 'an empty project');
       ok(document.getElementById('modal').hidden, 'no box for it');
       ok(document.getElementById('toast').textContent.includes('gone_here'), 'a note names it: ' + document.getElementById('toast').textContent);
+      const lockWas = host.projectLock;
+      host.projectLock = key => Promise.resolve({ ok: true, other: !!key });       // (as if another window had it open)
+      try { App.recent = [was]; await App.startProject(undefined); } finally { host.projectLock = lockWas; }
+      ok(M.st.project && !M.st.path && !App.second, 'open in another window: the empty project, not a second window on it');
+      ok(document.getElementById('modal').hidden, 'and no box');
     } finally { App.recent = recent; closeModal(); if (M.st.path !== was) { M.st.dirty = false; await App.open(was); closeModal(); } }
   });
   await test('Ctrl + wheel zooms by the steps of + / -; small deltas add up to one step', async () => {

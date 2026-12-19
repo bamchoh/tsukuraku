@@ -239,12 +239,17 @@ const App = {
   },
 
   // The project the designer starts with: the one it was started with, else the one used last (Recent projects), else
-  // an empty one. (The last one that is gone or cannot be read: a short note, and the empty project - no box.) A project that cannot be
+  // an empty one. (The last one that is gone or cannot be read: a short note, and the empty project - no box. The last
+  // one open in another designer window: the empty project, as a second window is mostly for another project.) A project that cannot be
   // opened is said in a box that stays, with an empty project behind it (there was a toast of 3.5 s and a designer
   // without a project, where a click on the palette threw; review 5, D-U9).
   async startProject(path) {
     if (path && (await this.open(path))) return;
-    const last = !path && this.recent[0];
+    let last = !path && this.recent[0];
+    if (last) {                                  // (open in another designer window: not opened a second time, no note)
+      const lock = await host.projectLock(this.recKey(last));
+      if (lock && lock.ok && lock.other) { await host.projectLock(''); last = null; }
+    }
     if (last && (await this.open(last))) return;
     M.newProject('New HMI', 800, 480); M.markClean(); this.base = ''; this.second = false; this.stamp = null; this.declined = null; this.halfSaved = null;
     this.doRefresh();
