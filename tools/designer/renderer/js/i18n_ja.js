@@ -27,7 +27,7 @@ Object.assign(I18N.TEXT_JA, {
 
   // ---- property panel
   'drag to resize': 'ドラッグでサイズ変更', 'px / 50% / content': 'px / 50% / content', '#rrggbb / red': '#rrggbb / red', 'value or {tag}': '値 または {タグ}',
-  '+ bind': '+ 連動を追加', 'Vertical bar': '縦バー', 'Alt + drag: no snapping': 'Alt + ドラッグで吸着しない', 'type a tag name, or choose one': 'タグ名を入力するか選ぶ', 'Drag to change the height (double-click: back to the default)': 'ドラッグで高さを変える（ダブルクリックで元に戻す）', 'Its place follows the tag "{0}" while values are tried: the drag moved its place for when the tag has no value': '値を試している間、この部品の位置はタグ「{0}」に従います。ドラッグで変えたのは、タグに値がないときの位置です', 'choose a tag': 'タグを選ぶ', '+ add event…': '+ イベントを追加…', '+ action': '+ 動作を追加', 'remove event': 'イベントを削除', '+ map entry': '+ 対応を追加',
+  '+ bind': '+ 連動を追加', '{0} of {1} widgets here (Alt + click: the next one below)': 'ここの部品 {1} 個のうち {0} 番目（Alt + クリックで次の下の部品）', 'Alt + drag: no snapping': 'Alt + ドラッグで吸着しない', 'type a tag name, or choose one': 'タグ名を入力するか選ぶ', 'Drag to change the height (double-click: back to the default)': 'ドラッグで高さを変える（ダブルクリックで元に戻す）', 'Its place follows the tag "{0}" while values are tried: the drag moved its place for when the tag has no value': '値を試している間、この部品の位置はタグ「{0}」に従います。ドラッグで変えたのは、タグに値がないときの位置です', 'choose a tag': 'タグを選ぶ', '+ add event…': '+ イベントを追加…', '+ action': '+ 動作を追加', 'remove event': 'イベントを削除', '+ map entry': '+ 対応を追加',
   'map value → color': '値 → 色の対応', '+ series': '+ 系列を追加', 'series (tag / color / scale)': '系列（タグ / 色 / 倍率）', 'x,y per line': '1 行に x,y',
   'choose a PNG (copied into the project)': 'PNG を選ぶ（プロジェクトにコピーされます）', 'tag': 'タグ', 'type here': 'ここに入力',
   'minimum user level to open this screen (0 / empty = everybody); the login screen is shown first. Needs users (Users tab)':
@@ -292,6 +292,7 @@ I18N.ACTIONS_JA = { set: '値を書き込む', toggle: 'タグのオン・オフ
 I18N.action = function (k) { return this.lang === 'ja' && this.ACTIONS_JA[k] ? this.ACTIONS_JA[k] + '  (' + k + ')' : k; };
 Object.assign(I18N.TEXT_JA, {
   'Click to add to the selected panel (or the screen), or drag onto the canvas.': 'クリックすると選択中のパネル（または画面）に追加します。キャンバスへドラッグして置くこともできます。',
+  'Too big for that panel: pasted into the one round it': 'パネルに入りきらないので、外側のパネルに貼り付けました', 'Too big for that panel: pasted on the screen': 'パネルに入りきらないので、画面に貼り付けました', 'Pasted into the panel "{0}"': 'パネル「{0}」の中に貼り付けました',
   'Click: 100 %': 'クリックで 100 %',
   'Recent projects': '最近使ったプロジェクト', 'No project was opened yet.': 'まだプロジェクトを開いていません。',
 });
@@ -613,6 +614,7 @@ Object.assign(I18N.TEXT_JA, { 'Replace': '置換', 'Find and replace tag names a
 Object.assign(I18N.KEYS_JA, { transfers: 'データ転送', transfer_from: '転送元', transfer_to: '転送先', trigger: 'きっかけ', every_ms: '周期 (ms)', out_of_range: '範囲外の値', transfer_when: '条件' });
 Object.assign(I18N.TEXT_JA, { 'Transfers': 'データ転送', '(on change)': '(変化したとき)', '(not written)': '(書かない)', 'values copied from one tag to another': 'タグの値を別のタグに写す',
   'the tag the value is taken from': '値を取るタグ', 'the tag the value is written to': '値を書くタグ',
+  'Vertical bar': '縦バー',
   'on change: when the source changes. cyclic: also every period (sets the destination right again when it was changed elsewhere)': '変化したとき: 転送元が変わったとき。cyclic: 周期ごとにも書く（転送先がほかで書き換えられても元に戻す）',
   'cyclic: the period in ms': 'cyclic のときの周期 ms', 'the value is multiplied by this': '値にこれを掛ける', '... and this is added': '…さらにこれを足す',
   'a value outside the limits of the destination tag: not written, or the nearest limit is written (clamp)': '転送先のタグの上下限を外れた値: 書かない、または近いほうの限界値を書く（clamp）',
@@ -1249,7 +1251,7 @@ Object.assign(I18N.TEXT_JA, {
   // F1
   'Ctrl+N / Ctrl+O / Ctrl+S': 'Ctrl+N / Ctrl+O / Ctrl+S', 'Drag on the background': '背景をドラッグ', 'Right click': '右クリック',
   'Ctrl+click, Shift+click': 'Ctrl+クリック、Shift+クリック', 'Drag onto a panel / out of it': 'パネルへ / パネルから外へドラッグ',
-  'Alt + drag': 'Alt + ドラッグ', 'Double-click a label / button': 'ラベル / ボタンをダブルクリック', 'Ctrl + wheel, Ctrl+ / Ctrl- / Ctrl+0': 'Ctrl + ホイール、Ctrl+ / Ctrl- / Ctrl+0',
+  'Alt + drag': 'Alt + ドラッグ', 'Alt + click': 'Alt + クリック', 'Select the widget under the selected one there (again: the next one below)': 'そこで選んでいる部品の下にある部品を選ぶ（続けて押すとさらに下）', 'Double-click a label / button': 'ラベル / ボタンをダブルクリック', 'Ctrl + wheel, Ctrl+ / Ctrl- / Ctrl+0': 'Ctrl + ホイール、Ctrl+ / Ctrl- / Ctrl+0',
 });
 I18N.PATTERNS_JA.push(
   // PLC files: the XML reader
