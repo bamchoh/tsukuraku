@@ -1748,6 +1748,23 @@
     Panels.show('widgets'); App.doRefresh();
   });
 
+  await test('bind two_way: shown as the runtime takes it, only where the widget writes; unticked is stored false', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_two_way');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'slider', x: 20, y: 20, w: 200, h: 20, bind: { value: 'ui_sp' } }, { type: 'bar', x: 20, y: 80, w: 200, h: 20, bind: { value: 'ui_lv' } }]; });
+      M.st.sel = [0]; App.doRefresh(); await frame();
+      const c = document.querySelector('#props [data-fk$=".bind.0.two_way"]');
+      ok(c && c.checked, 'a slider writes: ticked');
+      c.checked = false; c.dispatchEvent(new Event('change', { bubbles: true })); await frame();
+      eq(M.get([0]).bind.value.two_way, false, 'unticked: false stored');
+      M.st.sel = [1]; App.doRefresh(); await frame();
+      eq(document.querySelectorAll('#props [data-fk$=".two_way"]').length, 0, 'a bar: no two_way');
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('screen saver: set on the Project tab; nothing is written while it is empty', async () => {
     Panels.show('project'); App.doRefresh();
     const f = document.querySelector('[data-fk="proj.ss.after_s"]');
