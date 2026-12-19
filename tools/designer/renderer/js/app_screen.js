@@ -145,7 +145,10 @@ Object.assign(App, {
   // a copy whose tags are the next ones (tank1_level -> tank2_level): the copies of a block were bound again by hand
   duplicateNext() {
     if (!M.selection().length) return;                               // (nothing duplicated: no "Duplicated")
+    // (no tag in what is duplicated: a plain duplicate, and said so - "with the next tags" was said of a label)
+    const tagged = M.selection().some(p => M.tagsOf(M.get(p)).some(t => !/^sys\./.test(t)));
     M.duplicateSelection(Canvas.grid, true);
+    if (!tagged) { this.toast(I18N.t('Duplicated: no tag in it to number'), 3000); return; }
     const made = M.tagNames(), miss = new Set();
     for (const p of M.selection()) M.tagsOf(M.get(p)).forEach(t => { if (!made.includes(t) && !/^sys\./.test(t)) miss.add(t); });
     this.toast(miss.size ? I18N.f('Duplicated with the next tags; not in the project yet: {0}', [...miss].join(', ')) : I18N.t('Duplicated with the next tags'), 4000);
@@ -183,7 +186,10 @@ Object.assign(App, {
     // a panel the widgets do not fit in (a right click on a footer bar): into the panel round it, or the screen - they
     // went into it, cut off, and nothing said so
     const ext = this.clipExtent();
-    let cp = M.containerPathFor(M.st.sel), { box, room } = roomOf(cp), out = false;
+    let cp = M.containerPathFor(M.st.sel);
+    // a group selected (one thing, as a widget is): beside it - Ctrl+C, Ctrl+V of a group put the copy inside it
+    if (cp.length && U.samePath(cp, M.st.sel) && M.flag(M.get(cp), 'group')) cp = M.containerPathFor(cp.slice(0, -1));
+    let { box, room } = roomOf(cp), out = false;
     while (cp.length && ext && room && (ext.w > room.w + 0.5 || ext.h > room.h + 0.5)) { cp = M.containerPathFor(cp.slice(0, -1)); ({ box, room } = roomOf(cp)); out = true; }
     let point = null;
     const pbox = box || (!cp.length && !(scr && scr.popup) ? Canvas.root : null);

@@ -4620,11 +4620,81 @@
     } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
+  await test('Ctrl+Shift+D on a widget with no tag says it was a plain duplicate', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, toast = App.toast, said = [];
+    App.toast = m => { said.push(m); };
+    M.addScreen('ui_dup_no_tag');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'label', x: 10, y: 10, w: 60, h: 20, text: 'A' }]; });
+      M.st.sel = [0]; M.st.more = []; App.doRefresh(); await frame();
+      App.duplicateNext(); await frame();
+      eq(M.screen().children.length, 2, 'duplicated');
+      eq(said, [I18N.t('Duplicated: no tag in it to number')], 'said so');
+    } finally { App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('Ctrl+Shift+D with nothing selected says nothing', async () => {
     const toast = App.toast, said = [], sel = M.st.sel, more = M.st.more;
     App.toast = m => { said.push(m); };
     try { M.st.sel = []; M.st.more = []; App.duplicateNext(); eq(said, [], 'no toast'); }
     finally { App.toast = toast; M.st.sel = sel; M.st.more = more; App.doRefresh(); await frame(); }
+  });
+
+  await test('two_way default: a password field takes input unless input is false, as the runtime', async () => {
+    eq([Props.twoWayDefault({ type: 'password_display' }, 'text'), Props.twoWayDefault({ type: 'password_display', input: false }, 'text'),
+      Props.twoWayDefault({ type: 'text_display' }, 'text')], [true, false, false]);
+  });
+
+  await test('a group copied and pasted with it selected: the copy goes beside it, not into it', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, toast = App.toast;
+    App.toast = () => {};
+    M.addScreen('ui_group_paste');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'label', x: 50, y: 50, w: 60, h: 20, text: 'A' }, { type: 'label', x: 150, y: 50, w: 60, h: 20, text: 'B' }]; });
+      M.st.sel = [0]; M.st.more = [[1]]; App.doRefresh(); await frame();
+      App.group(); await frame();
+      M.st.sel = [0]; M.st.more = []; App.doRefresh(); await frame();
+      App.copy(); App.paste(); await frame();
+      eq([M.screen().children.length, M.get([0]).children.length], [2, 2], 'two groups on the screen, the first one as it was');
+      ok(M.flag(M.get([1]), 'group'), 'the copy is a group');
+    } finally { App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
+  await test('Alt + drag on a widget of a group moves the group whole (without snapping)', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_group_alt');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'label', x: 50, y: 50, w: 60, h: 20, text: 'A' }, { type: 'label', x: 150, y: 50, w: 60, h: 20, text: 'B' }]; });
+      M.st.sel = [0]; M.st.more = [[1]]; App.doRefresh(); await frame();
+      App.group(); await frame();
+      M.st.sel = []; M.st.more = []; App.doRefresh(); await frame();
+      const z = M.st.zoom, r = el('0.0').getBoundingClientRect(), x = r.left + 5, y = r.top + 5, gx = M.get([0]).x, ax = M.get([0, 0]).x;
+      mouse(el('0.0'), 'mousedown', x, y, { altKey: true }); mouse(document, 'mousemove', x + 40 * z, y, { altKey: true }); mouse(document, 'mouseup', x + 40 * z, y, { altKey: true }); await frame();
+      ok(M.get([0]).x > gx + 20, 'the group moved: ' + gx + ' -> ' + M.get([0]).x);
+      eq(M.get([0, 0]).x, ax, 'the widget in it stayed where it is in the group');
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
+  await test('several selected, a line among them: X / Y for all put the line\'s points there, as aligning does', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_several_xy_line');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'label', x: 5, y: 5, w: 60, h: 20, text: 'A' }, { type: 'line', x: 0, y: 0, w: 300, h: 100, points: [[50, 30], [200, 80]] }]; });
+      M.st.sel = [0]; M.st.more = [[1]]; App.doRefresh(); await frame();
+      const x = document.querySelector('#props [data-fk="multi.x"]');
+      x.value = '20'; x.dispatchEvent(new Event('change', { bubbles: true })); await frame();
+      eq([M.get([0]).x, M.get([1]).x + M.pointsBox(M.get([1])).x], [20, 20], 'the label and the line\'s points at 20');
+      M.st.sel = [0]; M.st.more = [[1]]; App.doRefresh(); await frame();
+      eq(document.querySelector('#props [data-fk="multi.x"]').value, '20', 'shown as one value');
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
   await test('Try values: a tag not in the project that an action wrote shows its value', async () => {

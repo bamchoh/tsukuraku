@@ -479,11 +479,13 @@ const Props = {
   // The properties the selected widgets share, edited for all at once (one undo step). A field
   // whose widgets differ is empty and says so; what is typed into it goes to all of them.
   // get: the value when all have the same; set / delete: on every widget.
-  allOf(objs) {
-    const same = k => { const a = objs.map(o => JSON.stringify(o[k])); return a.every(x => x === a[0]); };
+  // (shift(o, k): what is added to a number as seen - a line's X / Y are where its points start, as aligning takes them)
+  allOf(objs, shift) {
+    const sh = (o, k) => (shift && shift(o, k)) || 0, view = (o, k) => sh(o, k) ? U.num(o[k], 0) + sh(o, k) : o[k];
+    const same = k => { const a = objs.map(o => JSON.stringify(view(o, k))); return a.every(x => x === a[0]); };
     return { mixed: k => !same(k), holder: new Proxy({}, {
-      get: (t, k) => (same(k) ? objs[0][k] : undefined),
-      set: (t, k, v) => { for (const o of objs) o[k] = U.clone(v); return true; },
+      get: (t, k) => (same(k) ? view(objs[0], k) : undefined),
+      set: (t, k, v) => { for (const o of objs) o[k] = typeof v === 'number' && sh(o, k) ? v - sh(o, k) : U.clone(v); return true; },
       deleteProperty: (t, k) => { for (const o of objs) delete o[k]; return true; },
       has: (t, k) => objs.some(o => k in o),
     }) };
@@ -513,7 +515,13 @@ const Props = {
         dataset: { fk: fk + '.bind' }, class: same ? null : 'mixed', onchange: e => { const t = e.target.value.trim(); M.mutate(() => ws.forEach(w => this.setNatTag(w, t))); } });
       el.append(this.section('Bind (tags): all', true, this.row(SCHEMA.naturalBind[types[0]], inp, 'the tag all of them show; empty: none')));
     }
-    el.append(this.section('Place and size: all', true, ...rows(SCHEMA.common.filter(f => ['x', 'y', 'w', 'h'].includes(f.k)))));
+    // (X 20 for a label and a line: the line's points start at 20, as "Align left edges" puts them - its x was 20, the
+    // points 50 further)
+    const place = this.allOf(ws, (o, k) => (k === 'x' || k === 'y') && M.pointsBox(o) ? M.pointsBox(o)[k] : 0);
+    el.append(this.section('Place and size: all', true, ...SCHEMA.common.filter(f => ['x', 'y', 'w', 'h'].includes(f.k)).map(f => {
+      const ed = this.editor(place.holder, f.k, f, fk);
+      return this.row(f.label || f.k, place.mixed(f.k) ? this.markMixed(ed) : ed, f.hint);
+    })));
     el.append(this.section('Flags', false, ...rows(SCHEMA.flags)));
     el.append(this.section('Access (users)', false, ...rows(SCHEMA.access)));
     // the style of the chosen selector, on every widget (the style object made or removed as on one)
@@ -682,7 +690,8 @@ const Props = {
   },
   // Does a bind of this kind write the widget's changes back to the tag when two_way is not set (src/ui_binding.cpp)?
   twoWayDefault(w, kind) {
-    const t = w.type, ta = t === 'textarea' || (['numeric_display', 'text_display', 'password_display'].includes(t) && w.input === true);
+    // (input: a password field takes one unless told not to - the runtime's default, ui_widget.cpp)
+    const t = w.type, ta = t === 'textarea' || (['numeric_display', 'text_display'].includes(t) && w.input === true) || (t === 'password_display' && w.input !== false);
     if (kind === 'value') return ['slider', 'arc', 'dropdown', 'roller'].includes(t) || ta;
     if (kind === 'checked' || kind === 'on') return ['switch', 'checkbox', 'button'].includes(t);
     if (kind === 'text') return ta;
