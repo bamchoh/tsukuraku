@@ -987,3 +987,17 @@ TEST_CASE("a screen with a field to type into and no keyboard is given one")
         CHECK(keyboards(s) == 0);
     }
 }
+
+TEST_CASE("a popup with a field to type into is not given a keyboard (its box is too small for one)")
+{
+    Runtime rt;
+    rt.tag("n", TagType::Float, 1);
+    json pop = { { "name", "pop" }, { "popup", true }, { "children", json::array({ json{ { "type", "numeric_display" }, { "bind", "n" }, { "input", true } } }) } };
+    REQUIRE(ui().build_screen(pop, ""));
+    struct Count { int k = 0; } count;
+    lv_obj_tree_walk(lv_layer_top(), [](lv_obj_t* o, void* user) {
+        if(lv_obj_check_type(o, &lv_keyboard_class)) static_cast<Count*>(user)->k++;
+        return LV_OBJ_TREE_WALK_NEXT;
+    }, &count);
+    CHECK(count.k == 0);
+}
