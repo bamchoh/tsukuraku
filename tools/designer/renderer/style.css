@@ -609,4 +609,6 @@ table.cells td input { width: 100%; min-width: 90px; box-sizing: border-box; }
 /* drawing a line / polygon by clicks (#694) */
 #canvas-wrap.hd-drawing, #canvas-wrap.hd-drawing .lv { cursor: crosshair; }
 .hd-draw { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 47; }
+#canvas-wrap.hd-operate .lv { cursor: pointer; }
+#trial .trial-head button.on { background: var(--sel); color: #000; }
 .props-head .type-sel { font-weight: bold; max-width: 60%; }

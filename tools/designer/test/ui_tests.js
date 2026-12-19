@@ -1019,6 +1019,31 @@
     closeModal();
   });
 
+  await test('Try values, Operate: a click presses a button, flips a switch, moves a slider with the values tried', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_operate');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'button', x: 20, y: 20, w: 100, h: 40, text: 'START', on_click: { action: 'set', tag: 'ui_run', value: true } },
+        { type: 'switch', x: 20, y: 80, w: 60, h: 30, bind: 'ui_sw' }, { type: 'slider', x: 20, y: 140, w: 200, h: 20, min: 0, max: 100, bind: 'ui_sp' },
+        { type: 'button', x: 150, y: 20, w: 60, h: 40, text: '+', on_click: { action: 'inc', tag: 'ui_cnt', by: 5 } }]; });
+      M.st.sel = []; App.doRefresh(); await frame();
+      App.trialPanel(); await frame();
+      const op = [...document.querySelectorAll('#trial .trial-head button')].find(b => /Operate|操作/.test(b.textContent));
+      op.click();
+      const press = (p, fx) => { const r = el(p).getBoundingClientRect(), x = r.left + r.width * (fx === undefined ? 0.5 : fx), y = r.top + r.height / 2; mouse(el(p), 'mousedown', x, y); mouse(document, 'mouseup', x, y); };
+      const x0 = M.get([0]).x;
+      press('0'); press('1'); press('2', 0.75); press('3'); press('3'); await frame();
+      eq(Canvas.trial.ui_run, true, 'START set ui_run');
+      eq(Canvas.trial.ui_sw, true, 'the switch flipped');
+      ok(Math.abs(Canvas.trial.ui_sp - 75) <= 1, 'the slider at 75: ' + Canvas.trial.ui_sp);
+      eq(Canvas.trial.ui_cnt, 10, '+ twice by 5');
+      eq(M.get([0]).x, x0, 'nothing moved');
+      eq(M.st.sel, [], 'nothing selected');
+    } finally { if (document.getElementById('trial')) App.trialPanel(); M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('recipes: the page edits books and values, the recipe table shows the book', async () => {
     key('7', { ctrlKey: true }); App.doRefresh();
     eq(Panels.view, 'recipes');
