@@ -1725,3 +1725,4 @@ I18N.PATTERNS_JA.push([/^(alarm_list|alarm_banner|alarm_summary): the project ha
   '$1: プロジェクトにアラームがありません（ログのアラームで「記録する」に印を付けて、アラームを足す）']);
 Object.assign(I18N.TEXT_JA, { 'the name of the line (empty: the tag)': '線の名前（空 = タグ名）' });
 I18N.PATTERNS_JA.push([/^e\.g\. (.+)$/, '例: $1']);
+Object.assign(I18N.TEXT_JA, { 'On the screens: {0}': '見つかった画面: {0}' });
