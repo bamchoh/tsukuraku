@@ -1375,6 +1375,24 @@
     M.deleteWidget(p); App.doRefresh();
   });
 
+  await test('a press beside a pipe, on a lamp at its end, selects the lamp; on the pipe, the pipe', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_line_yields');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'led', x: 190, y: 96, w: 20, h: 20 }, { type: 'line', x: 0, y: 0, points: [[100, 100], [200, 100]] }]; });
+      M.st.sel = []; App.doRefresh(); await frame();
+      const r = Canvas.root.getBoundingClientRect(), z = M.st.zoom, at = (x, y) => [r.left + x * z, r.top + y * z];
+      const press = (x, y) => { const [cx, cy] = at(x, y), t = document.elementFromPoint(cx, cy); mouse(t, 'mousedown', cx, cy); mouse(document, 'mouseup', cx, cy); return t; };
+      const t = press(195, 104); await frame();
+      ok(t && t.closest('[data-path]') && t.closest('[data-path]').dataset.path === '1', 'the pipe\'s band is on top there');
+      eq(M.st.sel, [0], 'the lamp');
+      press(150, 100); await frame();
+      eq(M.st.sel, [1], 'on the pipe: the pipe');
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('XY chart: in the palette, the numbers at the ends of the axes, a curve per series', async () => {
     const pal = [...document.querySelectorAll('#tab-widgets button.pal')].map(b => b.textContent);
     ok(pal.some(t => /XY グラフ/.test(t)), 'palette: ' + pal.join(','));
