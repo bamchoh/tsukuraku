@@ -471,7 +471,7 @@ const Panels = {
     });
     // the new row in view, its first field to type in (it came below the fold, nothing scrolled)
     if (tdef.focusNew) { const want = fk + '.' + tdef.key + '.' + (items.length - 1) + '.' + tdef.focusNew; let n = 0;
-      const look = () => { const e = document.querySelector('[data-fk="' + want + '"]'); if (e) { e.scrollIntoView({ block: 'center' }); e.focus(); } else if (n++ < 30) requestAnimationFrame(look); };
+      const look = () => { const e = document.querySelector('[data-fk="' + want + '"]'); if (e) { e.scrollIntoView({ block: 'center' }); e.focus(); if (e.select) e.select(); } else if (n++ < 30) requestAnimationFrame(look); };
       requestAnimationFrame(look); } } }, '+ row');
     // the whole table to and from a spreadsheet (a register map of a few hundred rows is kept in one)
     const io = U.el('button', { class: 'mini', title: 'The rows as lines of text: copy them into a spreadsheet, or paste lines from one',
