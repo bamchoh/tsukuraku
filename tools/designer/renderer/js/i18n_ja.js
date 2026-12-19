@@ -1726,3 +1726,6 @@ I18N.PATTERNS_JA.push([/^(alarm_list|alarm_banner|alarm_summary): the project ha
 Object.assign(I18N.TEXT_JA, { 'the name of the line (empty: the tag)': '線の名前（空 = タグ名）' });
 I18N.PATTERNS_JA.push([/^e\.g\. (.+)$/, '例: $1']);
 Object.assign(I18N.TEXT_JA, { 'On the screens: {0}': '見つかった画面: {0}' });
+Object.assign(I18N.TEXT_JA, { 'Locate hml_runtime': 'hml_runtime の場所', 'Choose the SSH private key': 'SSH の秘密鍵を選ぶ',
+  'Choose the hml_runtime built for the target (Linux)': '転送先（Linux）用の hml_runtime を選ぶ', 'Open a project': 'プロジェクトを開く',
+  'Save the project': 'プロジェクトを保存' });
