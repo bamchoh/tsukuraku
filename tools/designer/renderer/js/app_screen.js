@@ -184,8 +184,11 @@ Object.assign(App, {
     const ps = ws.map((w, i) => ({ w, s: sizes[i] })).filter(o => o.w.align === undefined || o.w.align === 'top_left');
     if (!ps.length) return null;
     const side = (o, k, d) => typeof o.w[k] === 'number' ? o.w[k] : o.s && o.s[k] > 0 ? o.s[k] : d;
-    const x0 = Math.min(...ps.map(o => U.num(o.w.x, 0))), y0 = Math.min(...ps.map(o => U.num(o.w.y, 0)));
-    return { w: Math.max(...ps.map(o => U.num(o.w.x, 0) + side(o, 'w', 40))) - x0, h: Math.max(...ps.map(o => U.num(o.w.y, 0) + side(o, 'h', 20))) - y0 };
+    // (a line: the box of its points - M.pointsBox)
+    const bx = o => { const b = M.pointsBox(o.w), x = U.num(o.w.x, 0), y = U.num(o.w.y, 0);
+      return b ? { x: x + b.x, y: y + b.y, r: x + b.x + b.w, b: y + b.y + b.h } : { x, y, r: x + side(o, 'w', 40), b: y + side(o, 'h', 20) }; };
+    const bs = ps.map(bx), x0 = Math.min(...bs.map(b => b.x)), y0 = Math.min(...bs.map(b => b.y));
+    return { w: Math.max(...bs.map(b => b.r)) - x0, h: Math.max(...bs.map(b => b.b)) - y0 };
   },
 
   // ---- screen tabs: the screens being worked on, above the canvas -----------
