@@ -250,7 +250,9 @@ Object.assign(M, {
   anyFlag(k) { let f = false; const walk = w => { if (this.flag(w, k)) f = true; (w.children || []).forEach(walk); }; if (this.screen()) walk(this.screen()); return f; },
   clearFlag(k) {
     this.mutate(() => {
-      const walk = w => { if (w.designer) { if (k) delete w.designer[k]; if (!k || !Object.keys(w.designer).length) delete w.designer; } (w.children || []).forEach(walk); };   // no k: all marks
+      // no k: hidden and locked ("Show all / unlock all") - not group: it took every group apart, unsaid
+      const ks = k ? [k] : ['hidden', 'locked'];
+      const walk = w => { if (w.designer) { for (const x of ks) delete w.designer[x]; if (!Object.keys(w.designer).length) delete w.designer; } (w.children || []).forEach(walk); };
       walk(this.screen());
     });
   },

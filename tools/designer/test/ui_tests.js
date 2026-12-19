@@ -2005,6 +2005,26 @@
     } finally { App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
+  await test('several widgets to one type: those of it already are not "stayed"; one undo step with a full history', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, toast = App.toast, said = [];
+    App.toast = m => { said.push(m); };
+    M.addScreen('ui_types_undo');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'label', x: 20, y: 20, w: 80, h: 20 }, { type: 'label', x: 20, y: 60, w: 80, h: 20 }, { type: 'button', x: 20, y: 100, w: 80, h: 30 }, { type: 'button', x: 20, y: 150, w: 80, h: 30 }]; });
+      for (let k = 0; k < 110; k++) M.mutate(() => { M.screen().children[0].x = 20 + (k % 2); });
+      M.mutate(() => { M.screen().children[0].x = 20; });
+      M.st.sel = [0]; M.st.more = [[1], [2], [3]]; App.doRefresh(); await frame();
+      const ts = document.querySelector('#props .type-sel');
+      ts.value = 'label'; ts.dispatchEvent(new Event('change', { bubbles: true })); await frame();
+      eq(M.screen().children.map(w => w.type), ['label', 'label', 'label', 'label'], 'the buttons changed');
+      eq(said.filter(m => /stayed|そのまま/.test(m)), [], 'nothing said to have stayed');
+      M.undo(); await frame();
+      eq(M.screen().children.map(w => w.type), ['label', 'label', 'button', 'button'], 'one undo puts both back');
+    } finally { App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('replace: what will change is listed before anything changes; new problems come with the way back; one undo', async () => {
     const $ = id => document.getElementById(id);
     const set = (id, v) => { $(id).value = v; $(id).dispatchEvent(new Event('input', { bubbles: true })); $(id).dispatchEvent(new Event('change', { bubbles: true })); };
@@ -2191,21 +2211,9 @@
     } finally { b.classList.toggle('unsaved', was); }
   });
 
-  await test('Alt + drag on a widget of a group moves the group whole (without snapping)', async () => {
-    Panels.showView('screen');
-    const cur = M.st.cur;
-    M.addScreen('ui_group_alt');
-    const idx = M.st.cur;
-    try {
-      M.mutate(() => { M.screen().children = [{ type: 'label', x: 50, y: 50, w: 60, h: 20, text: 'A' }, { type: 'label', x: 150, y: 50, w: 60, h: 20, text: 'B' }]; });
-      M.st.sel = [0]; M.st.more = [[1]]; App.doRefresh(); await frame();
-      App.group(); await frame();
-      M.st.sel = []; M.st.more = []; App.doRefresh(); await frame();
-      const z = M.st.zoom, r = el('0.0').getBoundingClientRect(), x = r.left + 5, y = r.top + 5, gx = M.get([0]).x, ax = M.get([0, 0]).x;
-      mouse(el('0.0'), 'mousedown', x, y, { altKey: true }); mouse(document, 'mousemove', x + 40 * z, y, { altKey: true }); mouse(document, 'mouseup', x + 40 * z, y, { altKey: true }); await frame();
-      ok(M.get([0]).x > gx + 20, 'the group moved: ' + gx + ' -> ' + M.get([0]).x);
-      eq(M.get([0, 0]).x, ax, 'the widget in it stayed where it is in the group');
-    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  await test('Japanese: the step forward / back of the widget menu say what the toolbar says', async () => {
+    if (I18N.lang !== 'ja') { ok(true, 'not in Japanese'); return; }
+    eq([I18N.t('One step forward'), I18N.t('One step back')], ['1 つ手前へ', '1 つ奥へ'], 'translated, as the toolbar');
   });
 
   await test('transfers: added and edited on the Project tab; the tags are picked from the list; a ring is a problem', async () => {
@@ -4564,7 +4572,7 @@
       const r = el('0').getBoundingClientRect();
       const menu = () => [...document.querySelectorAll('.mi')];
       el('0').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 })); await frame();
-      let it = menu().find(b => /One step forward|1つ前へ/.test(b.textContent));
+      let it = menu().find(b => /One step forward|1 つ手前へ/.test(b.textContent));
       ok(it, 'one step forward');
       it.click(); await frame();
       eq(M.get([1]).text, 'A', 'A one step forward');
@@ -4608,6 +4616,23 @@
       M.mutate(() => { M.screen().children = [{ type: 'bar', x: 10, y: 10, w: 100, h: 20 }]; });
       M.st.sel = [0]; App.doRefresh(); await frame();
       ok(document.getElementById('status-text').textContent.includes(Tree.typeName('bar')), 'the status names the bar as the palette does');
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
+  await test('Alt + drag on a widget of a group moves the group whole (without snapping)', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_group_alt');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'label', x: 50, y: 50, w: 60, h: 20, text: 'A' }, { type: 'label', x: 150, y: 50, w: 60, h: 20, text: 'B' }]; });
+      M.st.sel = [0]; M.st.more = [[1]]; App.doRefresh(); await frame();
+      App.group(); await frame();
+      M.st.sel = []; M.st.more = []; App.doRefresh(); await frame();
+      const z = M.st.zoom, r = el('0.0').getBoundingClientRect(), x = r.left + 5, y = r.top + 5, gx = M.get([0]).x, ax = M.get([0, 0]).x;
+      mouse(el('0.0'), 'mousedown', x, y, { altKey: true }); mouse(document, 'mousemove', x + 40 * z, y, { altKey: true }); mouse(document, 'mouseup', x + 40 * z, y, { altKey: true }); await frame();
+      ok(M.get([0]).x > gx + 20, 'the group moved: ' + gx + ' -> ' + M.get([0]).x);
+      eq(M.get([0, 0]).x, ax, 'the widget in it stayed where it is in the group');
     } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
