@@ -682,7 +682,8 @@ const Props = {
   },
   // Does a bind of this kind write the widget's changes back to the tag when two_way is not set (src/ui_binding.cpp)?
   twoWayDefault(w, kind) {
-    const t = w.type, ta = t === 'textarea' || (['numeric_display', 'text_display', 'password_display'].includes(t) && w.input === true);
+    // (input: a password field takes one unless told not to - the runtime's default, ui_widget.cpp)
+    const t = w.type, ta = t === 'textarea' || (['numeric_display', 'text_display'].includes(t) && w.input === true) || (t === 'password_display' && w.input !== false);
     if (kind === 'value') return ['slider', 'arc', 'dropdown', 'roller'].includes(t) || ta;
     if (kind === 'checked' || kind === 'on') return ['switch', 'checkbox', 'button'].includes(t);
     if (kind === 'text') return ta;
