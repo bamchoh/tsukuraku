@@ -126,6 +126,8 @@ Object.assign(Canvas, {
     }
     // Ctrl / Shift + click: several widgets (of one parent) at once
     if ((e.ctrlKey || e.shiftKey || e.metaKey) && path.length) { if (M.toggleSelect(path) === 'restarted') App.toast(I18N.t('Only widgets of one panel (or of the screen) can be selected together: a new selection'), 4000); App.selectionChanged(); e.preventDefault(); return; }
+    // Ctrl / Shift on the screen's background: a rectangle that adds to the selection (it started a new one)
+    if ((e.ctrlKey || e.shiftKey || e.metaKey) && !path.length) { this.drag = { mode: 'band', add: true, sx: e.clientX, sy: e.clientY }; e.preventDefault(); return; }
     // A press inside the panel that is selected: a drag moves the panel (it took the widget under the mouse and knocked it
     // out of place - a full card could be moved only by its few px of padding); a click without a drag selects that widget.
     let inner = null;
@@ -319,7 +321,10 @@ Object.assign(Canvas, {
         if (M.flag(c, 'locked')) return;
         if (r.width && r.height && r.left < d.x + d.w && r.right > d.x && r.top < d.y + d.h && r.bottom > d.y) hit.push(cp.concat(i));
       });
-      if (hit.length) { M.st.sel = hit[0]; M.st.more = hit.slice(1); App.selectionChanged(); }
+      // (with Ctrl / Shift: added to what was selected, when that is of the same parent - widgets of one parent only)
+      const base = d.add ? M.selection().filter(p => p.length === cp.length + 1 && U.samePath(p.slice(0, -1), cp)) : [];
+      const all = base.concat(hit.filter(h => !base.some(b => U.samePath(b, h))));
+      if (all.length) { M.st.sel = all[0]; M.st.more = all.slice(1); App.selectionChanged(); }
       return;
     }
     if (d.mode === 'vertex') { if (d.moved) { M.fitPoints(d.w); App.refresh(); } return; }     // (the box takes the points in)
