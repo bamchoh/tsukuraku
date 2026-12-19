@@ -4697,6 +4697,23 @@
     } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
+  await test('Try values: a tag not in the project that an action wrote shows its value', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_trial_undef');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'button', x: 10, y: 10, w: 80, h: 30, text: 'T', on_click: { action: 'toggle', tag: 'ui_undef_b' } },
+        { type: 'button', x: 10, y: 60, w: 80, h: 30, text: 'S', on_click: { action: 'set', tag: 'ui_undef_s', value: 'abc' } }]; });
+      App.doRefresh(); await frame();
+      App.trialPanel(); await frame();
+      Canvas.trial.ui_undef_b = true; Canvas.trial.ui_undef_s = 'abc'; App.trialRefill(); await frame();
+      const row = n => [...document.querySelectorAll('#trial label.row')].find(r => r.textContent.includes(n));
+      const b = row('ui_undef_b').querySelector('input'), s = row('ui_undef_s').querySelector('input');
+      eq([b.type, b.checked, s.type, s.value], ['checkbox', true, 'text', 'abc'], 'a check box on, the text');
+    } finally { if (document.getElementById('trial')) App.trialPanel(); M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('the usability check: the switch runs hml_runtime on the saved project, marks on the canvas, a group in the list that goes to the widget (#368)', async () => {
     const b = document.getElementById('b-usability');
     const until = async (f, ms) => { const end = performance.now() + (ms || 3000); while (!f() && performance.now() < end) await new Promise(r => setTimeout(r, 50)); return f(); };
