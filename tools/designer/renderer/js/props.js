@@ -244,7 +244,7 @@ const Props = {
   },
   // (f: the field - what the table says of it, its default and range, is a line of the tooltip)
   row(label, input, hint, f) {
-    const tip = [I18N.named(label) ? label : '', hint ? I18N.t(hint) : '', this.specLine(f)].filter(Boolean).join('\n');
+    const tip = [I18N.named(label) ? (f && f.k && f.label === label ? f.k : label) : '', hint ? I18N.t(hint) : '', this.specLine(f)].filter(Boolean).join('\n');
     return U.el('div', { class: 'row', title: tip }, U.el('label', null, I18N.label(label)), input);
   },
   // "default 50 · 1 .. 500 ms" of a field, from the table (schema.js); '' when it says nothing

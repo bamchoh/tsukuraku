@@ -26,7 +26,9 @@ Object.assign(App, {
     if (!scr) return I18N.t({ tags: 'Tags', drivers: 'Drivers', scripts: 'Scripts', logs: 'Logs', users: 'Users', recipes: 'Recipes', texts: 'Texts', project: 'Project' }[pr.view] || '')
       + (pr.view === 'drivers' && pr.index !== undefined ? ' › ' + ((M.st.project.drivers[pr.index] || {}).name || (M.st.project.drivers[pr.index] || {}).type || '')
         : pr.view === 'scripts' && pr.index !== undefined ? ' › ' + ((M.st.project.scripts[pr.index] || {}).name || '') : '');
-    let w = scr.data; for (const i of pr.path) w = (w.children || [])[i];
+    // (a path of the usability check is of the last Save: the widget may be gone since - no name then, no throw)
+    let w = scr.data; for (const i of pr.path || []) w = w && (w.children || [])[i];
+    if (!pr.path) return I18N.t('Screen') + ' "' + scr.data.name + '"';
     return I18N.t('Screen') + ' "' + scr.data.name + '"' + (pr.path.length && w ? ' › ' + Tree.label(w, false) : '');
   },
 
@@ -212,7 +214,9 @@ Object.assign(App, {
     if (!this.info.runtime) return;                               // (the title says why it cannot be pressed: toolbar())
     b.title = !u.on ? I18N.t('Check usability: mark where the screens are hard to press or to read (hml_runtime checks the saved project)')
       : M.st.dirty ? I18N.f('Not up to date: as of the last Save ({0}) - Save to check again. Click: off', at)
-      : I18N.f('{0} found, as of {1}. The list: the problems at the bottom. Click: off', n, at);
+      : I18N.f('{0} found, as of {1}. The list: the problems at the bottom. Click: off', n, at)
+        // (the marks are on the canvas of their screen: say which, a screen without any shows none)
+        + (n ? '\n' + I18N.f('On the screens: {0}', [...new Set(this.usabilityItems().map(i => i.screen))].join(', ')) : '');
   },
   // The items of the check as entries of the problem list: screen (index) and path (array) for gotoProblem.
   usabilityEntries() {
@@ -242,7 +246,10 @@ Object.assign(App, {
       body.append(U.el('div', { class: 'usab-head' }, I18N.f('Usability ({0})', usab.length)));
       for (const pr of usab)
         body.append(U.el('div', { class: 'item advice usab', onclick: () => { close(); this.gotoProblem(pr); } },
-          U.el('div', null, I18N.t(pr.text)), U.el('div', { class: 'where' }, (pr.screen !== undefined ? M.st.screens[pr.screen].data.name + ': ' : '') + I18N.t(pr.widget))));
+          // (where: the screen and the widget as the tree names it - its JSON path "/children/2" said little. Not while
+          // there are changes the check has not seen: its paths are of the last Save, another widget may be there now)
+          U.el('div', null, I18N.t(pr.text)), U.el('div', { class: 'where' }, pr.screen !== undefined && pr.path && !M.st.dirty ? this.whereText(pr)
+            : (pr.screen !== undefined ? M.st.screens[pr.screen].data.name + ': ' : '') + I18N.t(pr.widget))));
     }
     // (advice: it works on the device, and may not be what was meant - after the problems)
     close = this.modal({ title: problems.length ? I18N.f('Problems ({0})', problems.length) : list.length ? I18N.f('Advice ({0})', list.length) : I18N.f('Usability ({0})', usab.length), body, buttons: [{ label: 'Close' }] });

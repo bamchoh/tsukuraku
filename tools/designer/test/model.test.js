@@ -2567,6 +2567,18 @@ test('M importRows: the tags a pasted map names are made too, of the type its dt
   assert.equal(M.st.project.tags.length, 1);
 });
 
+test('M importRows: a tag made for a row with a scale or offset with a fraction is a float', () => {
+  const { M, SCHEMA } = load();
+  M.newProject('T', 800, 480);
+  const drv = { type: 'modbus_tcp', map: [] };
+  M.st.project.drivers = [drv];
+  const r = M.importRows(drv, 'map', SCHEMA.drivers.modbus_tcp.table.columns,
+    'tag,area,addr,dtype,scale,offset\nlevel,input,1,uint16,0.1,0\nspeed,input,0,uint16,1,0\ntemp,input,2,int16,1,-0.5\nhours,input,3,uint16,10,0\n', true);
+  assert.equal(r.errors.length, 0, r.errors.join('; '));
+  assert.deepEqual(JSON.parse(JSON.stringify(M.st.project.tags.map(t => [t.name, t.type]))),
+    [['level', 'float'], ['speed', 'int'], ['temp', 'float'], ['hours', 'int']]);
+});
+
 test('M navLinks: goto and popup actions of every screen, in panels and lists, a missing screen marked', () => {
   const { M } = load();
   M.newProject('T', 800, 480);
@@ -4689,6 +4701,23 @@ test('M.changeType: a straight line gets no 1 px side; a line by align or in a f
   M.changeType([2, 0], 'bar');
   deq([M.get([2, 0]).x, M.get([2, 0]).y], [undefined, undefined], 'in a flex panel: no x / y written');
 });
+test('M problems: a widget that shows the alarms in a project without an alarms section (as --check)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.screen().children = [ { type: 'alarm_banner' }, { type: 'alarm_list' }, { type: 'label', text: 'x' } ];
+  const said = () => M.problems().filter(p => /the project has no "alarms"/.test(p.text));
+  assert.equal(said().length, 2);
+  deq(said()[0].path, [0]);
+  const ctx = vm.createContext({ console, localStorage: { getItem: () => null, setItem() {} }, navigator: { language: 'ja' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.set('ja');
+  assert.match(I18N.t(said()[0].text), /^alarm_banner: プロジェクトにアラームがありません/);
+  // a section without items: not said (the alarms of a lost connection come all the same)
+  M.st.project.alarms = {};
+  assert.equal(said().length, 0);
+});
+
 test('M groups: only a group the operation took from, and only as "Group into a panel" made it, is tidied', () => {
   const { M } = load();
   M.newProject('T', 800, 480);
