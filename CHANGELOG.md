@@ -13,6 +13,321 @@ Each release lists, where there is something to say:
 
 Nothing yet: the entries wait in changelog.d/ until the release.
 
+## 0.18.0 - 2026-12-20
+
+Drawing in the designer is easier: snapping to neighbours while resizing, groups ("Group into a panel"), Undo that
+works while a field has the focus, the type of a widget changed in place, Try values that can press buttons, and a Tags
+tab that says where each tag is connected. A numeric display no longer jitters while it counts, and Modbus can read
+rows whose addresses touch with one request (`read_max`, off by default). **Read "Changed" before you update**: a
+screen with a field to type into and no `keyboard` gets one by itself; the words the alarm, log, recipe and trend
+widgets show by themselves follow the language of the system screens; and `--check --render` draws on a clock of its
+own (the same picture at every run, `--at` 1000 by default).
+
+**Changed**
+
+- `hml_runtime --check --render`: the check runs on a clock of its own that moves only as the check goes on. The same
+  project draws the same picture at every run (charts, simulations, `math.random` of the scripts, log views), and a
+  check no longer waits `--at` for each screen (lcd35: 15 s before, under 1 s now). With `--time`, what the logs record
+  and `os.time` / `os.date` of the scripts are at that time too. Nothing to change in projects (#800).
+- CI: the comparison with the previous release runs against v0.17.0.
+- Designer: a widget added by a click in the widget list goes to the free spot nearest to the middle of the view, where
+  it covers nothing that is drawn. It was put in the middle, over what was there. A screen without such a spot: the
+  middle, as before.
+- Designer: a widget added by a click goes into the selected panel only when it fits in it; else into the panel (or
+  screen) around it. Panel clicked three times made three panels each inside the one before, as big as it and cut;
+  now they stand side by side. In a panel, too, it goes to a free spot (labels were put at 10,10 / 22,22 / 34,34, over
+  each other).
+- Designer: the Alarms of the Logs page show the table first, with their settings (acknowledge, shelve, flood, the
+  database) folded under it. A new row has a name, "greater than" and no tag yet (it was the first tag with "true": an
+  alarm whenever the tag was not 0), is scrolled into view with its name to type; choosing an on / off tag makes it
+  "true". The name, value and message fields are wide enough to read.
+- Designer: a drag from the background of a panel with widgets in it, when the panel is not selected, draws a
+  rectangle that selects widgets in it, as on the screen's background. It moved the panel: a big background panel
+  went away under the mouse with all in it. A click selects the panel; once selected, a drag moves it.
+- Designer: a widget that shows a tag and has none yet (a new bar, a numeric display, a lamp) has its Bind section
+  open, and the field of a new bind says a tag name can be typed there (a new one too). It was folded, and the field
+  of a new project offered an empty list.
+- Designer (Japanese): a button's "checkable" is 「押すたびにオン・オフ」 and the action "toggle" is
+  「タグのオン・オフを反転する」. They were 「トグル動作」 and 「反転する」, side by side, and read as the same thing.
+- Designer: Ctrl + click (or Shift + click) on a widget of another panel starts a new selection, as before, and now says
+  so: the widgets selected before were dropped without a word.
+- Designer: once a panel is selected, a drag anywhere inside it moves the panel. It took the widget under the mouse and
+  moved that out of its place, so a full card could be moved only by its few pixels of padding. A click inside it
+  without a drag still selects the widget there.
+- Designer: a widget dragged on the canvas goes into a panel only when it fits in it, whole. A card moved over another
+  card of its size went into it (its middle was over it) and was cut. While dragging, the panel it would go into says
+  so: "Into this panel (Alt: not)" - Alt keeps it out, as before.
+- Designer: Esc selects the panel the selected widget is in (again: the panel around it; on the screen itself: none).
+  A panel filled with its widgets could hardly be clicked. Several widgets selected: Esc clears them, as before.
+- Designer: a click on a widget of a group (made by "Group into a panel") selects the group, and a drag moves it
+  whole; once the group is selected, a click selects the widget in it. A drag took one widget out of the group.
+  "Ungroup" works with a widget of the group selected too. The group is marked in the file as
+  `"designer": { "group": true }` (read by the designer only). A group whose widgets are all deleted or taken out
+  goes (an invisible panel stayed and took the clicks); with one widget left, the widget takes its place.
+- Designer: what the device does not show - a hidden widget, one whose visible binding is false with the values tried,
+  the keyboard - is no longer drawn faint over the screen (the keyboard covered half of it; two labels of one place
+  read as one). Select it in the tree to see it.
+- Designer: with a grid on, an arrow key moves the selected widgets to the next line of the grid (Shift: 1 px), and
+  Ctrl+D puts the copy one grid step away. Arrows moved by 1 px (two presses: x 296 to 298, off the grid) and a copy
+  went 10 px away. Without a grid: as before.
+- Designer: a thin line on the canvas can be clicked a few pixels beside it (a 2 px line at 75 % was 1.5 px to hit),
+  and Shift while drawing a line or a polygon puts the next point straight across, straight down or at 45 degrees from
+  the one before.
+- Designer: presses of an arrow key one after another (under a second apart) are one step of Undo. Moving a widget 5 px
+  with the arrows needed 5 Undo to take back.
+- Designer: started without a project, it opens the project used last (the first of Recent projects); one that is gone
+  or cannot be read gives an empty project and a short note, as before.
+- Designer: the ▲ ▼ buttons over the tree say what they do on the canvas: "One step back" (up in the list: drawn under
+  the widget after it) and "One step forward". "Move up" read as "to the front", which is the other way round.
+- Designer: Paste in the right-click menu of the canvas puts the widgets where you clicked (their top left corner at the
+  pointer). It put them where they were copied from, far from the click. Ctrl+V still pastes in the same place.
+- Designer: Preview draws the screen with the values tried in Try values (it showed the init values, so the canvas and
+  the preview could not be compared). The runtime draws it as `--check --render` does: nothing runs and nothing connects,
+  so Preview no longer asks "Start this project?".
+- Designer: resizing a widget snaps the moved edge to an edge or the middle of a neighbour, or to the edge of the panel
+  or screen it is in, and shows a guide line - as moving it does. A header resized to 3 px short of the screen's edge
+  stayed 796 wide. Alt: freely.
+- Designer: deleting a screen that buttons, schedules, templates or scripts open or use says how many places do so.
+  The question named only the screen, and afterwards those places pointed at a screen that was not there.
+- Designer: the value of a "set" action is kept as its tag takes it: true / false for a bool tag (from true, on, 1 /
+  false, off, 0), a number for a number tag. It was always kept as text ("false", "0"); the device read it right, but
+  a value the tag cannot hold ("abc" for a float tag) went unsaid. Such values are now listed as problems, as
+  `--check` lists them.
+- Designer: a moved or resized widget snaps to the others within 5 px of the view but at most 4 px of the screen: at
+  a fitted 45 % it was 11 px, and small moves could not be made. The widget it snapped to is outlined, and the status
+  line says that Alt + drag does not snap.
+- Designer: Shift + click in the widget tree selects the widgets from the one selected to the one clicked, as in a
+  list of files (it added one, as Ctrl + click does). Ctrl + click still adds or takes out one.
+- Designer: the Try values panel can be moved by its head and folded (▾). It covered the top right of the canvas, and the
+  widgets and handles there could not be reached. It opens again where it was put.
+- Designer: Ctrl+Z / Ctrl+Y work while a field has the focus, once what is typed is taken (Enter, a select, a check
+  box): they undo and redo the edit, as on the canvas. They did nothing there. While typing they undo the typing, as
+  before.
+- Designer: the unit of a numeric display says that it is put right after the number as it is written (" rpm" with a
+  space first shows 12 rpm, "rpm" shows 12rpm).
+- Designer: zoom + / - (and Ctrl + / Ctrl -) go by the usual steps (50, 67, 75, 100, 125, 150 % ...) around the
+  selected widget, and a click on the % gives 100 %. They went by x 1.25 from the fitted zoom (45, 56, 70, 88, 110 %:
+  100 % could not be had) around the corner, and the selected widget went out of view.
+- Runtime: a screen with a field to type into and no `keyboard` gets one by itself (at the bottom, the whole width, as
+  the designer's palette places it). Before, a press on the field only selected its text, and nothing said that a
+  keyboard was missing; put a `keyboard` on the screen to choose another place or size. A popup with a field still needs
+  its own.
+- System > Date and time: the date and the time are chosen on rollers (year, month, day / hour, minute), as
+  `datetime_input` does - they were typed on the text keyboard, with "-" and ":" to find (#805).
+
+**Added**
+
+- For contributors: the fake devices of the comparison with the previous release (`tools/compare`) have the plan steps
+  `cut` / `whole`: every answer goes out cut off half way (its header says the whole length, the rest never comes, the
+  connection stays). Scenarios `mb_cut`, `slmp_cut`, `fins_cut`, `s7_cut`, `enip_cut` use them, and `mb_long_short` has a
+  Modbus device that answers a longer read with fewer registers (#801). All are the same as 0.16.0.
+- For contributors: the fake SLMP, FINS and S7 devices of the comparison with the previous release (`tools/compare`)
+  refuse a read longer than a PLC takes (SLMP more than 960 words: end code C051; FINS more than 999 words: 1104; S7 an
+  answer longer than the PDU length: header error 8500), and scenarios `slmp_maxlen`, `fins_maxlen`, `s7_maxlen` read
+  exactly the most one request may carry and one word more (#801). All are the same as 0.16.0.
+- For contributors: the comparison with the previous release (`tools/compare`) has scenarios of a FINS, S7 and
+  EtherNet/IP PLC that stops answering for a while (`fins_noanswer`, `s7_noanswer`, `enip_noanswer`) and of one whose
+  answers carry another request's number - SID, PDU reference, sender context (`fins_other_answer`, `s7_other_answer`,
+  `enip_other_answer`), with an inc pressed before, during and after (#801). All are the same as 0.16.0.
+- CONTRIBUTING.md: issues in English or Japanese, building and testing, what a pull request needs (one change, the
+  changelog piece, README en / ja line-parallel, the table of keys) (#191).
+- For contributors: the workflow "Coverage" reports the line and branch coverage of `src/` by the unit tests, file by
+  file (gcovr), once a week and by hand. A report, not a gate (#802).
+- Designer: a tag field (an action's tag, a bind's tag) with a name the project has no tag of has a "+" beside it that
+  makes the tag, of the type its uses ask for. It could be made only from the problems list or the Tags tab.
+- Designer: Alt + click selects the widget under the one selected at that point (again: the next one below, then round
+  from the top). A widget behind another could be reached only in the tree.
+- Designer: the type of a widget can be changed in the head of its properties (a label into a text display, a button into
+  a switch). Its place, size, name, styles, events, access and the binds the new type acts on stay; what the new type
+  does not have is taken out and said (Undo puts it back). It had to be deleted and made again, by hand.
+- Designer: Duplicate (Ctrl+D) of a copy just made and moved puts the next copy as far again: a row of blocks is
+  duplicate, move it into place, then Ctrl+D, Ctrl+D. Each copy came 10 px off and was moved by hand.
+- Designer: "Duplicate with tag numbers + 1" (right-click menu, Ctrl+Shift+D): the copy's binds, actions and
+  conditions take the next tag (tank1_level -> tank2_level); it says which of them the project has no tag of yet.
+  The copies of a block were bound again by hand.
+- Designer: in a panel with a layout (flex) a widget can be dragged before or after the others on the canvas; a line
+  shows where it goes. It did nothing and said nothing. Dragged out of the panel it stays, and a note says how to take
+  it out (⇤ above the tree, or the tree).
+- Designer: "Group into a panel" and "Ungroup" in the right-click menu. Group puts the selected widgets into a new panel
+  of their size, with no background, border or padding, so nothing moves; Ungroup puts the widgets of a panel back into
+  its parent, where they are drawn. Several widgets could be put into a panel only one by one, or in the tree.
+- Designer: the right-click menu of the canvas has "One step forward" and "One step back", and with several widgets
+  selected the align and space-out commands. They were only in the tree's buttons and in the properties.
+- Designer: a click on a widget in the Preview picture closes it and selects that widget on the canvas. Going from "this
+  looks wrong in the preview" to the widget meant closing it and finding the widget by eye.
+- Designer: with several widgets selected, the properties have the tag they show (one type that shows a tag), X and Y,
+  and the type, for all at once (one undo step). Twelve tanks were bound again, or changed, one by one.
+- Designer: the Tags tab has a column with where each tag is connected (the driver and its address, e.g.
+  "plc1: holding:100", an MQTT topic, an OPC UA server); a click on it opens that driver. "—": a value of the HMI only.
+- Designer: the border between the widget tree and the properties can be dragged (double-click: back). The tree was a
+  third of the side panel: 9 rows of a screen with 75 widgets.
+- Designer: "Operate" in Try values. While it is on, a click on the canvas presses a button (its set / toggle / inc /
+  dec actions), flips a switch or a checkbox, and moves a slider or an arc, with the values tried; nothing is edited.
+  A click selected the widget, and a drag on a slider moved the whole slider.
+- Designer: a "Vertical bar" beside the bar in the palette (24 x 150). A bar is upright when it is higher than wide -
+  as a tank level is - and nothing said so: it came 200 x 10, lying.
+- For contributors: fuzz targets for what the devices answer (`tests/fuzz`: Modbus RTU / ASCII, FINS, SLMP, S7,
+  EtherNet/IP), libFuzzer with AddressSanitizer and UndefinedBehaviorSanitizer: built with `-DHML_FUZZ=ON` (clang), run
+  every night by the workflow "Fuzz". Every build runs each target over its seeds and the inputs that once broke it
+  (`hml_tests`) (#798).
+- For contributors: a fuzz target for a project's Lua code (`fuzz_lua`: compiled and run in the runtime's sandbox, with
+  its time limit), in the nightly workflow "Fuzz" and, over its seeds (the Lua code of `projects/`), in every build (#798).
+- For contributors: a fuzz target for what a Modbus TCP device answers (`fuzz_modbus_tcp`: the driver itself, its rounds,
+  writes, transaction ids and late answers, over a stream of the input's bytes), in the nightly workflow "Fuzz" and, over
+  its seeds, in every build (#798).
+- For contributors: a fuzz target for a project.json (`fuzz_project`: checked as `--check` does, loaded, every screen
+  built and shown, unloaded), in the nightly workflow "Fuzz" and, over its seeds (the projects of `projects/` and
+  `tests/compare/` with their screens written in), in every build (#798).
+- For contributors: every screen of the projects in `projects/` is drawn by `hml_runtime --check --render` and compared,
+  pixel for pixel (a colour channel may differ by 2 of 255: the rounding of MSVC and gcc), with its picture in
+  `tests/golden/` (test `hml_runtime_golden`). A difference leaves a picture with the changed pixels in magenta (a CI
+  artifact); `tools/update_goldens.sh` draws the pictures again (#800).
+- The on-screen keyboard has the letters in the order German users know (QWERTZ: y and z change places) when the system
+  screens are in German; else QWERTY as before (#191). The letters with accents stay behind the key äé.
+- Modbus TCP / RTU / ASCII: `read_max` - rows whose addresses touch are read with one request of up to that many
+  registers (default 1: one request per row, as before). A gap is never read. A unit that refuses, does not answer or
+  answers short a longer request goes back to one row a request by itself, and the system log says so; a unit that was
+  away is read with merged requests again once it answers.
+
+**Fixed**
+
+- Designer: a widget with max not above min (a bar of 100 .. 0, a numeric display of 0 .. -5) is listed as a problem.
+  The designer said "no problems". `--check` says it for a numeric display too (for the others it did already).
+- `--check --render` (and the designer's preview picture): with the clock of the check (new in this release) the
+  picture was the first 200 ms of the project - an alarm raised by an initial value was not there yet, a log view
+  showed "...". The project now runs 3 s of its start before the first picture, and `--at` is 1000 by default.
+- `--check`: a colour the runtime cannot read in a style (`style.bg_color: "lightblue"`, `style_pressed.text_color: "#12"`)
+  or in a widget (`needle_color`) was not said, and the device drew a colour of its own. It is a problem now, as in the
+  designer.
+- Designer: "+ bind" bound the first tag of the list at once, and offered every kind of bind on every widget ("options" on a
+  label, "src" on a button). It now opens an entry that is written when a tag is chosen, and offers only the kinds the
+  widget acts on and no other entry has.
+- Designer: a widget added from the palette while a group was selected, or dropped inside a group's box, went into the
+  group (a click then took it with the group). It goes beside the group now.
+- Designer: a widget as wide as its container (trend, table, alarm list, log view, recipe table) added by a click goes
+  where it covers nothing, or the least it can. Its free spot was looked for as if it were 120 px wide, and it was put
+  over what was on the screen.
+- Designer: the alarm banner and the alarm list on the canvas showed sample alarms also while values were tried: a
+  tank level tried at 95 changed nothing. With Try values they show the alarms whose condition holds with the values
+  tried ("No alarms" when none does).
+- Designer: an alarm list, banner or summary in a project whose alarms are not turned on (Logs, Alarms: "record") is
+  now listed in the problems, as `--check` says it; the problems said nothing.
+- Designer: a rectangle dragged on the background with Shift or Ctrl started a new selection, and what was selected before
+  was lost. It adds to the selection now (as a Shift / Ctrl click does).
+- Designer: the tag field of a bind with a "+" beside it (a tag not made yet) was 38 px wide: "t" of tank_level. The
+  kind takes only its own width now, and the tag the rest.
+- Designer: the canvas drew texts in another font than the device (Montserrat was named but not there, so Windows put
+  Segoe UI in its place): texts were 14-27 % narrower, and what was lined up by the mouse overlapped or was cut on the
+  device. The canvas draws with Montserrat now (it comes with the designer), or with the project's font file when the
+  project has one, as the device does.
+- Designer: dragging a widget out over the edge of the screen moved the whole screen in the view (about 10 px), under
+  the mouse. The screen stays where it is now.
+- Designer: the canvas did not show what the device starts with. A bar, a slider, an arc or a meter bound to a tag was
+  drawn at 40 % (not at the tag's init), a numeric display showed "0.0", an unbound bar was 40 % full (the device shows
+  it empty) and a lamp with no "on" was lit (the device has it off). They are drawn as the device starts now.
+- Designer: a colour field takes only what the device can draw: "#rrggbb", "#rgb" or a palette name (red, blue_grey,
+  ...), and "none" for a shape's fill and stroke. Anything else (navy, #12, rgb(255,0,0)) is refused with a note. It
+  was kept without a word, and the device drew its own colour. Such colours already in a project are listed as
+  problems.
+- Designer: the titles of the system's file dialogs (open and save a project, locate hml_runtime, choose an SSH key) are
+  in the designer's language; they were always English.
+- Designer: a click on a widget moved it when the hand shook by a pixel between press and release (and made an undo
+  step). A move starts 4 px away from the press now.
+- Designer: a widget placed by a tried value (bind x / y with Try values on) stayed still when it was dragged, while its
+  place in the project moved unseen, even off the screen. It follows the mouse now, and a note says that its place
+  follows the tag while values are tried.
+- Designer: a widget the device does not show now ("hidden", or a visible binding that is false) could not be seen or
+  clicked on the canvas, so other widgets were put over it unseen. A dotted box shows where it is, and a click there
+  selects it.
+- Designer: importing a driver's map with "Also make the tags that are not in the project yet" made a tag `int` even
+  when its row has a scale or offset with a fraction (0.1): the fractions were cut off. Such a tag is now a `float`.
+- Designer (Japanese): the names of a few properties were shown as their keys: the colours of the alarm widgets
+  (critical, warning, info ...), a driver's send_wait_ms, the locale's decimal, the mail switch.
+- Designer (Japanese): the bind kind "visible" was shown untranslated, and the reset button of Try values was called
+  「元に戻す」, the name of Undo. They are 「表示」 and 「初期値に戻す」 now.
+- Designer (Japanese): some texts were shown in English - the hints of the retry waits of PLC drivers, of the UDP
+  port, of a trend's lines, the counts of the tag import and of a filter, the question when a driver is deleted.
+  They are in Japanese now.
+- Designer (Japanese): the severities and conditions of alarms, a slider's "write on" and the notes of the system
+  tags were in English, and the status line called a bar 「棒」 where the palette says 「バー」. They are in Japanese and
+  named alike now.
+- A widget the designer marks (locked, hidden, a group) was a problem: `unknown key "designer"`, in the designer's
+  problems list and in `hml_runtime --check`. The runtime passes the key over, and it is no longer a problem.
+- Designer: a line took the clicks in the whole box round it, so a tank or a label inside an L-shaped pipe could not be
+  clicked, and a selection box could not be started there. Only the line itself (and a few pixels beside it) is clicked now.
+- Designer: a line written at 0, 0 with its points where it is drawn (as AI and the demo write pipes) counted as a box
+  from the corner of the screen to its points: a box select took pipes far away, grouping made a panel from the corner,
+  align left sent everything to x 0, a paste at the pointer put the corner there and snapping caught the unseen edges.
+  These now take the box of the points.
+- Designer: the wide band round a line that takes its clicks covered small widgets at its ends: a click on a valve
+  lamp at the end of a pipe selected the pipe. Beside the line as drawn, a widget under the pointer wins now; the band
+  has square ends.
+- Designer: a line changed to another type of widget went to the top left of its box (0, 0 for a line drawn on the
+  screen). It stays where the line was drawn, of the size of its points.
+- Designer: a new event or action started as "set" on the first bool tag of the project, else on its first tag - a new
+  button on a tank screen wrote 0 to the measured level unless the user saw it. It starts with no tag now.
+- Designer: letters typed, pasted or put in by an input method into a number field (x, y, a tag's minimum ...) emptied
+  the field without a word, and the empty field was taken as "cleared": a widget jumped to x 0. Such text is not let in
+  now ("Not a number: left as it was"); full-width digits of a Japanese input method are taken as the number.
+- Designer: a numeric display from the palette no longer has `decimals: 1`: an `int` tag showed "0.0". Without
+  `decimals` a value is shown as its tag has it (an `int` as a whole number, a float scaled by 0.1 as 63.4).
+- Designer: Try values "Operate" - a slider dragged (not only clicked) always ended at its maximum, and the selection
+  handles stayed over the widgets, covering a slider's knob or a small lamp and taking the click.
+- Designer: names in the widget list were cut ("Numeric dis...", even in a 1920 px window; "スライ..." and "数値..." on a
+  laptop). A name that does not fit goes on a second line now, and up to 1360 px the list is one column.
+- Designer: Paste on a panel the widgets do not fit in (a right click on a footer bar) put them into it, cut off, with
+  nothing said. They go into the panel round it or on the screen now, with a note; a paste into a panel says so.
+- Designer: a widget pasted into a panel kept its x and y: a button copied at x 600 and pasted into a 200 px card was
+  outside it, cut and not seen (only the tree had it). What would be outside the box it goes into is moved in now, the
+  pasted widgets together.
+- Designer: a widget pasted into a popup or a panel with no height of its own (a numeric display) is kept inside it by
+  the size it is drawn at. It was taken as 20 px high and hung out of the popup's box.
+- Designer: Recent projects show each project's title (they showed its folder name, "pump" for 「ポンプ場」).
+- Designer: resizing a widget placed from the right, the bottom or the middle of its parent ("align": "bottom_right",
+  "center", ...) moved the other edge, and the handle held stayed put. The edge held follows the mouse now.
+- Designer: the "not saved" mark made the Save button wider: the toolbar wrapped and Run jumped to the next line, where
+  a habitual click on Deploy hit it. The room of the mark is always kept.
+- Designer: in the list of screens, the duplicate / rename / delete buttons came up on the row the pointer was over,
+  where its name had been: a click to open a screen duplicated it. They are on the open screen's row only now.
+- Designer: a screen name with letters other than A-Z, digits, _ and - (for example in Japanese) is refused with a note
+  that says what can be used. It was turned into underscores without a word ("タンク監視" became "_____").
+- Designer: a selected widget was drawn in front of all the others. It hid the widgets over it and took their clicks
+  (a click on a bar over a selected tank moved the tank), and "Send to back" showed nothing until it was unselected. It
+  stays in its place of the order now; its handles show where it is.
+- Designer: the empty project it starts with was shown at 100 %: on a laptop the right side of its 800x480 screen was
+  cut. It is fitted to the window now, as after New and Open.
+- Designer: renaming a tag to the name of another tag is refused with a note. It was taken: two tags had one name, and
+  what used the old name pointed at a tag that no longer existed.
+- Designer: in a window 1180 to about 1700 px wide (a laptop) the project's name in the toolbar was squeezed to "N..."
+  and looked like a broken button. It keeps a width it can be read at now; the buttons after it go to the second line.
+- Designer: a widget dragged in the tree into another panel, or out of one, kept its x / y and jumped by the panel's
+  place (out of a group, to the screen's top left). It stays where it is drawn, as with ⇤ / ⇥.
+- Designer (Japanese): the name of a trend's line was labelled 時刻の書式 (the time format of a bar chart, which has a key
+  of the same name). It is now 表示名, with a hint; the bar chart's field keeps 時刻の書式.
+- Designer: the Try values panel stayed in the old language when the language of the designer was changed.
+- Designer: a tag bound while Try values was open got no row in it; to get one the panel had to be closed and opened,
+  which dropped every value tried. The panel takes the new tag at once and keeps the values.
+- Designer: the Try values panel was 230 px wide: in Japanese its title broke after each letter and the buttons
+  wrapped. It is as wide as its head and rows now (up to 420 px).
+- Designer: Try values listed only the tags bound to the widgets of the screen: a button that sets a tag nothing shows
+  was pressed in Operate and nothing was seen to change. The tags the screen's actions write are listed too.
+- Designer: a bind's "two way" box showed off on a slider, which writes its tag by default, and unticking it could not
+  stop the writing. It shows what the runtime does now, stores false when unticked, and is shown only where the widget
+  can write (not on a bar, a lamp or a display).
+- Designer: undoing the delete of a screen brings its tab back where it was. The screen came back only in the list of
+  the other screens.
+- Designer: the usability check's findings in the problems name the screen and the widget as the tree does (they said
+  "/children/2"), and its button's tooltip says on which screens the findings are.
+- Designer: the write ranges of a driver are called the same everywhere in Japanese (書き込みを許す範囲: the field, the
+  problems, the manual); the problem says that an empty one still writes, and the field shows an example of the
+  driver's addresses instead of "a, b, c".
+- Runtime: a numeric display no longer jitters while its value counts (its digits are of one width, as the designer
+  draws them), and its line sits in the middle of the box: a low box (30 px with a Japanese font) cut the top of the
+  number off.
+- Runtime: the words the alarm list and banner, the alarm summary, the log view, the recipe table and the trend show by
+  themselves ("No alarms", "UNACK", "All", "Now" ...) follow the language of the system screens (Japanese, German,
+  Chinese); they stayed English. A project's own `labels` still come first.
+
 ## 0.17.0 - 2026-12-15
 
 Tags of the HMI can keep their value over a restart and a power cut (`"retain": true`), System > Date and time sets the
