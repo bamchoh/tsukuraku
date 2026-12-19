@@ -1688,6 +1688,24 @@
     ok(App.problems.some(p => /is not a popup/.test(p.text)), 'popup to a normal screen is a problem');
   });
 
+  await test('alarm banner with Try values: the alarms whose condition holds with the values tried', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, keep = JSON.stringify(M.st.project.alarms || null);
+    M.addScreen('ui_alarm_trial');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.st.project.alarms = { items: [{ name: 'hi_level', tag: 'ui_level', condition: 'gt', value: 90, message: 'LEVEL HIGH', severity: 'critical' }] };
+        M.screen().children = [{ type: 'alarm_banner', x: 0, y: 0, w: 400, h: 36 }]; });
+      App.doRefresh(); await frame();
+      App.trialPanel(); await frame();
+      ok(!/LEVEL HIGH/.test(el('0').textContent), 'at the initial value: no alarm (' + el('0').textContent + ')');
+      Canvas.trial.ui_level = 95; Canvas.render(); await frame();
+      ok(/LEVEL HIGH/.test(el('0').textContent), 'at 95: the alarm');
+    } finally { if (document.getElementById('trial')) App.trialPanel();
+      M.mutate(() => { if (keep === 'null') delete M.st.project.alarms; else M.st.project.alarms = JSON.parse(keep); });
+      M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('texts: the canvas shows @id in the preview language; the Texts page edits them', async () => {
     App.select([]); App.doRefresh(); await frame();
     ok(Canvas.root.textContent.includes('ポンプ場 1号'), 'Japanese on the canvas');
