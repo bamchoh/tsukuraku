@@ -2199,6 +2199,24 @@
     Panels.show('widgets');
   });
 
+  await test('Ctrl + click on a widget of a group adds the group to the selection, as Shift + click', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, toast = App.toast;
+    App.toast = () => {};
+    M.addScreen('ui_group_ctrl');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'button', x: 300, y: 200, w: 80, h: 30, text: 'C' }, { type: 'label', x: 50, y: 50, w: 60, h: 20, text: 'A' }, { type: 'label', x: 150, y: 50, w: 60, h: 20, text: 'B' }]; });
+      M.st.sel = [1]; M.st.more = [[2]]; App.doRefresh(); await frame();
+      App.group(); await frame();
+      const g = M.st.sel.slice();
+      M.st.sel = [0]; M.st.more = []; App.doRefresh(); await frame();
+      const m = U.pathStr(g.concat(0)), r = el(m).getBoundingClientRect(), x = r.left + 5, y = r.top + 5;
+      mouse(el(m), 'mousedown', x, y, { ctrlKey: true }); mouse(document, 'mouseup', x, y, { ctrlKey: true }); await frame();
+      eq(M.selection().map(U.pathStr).sort(), ['0', U.pathStr(g)].sort(), 'the button and the group');
+    } finally { App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('the toolbar does not move when the project becomes "not saved"', async () => {
     const b = document.getElementById('b-save'), run = document.getElementById('b-run');
     const was = b.classList.contains('unsaved');
