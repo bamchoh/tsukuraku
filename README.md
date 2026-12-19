@@ -1005,7 +1005,7 @@ fingerprint 97f74c7877d557c0
   written to the operation log and `security.log` (`deploy`, `access widened` / `access changed`), one line each.
 - **The device, from a USB memory.** The question "Replace the project with …?" on System > Storage says what the project
   on the USB memory can do, whether that is another list than now, and what it changes about who may operate the device.
-- **The designer, before Run and Preview.** Both start the project on the PC: its scripts run, its drivers connect and write.
+- **The designer, before Run.** Run starts the project on the PC: its scripts run, its drivers connect and write.
   A project that was not started on this PC before - opened from a folder somebody sent, pulled from a repository - shows its
   list first, with **Start** and **Cancel**. A project made in this designer, and one that was started here before and has
   only been changed in the designer since, is not asked about.
@@ -1052,7 +1052,7 @@ build\bin\hml_designer.exe --help                         # what the command lin
 | Left: Screens / Tags / Drivers / Project | Adding and deleting screens and the start screen, the tag table, driver settings (a form for every driver, + raw JSON), display size, theme, touch calibration |
 | Center: canvas | Drag to move, resize with the handle at the bottom right, move 1 px with the arrow keys (10 px with Shift). Children of a flex layout follow the settings of their parent and cannot be moved |
 | Right: tree + properties | Hierarchy and order (▲▼ for forward and back, ⇥⇤ to move into and out of a panel), position / size / flags / style (per selector) / bindings / events (lists of actions) |
-| Preview | Saves, then starts `hml_runtime` without a window (`SDL_VIDEODRIVER=dummy`) and shows a screenshot of that screen. The canvas is an approximation, so make the final check here |
+| Preview | Saves, then has `hml_runtime` draw that screen (`--check --render`: nothing runs or connects) and shows the picture. The tags have their init values, or the values tried in **Try values**. The canvas is an approximation, so make the final check here |
 | Run | Saves and starts `hml_runtime` normally. The log of the runtime appears in the panel at the bottom of the designer (stop, copy, hide; show it again with "Runtime" in the status bar). Another Run closes the previous runtime and then starts |
 | Deploy | Saves, sends the project (and optionally the runtime) to the target (a Raspberry Pi and the like) over SSH, and restarts the runtime → "Deploying to a target" |
 | Center: Logs tab | Settings of the data log (groups), alarms, operation log and system log. Only those that are checked are recorded. A trend or a bar chart makes its own group from its properties: "New log group for these tags" |

@@ -81,11 +81,19 @@ Object.assign(Canvas, {
   w_checkbox(el, w) {
     el.append(U.el('div', { class: 'lv-box' + (w.checked ? ' lv-checked' : '') }, w.checked ? '✓' : ''), U.el('span', null, w.text !== undefined ? String(M.resolveText(w.text)) : 'Check'));
   },
+  // The number a widget bound by "value" shows, as on the device: the tag's value tried, else its init (0 with none),
+  // * scale + offset. undefined: not bound, or to a tag the project does not have.
+  boundNumber(w) {
+    const tag = this.bindTag(w, 'value'); if (!tag) return undefined;
+    const v = this.tagInit(tag); if (v === undefined) return undefined;
+    const cfg = w.bind && typeof w.bind === 'object' && typeof w.bind.value === 'object' ? w.bind.value : {};
+    const n = (typeof v === 'boolean' ? (v ? 1 : 0) : Number(v)) * U.num(cfg.scale, 1) + U.num(cfg.offset, 0);
+    return isNaN(n) ? undefined : n;
+  },
+  // (bound: the tag's value; not bound: its "value", else its minimum - the device starts at 0, not at the 40 % drawn)
   ratio(w) {
-    const mn = U.num(w.min, 0), mx = U.num(w.max, 100);
-    const tag = this.bindTag(w, 'value'), cfg = w.bind && typeof w.bind === 'object' && typeof w.bind.value === 'object' ? w.bind.value : {};
-    const tv = tag && this.trial && tag in this.trial ? Number(this.trial[tag]) * U.num(cfg.scale, 1) + U.num(cfg.offset, 0) : undefined;
-    const v = tv !== undefined && !isNaN(tv) ? tv : U.num(w.value, mn + (mx - mn) * 0.4); return mx === mn ? 0 : Math.max(0, Math.min(1, (v - mn) / (mx - mn))); },
+    const mn = U.num(w.min, 0), mx = U.num(w.max, 100), tv = this.boundNumber(w);
+    const v = tv !== undefined ? tv : U.num(w.value, mn); return mx === mn ? 0 : Math.max(0, Math.min(1, (v - mn) / (mx - mn))); },
   // taller than wide: LVGL fills it from the bottom (a tank level was drawn as a stripe on its left)
   vertical(w) { const ww = Number(w.w), hh = Number(w.h); return isFinite(ww) && isFinite(hh) && hh > ww; },
   w_bar(el, w, st, th) {
@@ -133,7 +141,10 @@ Object.assign(Canvas, {
   w_led(el, w, st, th) {
     const c = U.cssColor(w.color, th.primary);
     el.style.background = c; el.style.boxShadow = '0 0 8px ' + c;
-    if (w.on === false || (w.on === undefined && w.bind)) { el.style.opacity = 0.35; el.style.boxShadow = 'none'; }
+    // on as the device starts it: bound, by the tag's value (tried, else its init); else by "on" (none: off)
+    const b = w.bind, cfg = typeof b === 'string' ? b : b && typeof b === 'object' ? (b.on !== undefined ? b.on : b.checked) : undefined;
+    const lit = cfg !== undefined ? this.condValue(cfg) : w.on === true;
+    if (!lit) { el.style.opacity = 0.35; el.style.boxShadow = 'none'; }
   },
   w_dropdown(el, w) {
     const opts = (Array.isArray(w.options) ? w.options : String(w.options || '').split('\n')).map(o => M.resolveText(o));
@@ -173,9 +184,9 @@ Object.assign(Canvas, {
   },
   w_numeric_display(el, w) {
     const fmt = w.format || (w.decimals !== undefined ? '%.' + w.decimals + 'f' : '%s');
-    const tag = this.bindTag(w, 'value'), tv = tag && this.trial && tag in this.trial ? this.trial[tag] : undefined;
-    const vb = w.bind && typeof w.bind === 'object' ? w.bind.value : null, sc = vb && typeof vb === 'object' ? vb : {};
-    const text = (tv !== undefined ? this.fmtValue(fmt, Number(tv) * U.num(sc.scale, 1) + U.num(sc.offset, 0))
+    // (bound: the tag's value tried, else its init - "0.0" was shown for a tag that starts at 35)
+    const tag = this.bindTag(w, 'value'), tv = this.boundNumber(w);
+    const text = (tv !== undefined ? this.fmtValue(fmt, tv)
       : tag ? this.fmtSample(fmt) : (w.text || this.fmtSample(fmt))) + (w.unit || '');
     this.dataDisplay(el, w, U.el('span', { class: 'lv-grow lv-num', title: tag ? '{' + tag + '}' : '' }, text), !!w.input);
   },
@@ -394,7 +405,8 @@ Object.assign(Canvas, {
     if (!(max > min)) { min = 0; max = 100; }
     const angle = Math.min(360, Math.max(90, U.num(w.angle, 270))), ticks = Math.min(101, Math.max(2, Math.round(U.num(w.ticks, 21))));
     const major = Math.min(100, Math.max(1, Math.round(U.num(w.major_every, 5)))), dec = Math.min(3, Math.max(0, Math.round(U.num(w.decimals, 0))));
-    const value = w.value === undefined ? min + (max - min) / 3 : Math.min(max, Math.max(min, U.num(w.value, min)));
+    const bv = this.boundNumber(w);
+    const value = bv !== undefined ? Math.min(max, Math.max(min, bv)) : w.value === undefined ? min + (max - min) / 3 : Math.min(max, Math.max(min, U.num(w.value, min)));
     const NS = 'http://www.w3.org/2000/svg', R = 100, start = 90 + (360 - angle) / 2;
     const mk = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
     const at = (v, r) => { const a = (start + angle * (v - min) / (max - min)) * Math.PI / 180; return [R + r * Math.cos(a), R + r * Math.sin(a)]; };

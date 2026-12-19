@@ -42,6 +42,8 @@ h4 { margin: 8px 0 4px; font-size: 14px; color: var(--dim); }
 #more-menu button:hover { background: var(--bg3); border-color: transparent; }
 .inline { display: inline-flex; gap: 4px; align-items: center; }
 .inline input, .inline select { width: 80px; }
+.inline.tag-add { flex: 1; display: flex; min-width: 0; }
+.inline.tag-add > input { flex: 1; width: auto; min-width: 0; }
 
 #toolbar { display: flex; align-items: center; gap: 4px; padding: 6px 8px; background: var(--bg2); border-bottom: 1px solid var(--line); flex: none; }
 /* a button keeps its text on one line; when the window is narrow the title of the project gives way first */
@@ -301,7 +303,8 @@ select.add-event { flex: 1; }
 #toast[hidden] { display: none; }
 
 /* ---- LVGL look-alike widgets -------------------------------------------- */
-.lv { font-family: Montserrat, "Segoe UI", sans-serif; color: var(--lv-text); line-height: 1.2; }
+@font-face { font-family: "HMLMontserrat"; src: url("fonts/Montserrat-Medium-subset.ttf") format("truetype"); font-weight: 100 900; }
+.lv { font-family: var(--lv-font, "HMLMontserrat", "Segoe UI", sans-serif); color: var(--lv-text); line-height: 1.2; }
 .lv-content { position: relative; width: 100%; height: 100%; }
 .lv-screen { overflow: hidden; }
 #canvas.lv-screen { overflow: visible; }
@@ -394,12 +397,14 @@ td.missing input { background: rgba(255,152,0,.15); }
    ("Idle" and "Running": "Idleunning"). The tree lists them; a click there shows one. */
 .lv-hidden:not(.hd-selected):not(:has(.hd-selected)),
 .lv-cond-hidden:not(.hd-selected):not(:has(.hd-selected)) { opacity: 0; pointer-events: none; }
-.lv-hidden.hd-selected, .lv-cond-hidden.hd-selected { opacity: .6; }
+.lv-hidden.hd-selected, .lv-cond-hidden.hd-selected { opacity: .6; z-index: 5; }
 .lv-disabled { opacity: .4; }
 .hd-hidden-mark { position: absolute; pointer-events: none; z-index: 44; box-sizing: border-box; outline: calc(1px * var(--iz, 1)) dotted rgba(160, 170, 185, .8); }
 .lv-grow { flex: 1; }
 
-.lv.hd-selected { outline: 2px solid var(--sel) !important; outline-offset: 0; z-index: 5; }
+/* (the selected widget stays in its place of the order: raised, it hid the widgets over it and took their clicks, and
+   "Send to back" showed nothing; the handles show where it is) */
+.lv.hd-selected { outline: 2px solid var(--sel) !important; outline-offset: 0; }
 .lv.hd-selected.hd-also { outline-style: dashed !important; }
 .hd-guide { position: absolute; background: #ff4081; z-index: 50; pointer-events: none; }
 .hd-guide.v { top: 0; bottom: 0; width: 1px; }
@@ -458,7 +463,9 @@ button.arr { width: 34px; height: 28px; padding: 0; font-size: 16px; line-height
 .navlink.bad { color: #ff8a80; }
 #trial { position: fixed; z-index: 60; width: 230px; max-height: 60vh; overflow: auto; padding: 8px 10px; background: var(--bg2); border: 1px solid var(--line);
   border-radius: 6px; box-shadow: 0 6px 20px rgba(0,0,0,.45); }
-#trial .trial-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+#trial .trial-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; cursor: move; user-select: none; }
+#trial.trial-min > :not(.trial-head) { display: none; }
+#trial.trial-min .trial-head { margin-bottom: 0; }
 #trial .trial-head b { flex: 1; }
 #trial .row > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
 #trial .row > input[type=number], #trial .row > input[type=text] { width: 90px; flex: none; }

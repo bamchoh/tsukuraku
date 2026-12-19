@@ -514,6 +514,25 @@
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
+  await test('a selected panel is dragged from inside it; a click there without a drag selects the widget', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_drag_panel');
+    const idx = M.st.cur, z = M.st.zoom;
+    M.mutate(() => { M.screen().children = [{ type: 'panel', x: 40, y: 40, w: 300, h: 200, children: [{ type: 'label', text: 'BIG', align: 'center', w: 200, h: 120 }] }]; });
+    M.st.sel = [0]; M.st.more = []; App.doRefresh(); await frame();
+    let r = el('0.0').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    mouse(el('0.0'), 'mousedown', x, y); mouse(document, 'mousemove', x + 30 * z, y + 20 * z, { altKey: true }); await frame();
+    mouse(document, 'mouseup', x + 30 * z, y + 20 * z, { altKey: true }); await frame();
+    eq([M.get([0]).x, M.get([0]).y], [70, 60], 'the panel moved');
+    eq(M.get([0, 0]).x, undefined, 'the label stays centred');
+    eq(M.st.sel, [0], 'the panel stays selected');
+    r = el('0.0').getBoundingClientRect(); x = r.left + r.width / 2; y = r.top + r.height / 2;
+    mouse(el('0.0'), 'mousedown', x, y); mouse(document, 'mouseup', x, y); await frame();
+    eq(M.st.sel, [0, 0], 'a click: the label');
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
+  });
+
   await test('a bar or slider taller than wide is filled from the bottom, as on the device', async () => {
     Panels.showView('screen');
     const cur = M.st.cur;
@@ -560,6 +579,28 @@
     } finally { App.ask = ask; document.querySelector('[data-tab="widgets"]').click(); }
     M.mutate(() => { M.screen().children.pop(); });
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
+  });
+
+  await test('right-click: group widgets into a panel and ungroup it again; nothing moves on the screen', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_group');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'button', x: 40, y: 40, w: 80, h: 40 }, { type: 'label', text: 'L', align: 'bottom_right', x: -30, y: -30 }, { type: 'button', x: 200, y: 100, w: 100, h: 40 }]; });
+      M.st.sel = [0]; M.st.more = [[1], [2]]; App.doRefresh(); await frame();
+      const pos = () => [...Canvas.root.querySelectorAll('.lv')].filter(e => e.dataset.path && !e.querySelector('[data-path]')).map(e => e.getBoundingClientRect()).map(r => [Math.round(r.left), Math.round(r.top), Math.round(r.width)]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      const before = pos();
+      App.group(); App.doRefresh(); await frame();
+      eq(M.screen().children.length, 1, 'one panel');
+      eq(M.get([0]).type, 'panel');
+      eq(M.get([0]).children.length, 3, 'with the three in it');
+      eq(pos(), before, 'nothing moved');
+      App.ungroup(); App.doRefresh(); await frame();
+      eq(M.screen().children.length, 3, 'ungrouped');
+      eq(pos(), before, 'nothing moved again');
+      eq(M.selection().length, 3, 'the widgets are selected');
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
   await test('a widget pasted into a small panel is moved inside it (it was pasted at its x 600, cut and not seen)', async () => {
@@ -747,6 +788,26 @@
   });
 
   // A problem of a row far down a long table opened the page at its top: the row was not even in the document (review 5, Z12)
+  await test('a tag field with a tag the project does not have: "+" beside it makes the tag', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, toast = App.toast;
+    App.toast = () => {};
+    M.addScreen('ui_add_tag');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'button', x: 50, y: 60, w: 100, h: 40, text: 'GO', on_click: { action: 'set', tag: 'ui_new_run', value: true } }]; });
+      M.st.sel = [0]; App.doRefresh(); await frame();
+      const plus = [...document.querySelectorAll('#props .tag-add button')];
+      eq(plus.length, 1, 'one "+" beside the tag field');
+      plus[0].click(); await frame();
+      const t = M.st.project.tags.find(x => x.name === 'ui_new_run');
+      ok(t, 'the tag is made');
+      eq(t && t.type, 'bool', 'of the type its use asks for');
+      eq(document.querySelectorAll('#props .tag-add button').length, 0, 'no "+" any more');
+      M.undo();
+    } finally { App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('the problem list goes to a row of a long table: a tag, a row of a driver map - in view, its field with the cursor', async () => {
     const keep = { snap: M.snapshot(), undo: M.st.undo.slice(), redo: M.st.redo.slice(), dirty: M.st.dirty, view: Panels.view, drv: Panels.driverSel };
     try {
@@ -881,6 +942,26 @@
     eq(M.st.undo.length, 1, 'one undo step');
     M.undo();
     eq([M.st.project.tags.length, (M.st.project.drivers || []).length], [nTags, nDrv], 'undone');
+  });
+
+  await test('the canvas shows what the device starts with: the init of a bound tag, 0 unbound, a lamp off', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, tags = M.st.project.tags;
+    M.addScreen('ui_tag_values');
+    const idx = M.st.cur;
+    M.mutate(() => {
+      M.st.project.tags = (tags || []).concat([{ name: 'ui_lvl', type: 'float', init: 35 }, { name: 'ui_run', type: 'bool', init: true }]);
+      M.screen().children = [{ type: 'bar', x: 20, y: 20, w: 200, h: 20, bind: 'ui_lvl' }, { type: 'numeric_display', x: 20, y: 60, w: 120, h: 40, format: '%.1f', bind: 'ui_lvl' },
+        { type: 'bar', x: 20, y: 120, w: 200, h: 20 }, { type: 'led', x: 20, y: 160, w: 30, h: 30 }, { type: 'led', x: 80, y: 160, w: 30, h: 30, bind: 'ui_run' }];
+    });
+    M.st.sel = []; App.doRefresh(); await frame();
+    eq(el('0').querySelector('.lv-ind').style.width, '35%', 'bound bar: the init of its tag');
+    ok(/35\.0/.test(el('1').textContent), 'numeric display: ' + el('1').textContent);
+    eq(el('2').querySelector('.lv-ind').style.width, '0%', 'unbound bar: empty, as the device starts it');
+    eq(el('3').style.opacity, '0.35', 'unbound lamp: off');
+    eq(el('4').style.opacity, '', 'lamp bound to a tag that starts true: on');
+    M.mutate(() => { M.st.project.tags = tags; });
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
   await test('what changed: the menu opens it; a project outside Git says so; changes are drawn before / after with marks', async () => {
@@ -1068,6 +1149,26 @@
     const back = M.st.project.drivers[i].publish[0];
     ok(back.fields === undefined && back.const === undefined && back.ts === undefined && back.tag, 'one tag again');
     M.mutate(() => { M.st.project.drivers.splice(i, 1); }); Panels.driverSel = 0; App.doRefresh();
+  });
+
+  await test('a widget placed by a tried value follows the mouse while it is dragged, and says why it goes back', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, trial = Canvas.trial, toast = App.toast;
+    let said = '';
+    App.toast = t => { said = String(t); };
+    M.addScreen('ui_drag_tried');
+    const idx = M.st.cur, z = M.st.zoom;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'button', x: 100, y: 100, w: 80, h: 40, bind: { x: 'ui_pos' } }]; });
+      Canvas.trial = { ui_pos: 400 }; M.st.sel = [0]; App.doRefresh(); await frame();
+      const r0 = el('0').getBoundingClientRect(), x = r0.left + 10, y = r0.top + 10;
+      mouse(el('0'), 'mousedown', x, y); mouse(document, 'mousemove', x - 50 * z, y, { altKey: true }); await frame(); await frame();
+      const r1 = el('0').getBoundingClientRect();
+      ok(Math.abs(r1.left - (r0.left - 50 * z - 300 * z)) < 3, 'drawn where the mouse puts it: ' + r0.left + ' -> ' + r1.left);
+      mouse(document, 'mouseup', x - 50 * z, y, { altKey: true }); await frame();
+      eq(M.get([0]).x, 50, 'its place without a value');
+      ok(/ui_pos/.test(said), 'says the place follows the tag: ' + said);
+    } finally { Canvas.trial = trial; App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
   await test('drivers: an OPC UA client is encrypted by default; switching security off is a problem', async () => {
@@ -1468,6 +1569,24 @@
     Panels.show('widgets');
   });
 
+  await test('Try values: the panel is moved by its head and folded, and opens again where it was put', async () => {
+    Panels.showView('screen');
+    App.trialPanel(); await frame();
+    try {
+      const box = document.getElementById('trial'), head = box.querySelector('.trial-head'), q = box.getBoundingClientRect();
+      mouse(head, 'mousedown', q.left + 20, q.top + 8); mouse(document, 'mousemove', q.left - 280, q.top + 208); mouse(document, 'mouseup', q.left - 280, q.top + 208);
+      const r = box.getBoundingClientRect();
+      ok(Math.abs(r.left - (q.left - 300)) < 2 && Math.abs(r.top - (q.top + 200)) < 2, 'moved: ' + q.left + ',' + q.top + ' -> ' + r.left + ',' + r.top);
+      const fold = [...head.querySelectorAll('button')].find(b => b.textContent === '▾');
+      fold.click();
+      ok(box.classList.contains('trial-min'), 'folded');
+      App.trialPanel(); App.trialPanel(); await frame();
+      const again = document.getElementById('trial').getBoundingClientRect();
+      ok(Math.abs(again.left - r.left) < 2 && Math.abs(again.top - r.top) < 2, 'opens where it was put');
+      document.querySelector('#trial .trial-head button').click();
+    } finally { if (document.getElementById('trial')) App.trialPanel(); App.trialPos = null; App.trialMin = false; await frame(); }
+  });
+
   await test('templates: a new screen on a template shows its widgets (not selectable); the title is given in the properties', async () => {
     const $ = id => document.getElementById(id);
     const later = () => new Promise(r => setTimeout(r, 60));
@@ -1799,6 +1918,16 @@
     Panels.show('widgets');
   });
 
+  await test('Preview: the runtime draws the screen with the values tried (--check --render --set)', async () => {
+    if (!M.runPath()) { ok(true, 'no saved project'); return; }
+    const tag = ((M.st.project && M.st.project.tags) || []).find(t => (t.type === 'float' || t.type === 'int') && App.screenTags().includes(t.name));
+    if (!tag) { ok(true, 'no number tag on this screen'); return; }
+    const a = await host.preview(M.runPath(), M.screen().name, []);
+    ok(a && a.ok && /^data:image\/png;base64,/.test(a.image), 'a picture: ' + JSON.stringify(a && (a.error || a.log || '')).slice(0, 200));
+    const b = await host.preview(M.runPath(), M.screen().name, [tag.name + '=' + (Number(tag.init || 0) + 37)]);
+    ok(b && b.ok && b.image !== a.image, 'with ' + tag.name + ' tried it is another picture');
+  });
+
   await test('sound: switched on and set on the Project tab; "off" is false; switched off leaves nothing', async () => {
     Panels.show('project'); App.doRefresh();
     const field = fk => document.querySelector('[data-fk="' + fk + '"]');
@@ -1965,6 +2094,28 @@
       await c;
       eq([quits, M.st.dirty], [1, true], 'Cancel: still open, still not saved');
     } finally { host.quit = quit; host.closeAck = ack; M.st.dirty = false; App.autosave(true); }
+  });
+
+  await test('Shift / Ctrl + a rectangle on the background adds to the selection (it started a new one)', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_band_add');
+    const idx = M.st.cur;
+    M.mutate(() => { M.screen().children = [{ type: 'button', x: 40, y: 40, w: 80, h: 40 }, { type: 'button', x: 300, y: 40, w: 80, h: 40 }, { type: 'button', x: 300, y: 200, w: 80, h: 40 }]; });
+    M.st.sel = [0]; M.st.more = []; App.doRefresh(); await frame();
+    const a = el('1').getBoundingClientRect(), b = el('2').getBoundingClientRect();
+    const at = () => document.elementFromPoint(a.left - 20, a.top - 10);      // (the background, drawn again with each selection)
+    for (const mod of [{ shiftKey: true }, { ctrlKey: true }]) {
+      M.st.sel = [0]; M.st.more = []; App.selectionChanged(); await frame();
+      const bg = at();
+      mouse(bg, 'mousedown', a.left - 20, a.top - 10, mod);
+      mouse(document, 'mousemove', b.right + 10, b.bottom + 10, mod);
+      mouse(document, 'mouseup', b.right + 10, b.bottom + 10, mod); await frame();
+      eq(M.selection().map(p => p.join('.')).sort(), ['0', '1', '2'], 'added to the one selected: ' + JSON.stringify(mod));
+    }
+    mouse(at(), 'mousedown', a.left - 20, a.top - 10); mouse(document, 'mousemove', b.right + 10, b.bottom + 10); mouse(document, 'mouseup', b.right + 10, b.bottom + 10); await frame();
+    eq(M.selection().map(p => p.join('.')).sort(), ['1', '2'], 'without a key: a new selection');
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
   await test('font: the Japanese font that comes with the designer is put into the project', async () => {
@@ -2150,6 +2301,18 @@
     ok(!has('from outside 3'), 'back to the original');
   });
 
+  await test('a selected widget stays in its place of the order: the widget over it keeps its clicks', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_sel_order');
+    const idx = M.st.cur;
+    M.mutate(() => { M.screen().children = [{ type: 'panel', x: 40, y: 40, w: 300, h: 200 }, { type: 'bar', x: 100, y: 100, w: 120, h: 30 }]; });
+    M.st.sel = [0]; App.doRefresh(); await frame();
+    const r = el('1').getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    eq(hit && hit.closest('[data-path]') && hit.closest('[data-path]').dataset.path, '1', 'the bar over the selected panel');
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
+  });
+
   await test('Run: the log of the runtime is shown in the designer, Stop ends the runtime', async () => {
     const wait = async (fn, what) => { for (let i = 0; i < 200; i++) { if (fn()) return; await new Promise(r => setTimeout(r, 100)); } throw new Error('timeout: ' + what); };
     const box = document.getElementById('runlog-text'), panel = document.getElementById('runlog');
@@ -2324,6 +2487,20 @@
     ok(logo, 'the logo of the demo project is on the canvas');
     if (!logo.complete) await new Promise(r => { logo.onload = logo.onerror = r; });
     ok(logo.naturalWidth > 0, 'and it is loaded');
+  });
+
+  await test('the canvas draws texts with the font of the device: Montserrat, or the project\'s font file', async () => {
+    Panels.showView('screen');
+    App.doRefresh(); await frame();
+    const lv = Canvas.root.querySelector('.lv');
+    ok(lv && /HMLMontserrat/.test(getComputedStyle(lv).fontFamily), 'Montserrat: ' + (lv && getComputedStyle(lv).fontFamily));
+    ok(await document.fonts.load('16px HMLMontserrat').then(f => f.length > 0), 'the font file of the designer loads');
+    const p = M.st.project, f = p.font && p.font.file;
+    if (f) {
+      for (let i = 0; i < 40 && !Canvas.fontReady; i++) await new Promise(r => setTimeout(r, 50));
+      App.doRefresh(); await frame();
+      ok(/HMLProjectFont/.test(getComputedStyle(Canvas.root.querySelector('.lv')).fontFamily), 'the project font ' + f);
+    }
   });
 
   await test('security: a file dropped where the designer takes no drop does nothing; a text dragged into a field goes in; the canvas takes the palette (SEC4)', async () => {

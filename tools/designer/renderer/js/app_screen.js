@@ -95,9 +95,24 @@ Object.assign(App, {
       box.dataset.scr = String(M.st.cur);
       const names = this.screenTags();
       box.dataset.names = names.join('\n');
-      box.append(U.el('div', { class: 'trial-head' }, U.el('b', null, I18N.t('Try values')),
+      // (the head moves the panel - it covered the top right of the canvas, the widgets and handles there; ▾ folds it)
+      const head = U.el('div', { class: 'trial-head', title: I18N.t('Drag to move') }, U.el('b', null, I18N.t('Try values')),
+        U.el('button', { class: 'mini', title: I18N.t('Fold'), onclick: e => { this.trialMin = !this.trialMin; box.classList.toggle('trial-min', this.trialMin); e.target.textContent = this.trialMin ? '▸' : '▾'; } }, this.trialMin ? '▸' : '▾'),
         U.el('button', { class: 'mini', title: I18N.t('Back to the initial values'), onclick: () => { Canvas.trial = {}; fill(); Canvas.render(); } }, I18N.t('Reset')),
-        U.el('button', { class: 'mini', title: I18N.t('Close'), onclick: () => this.trialPanel() }, '×')));
+        U.el('button', { class: 'mini', title: I18N.t('Close'), onclick: () => this.trialPanel() }, '×'));
+      head.addEventListener('mousedown', e => {
+        if (e.button !== 0 || e.target.closest('button')) return;
+        e.preventDefault();
+        const q = box.getBoundingClientRect(), dx = e.clientX - q.left, dy = e.clientY - q.top;
+        const mv = ev => {
+          const x = Math.max(0, Math.min(window.innerWidth - 40, ev.clientX - dx)), y = Math.max(0, Math.min(window.innerHeight - 24, ev.clientY - dy));
+          Object.assign(box.style, { left: x + 'px', top: y + 'px', right: 'auto' }); this.trialPos = { x, y };
+        };
+        const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); };
+        document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
+      });
+      box.append(head);
+      box.classList.toggle('trial-min', !!this.trialMin);
       if (!names.length) box.append(U.el('div', { class: 'hint' }, I18N.t('No widget of this screen is bound to a tag.')));
       for (const n of names) {
         const t = tags.find(x => x.name === n) || {};
@@ -113,7 +128,8 @@ Object.assign(App, {
     fill();
     this.trialRefill = fill;
     const r = document.getElementById('canvas-wrap').getBoundingClientRect();
-    box.style.top = (r.top + 8) + 'px'; box.style.right = (window.innerWidth - r.right + 18) + 'px';
+    if (this.trialPos) Object.assign(box.style, { left: this.trialPos.x + 'px', top: this.trialPos.y + 'px' });    // (where it was put last)
+    else { box.style.top = (r.top + 8) + 'px'; box.style.right = (window.innerWidth - r.right + 18) + 'px'; }
     document.body.append(box);
     Canvas.render();
   },
@@ -235,6 +251,30 @@ Object.assign(App, {
     if (m) m.remove();
     if (this._menuOff) { document.removeEventListener('mousedown', this._menuOff); this._menuOff = null; }
   },
+  // Group / ungroup (the right-click menu): measured where the widgets are drawn, so that nothing moves
+  group() {
+    const rects = M.selection().map(p => Canvas.rect(p));
+    if (rects.some(r => !r)) return;
+    if (!M.groupSelection(rects)) this.toast('Only widgets of a panel without a layout (or of the screen) can be grouped', 3500);
+  },
+  canUngroup() {
+    const sels = M.selection(), p = sels.length === 1 ? M.get(sels[0]) : null;
+    return !!(p && sels[0].length && p.type === 'panel' && Array.isArray(p.children) && p.children.length && !p.flex && !(M.parent(sels[0]) || {}).flex);
+  },
+  ungroup() {
+    if (!this.canUngroup()) return;
+    const path = M.selection()[0], z = M.st.zoom || 1;
+    const pel = document.querySelector('#canvas [data-path="' + U.pathStr(path) + '"]'), op = pel && pel.offsetParent;
+    if (!op) return;
+    const o = op.getBoundingClientRect();
+    const rects = M.get(path).children.map((c, k) => {
+      const e = document.querySelector('#canvas [data-path="' + U.pathStr(path.concat(k)) + '"]'); if (!e) return null;
+      const r = e.getBoundingClientRect();
+      return { x: (r.left - o.left) / z - op.clientLeft, y: (r.top - o.top) / z - op.clientTop, w: e.offsetWidth, h: e.offsetHeight };
+    });
+    if (rects.some(r => !r)) return;
+    M.ungroup(path, rects);
+  },
   // (`first`: items put before the others - the canvas gives "Add a point here" on a side of a line / polygon)
   // (`at`: the point of a right click on the canvas: Paste puts the widgets there)
   widgetMenu(e, path, first, at) {
@@ -255,6 +295,9 @@ Object.assign(App, {
       M.flag(M.selected(), 'locked') ? { label: 'Unlock', disabled: none, onclick: () => M.setFlag('locked', false) } : { label: 'Lock (cannot be clicked on the canvas)', disabled: none, onclick: () => M.setFlag('locked', true) },
       M.flag(M.selected(), 'hidden') ? { label: 'Show on the canvas', disabled: none, onclick: () => M.setFlag('hidden', false) } : { label: 'Hide on the canvas (designer only)', disabled: none, onclick: () => M.setFlag('hidden', true) },
       { label: 'Show all / unlock all', disabled: !M.anyFlag('hidden') && !M.anyFlag('locked'), onclick: () => M.clearFlag() },
+      null,
+      { label: 'Group into a panel', disabled: none || !!(M.parent(M.selection()[0]) || {}).flex, onclick: () => this.group() },
+      { label: 'Ungroup', disabled: !this.canUngroup(), onclick: () => this.ungroup() },
       null,
       { label: 'Bring to front', disabled: none, onclick: () => M.orderSelection('front') },
       { label: 'Send to back', disabled: none, onclick: () => M.orderSelection('back') },

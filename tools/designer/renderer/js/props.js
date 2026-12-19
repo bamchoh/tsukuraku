@@ -99,8 +99,8 @@ const Props = {
         if (v && !names.includes(v)) s.append(U.el('option', { value: v, selected: true }, v + ' (?)'));
         return s;
       }
-      case 'tag': return U.el('input', Object.assign(attrs, { type: 'text', list: 'dl-tags', value: v === undefined ? '' : v, placeholder: 'tag',
-        onchange: e => this.setVal(obj, k, e.target.value.trim()) }));
+      case 'tag': return this.withAddTag(U.el('input', Object.assign(attrs, { type: 'text', list: 'dl-tags', value: v === undefined ? '' : v, placeholder: 'tag',
+        onchange: e => this.setVal(obj, k, e.target.value.trim()) })), v);
       case 'size': {
         // a width or a height: pixels (not below 0), "50%", "content" or "full"; anything else is not taken
         const size = s => (s === '' ? '' : /^\d+(\.\d+)?$/.test(s) ? Number(s) : /^(\d+(\.\d+)?%|content|full)$/.test(s) ? s : undefined);
@@ -359,6 +359,19 @@ const Props = {
   section(title, open, ...body) { return U.el('details', { open: open !== false, class: 'sec' }, U.el('summary', null, I18N.t(title)), U.el('div', { class: 'sec-body' }, ...body)); },
 
   // ---- panel -------------------------------------------------------------
+  // A tag field with a name the project has no tag of: "+" beside it makes the tag, of the type its uses ask for (as the
+  // problems list does). It could be made only from the problems list or the Tags tab.
+  withAddTag(input, name) {
+    const n = typeof name === 'string' ? name.trim() : '';
+    if (!n || /^sys\./.test(n) || M.tagNames().includes(n)) return input;
+    const add = U.el('button', { class: 'mini', title: I18N.f('Add tag "{0}"', n), onclick: () => {
+      const pr = M.problems().find(p => p.addTag && p.addTag.name === n);
+      const type = pr ? pr.addTag.type : 'int';
+      M.addNamedTag(n, type);
+      App.toast(I18N.f('Tag "{0}" was added ({1}). Connect it to a device in the Tags tab', n, type), 4000);
+    } }, '+');
+    return U.el('span', { class: 'inline tag-add' }, input, add);
+  },
   render() {
     const el = this.el; el.innerHTML = '';
     const path = M.st.sel, w = path ? M.get(path) : null;
@@ -637,7 +650,7 @@ const Props = {
       const kind = kindSelect(e.kind, k => { e.kind = k; commit(); });
       const tag = U.el('input', { type: 'text', list: 'dl-tags', value: cfg.tag || '', placeholder: 'tag', dataset: { fk: bfk + '.tag' }, onchange: ev => { cfg.tag = ev.target.value.trim(); commit(); } });
       const del = U.el('button', { class: 'mini danger', onclick: () => { entries.splice(i, 1); commit(); } }, '×');
-      const head = U.el('div', { class: 'row bind-head' }, kind, tag, del);
+      const head = U.el('div', { class: 'row bind-head' }, kind, this.withAddTag(tag, cfg.tag), del);
       const opt = (label, input) => U.el('div', { class: 'row sub' }, U.el('label', { title: label }, I18N.label(label)), input);
       const txt = (k, ph) => U.el('input', { type: 'text', value: cfg[k] === undefined ? '' : cfg[k], placeholder: ph || '', dataset: { fk: bfk + '.' + k },
         onchange: ev => { const s = ev.target.value; if (s === '') delete cfg[k]; else cfg[k] = s; commit(); } });

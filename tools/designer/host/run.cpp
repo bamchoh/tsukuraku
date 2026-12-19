@@ -255,26 +255,29 @@ json Host::run_stop()
 }
 
 // runs on a worker thread; resolves the promise on the UI thread
-void Host::preview_async(const std::string& id, const std::string& project, const std::string& screen)
+// The picture is the runtime's own (--check --render, as the golden renders): the tags have their init values, or the
+// values tried in the designer (--set); nothing connects to a device and nothing runs (it started the project for a
+// second, and could not show a value tried: a tag of a PLC takes none before its driver has read it).
+void Host::preview_async(const std::string& id, const std::string& project, const std::string& screen, const std::vector<std::string>& sets)
 {
     fs::path rt = runtime, proj = upath(project);
     int seq = ++preview_seq;
-    std::thread([this, id, rt, proj, screen, seq] {
+    std::thread([this, id, rt, proj, screen, seq, sets] {
         json res;
         if(rt.empty()) res = err("hml_runtime not found");
         else {
             std::error_code ec;
-            fs::path bmp = fs::temp_directory_path(ec) / ("hml_preview_" + std::to_string(seq) + ".bmp");
+            fs::path bmp = fs::temp_directory_path(ec) / ("hml_preview_" + std::to_string(seq) + ".png");
             fs::remove(bmp, ec);
-            std::vector<std::string> args{ ustr(proj), "--exit-after", "900", "--shot-at", "600," + ustr(bmp) };
-            if(!screen.empty()) { args.push_back("--screen"); args.push_back(screen); }
+            std::vector<std::string> args{ ustr(proj), "--check", "--render", screen + "," + bmp.generic_u8string() };
+            for(const std::string& s : sets) { args.push_back("--set"); args.push_back(s); }
             ProcResult pr = run_capture(rt, args, { { "SDL_VIDEODRIVER", "dummy" } }, proj.parent_path(), 15000);
             bool ok = false;
             std::string data = read_text(bmp, &ok);
             fs::remove(bmp, ec);
             if(!pr.error.empty()) res = err(pr.error);
             else if(!ok || data.empty()) res = err(pr.timed_out ? "runtime did not exit (timeout)" : "no screenshot produced (exit code " + std::to_string(pr.code) + ")");
-            else res = json{ { "ok", true }, { "image", "data:image/bmp;base64," + base64(data) } };
+            else res = json{ { "ok", true }, { "image", "data:image/png;base64," + base64(data) } };
             res["log"] = pr.output;
         }
         std::string dump = res.dump(-1, ' ', false, json::error_handler_t::replace);   // (the log of the runtime may hold bytes that are not UTF-8)

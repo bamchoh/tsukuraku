@@ -258,7 +258,7 @@ struct Host {
     json launch(const std::string& project);
     json run_log(size_t from);
     json run_stop();
-    void preview_async(const std::string& id, const std::string& project, const std::string& screen);
+    void preview_async(const std::string& id, const std::string& project, const std::string& screen, const std::vector<std::string>& sets);
     json capabilities(const std::string& project);
     // The usability check of the saved project (hml_runtime --check --usability --json; #368): its "usability" object.
     // A run that a newer one overtook answers { "stale": true } (only the newest is drawn).

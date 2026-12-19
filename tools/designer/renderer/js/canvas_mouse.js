@@ -126,6 +126,13 @@ Object.assign(Canvas, {
     }
     // Ctrl / Shift + click: several widgets (of one parent) at once
     if ((e.ctrlKey || e.shiftKey || e.metaKey) && path.length) { if (M.toggleSelect(path) === 'restarted') App.toast(I18N.t('Only widgets of one panel (or of the screen) can be selected together: a new selection'), 4000); App.selectionChanged(); e.preventDefault(); return; }
+    // Ctrl / Shift on the screen's background: a rectangle that adds to the selection (it started a new one)
+    if ((e.ctrlKey || e.shiftKey || e.metaKey) && !path.length) { this.drag = { mode: 'band', add: true, sx: e.clientX, sy: e.clientY }; e.preventDefault(); return; }
+    // A press inside the panel that is selected: a drag moves the panel (it took the widget under the mouse and knocked it
+    // out of place - a full card could be moved only by its few px of padding); a click without a drag selects that widget.
+    let inner = null;
+    { const sp = M.st.sel, one = M.selection().length === 1;
+      if (one && sp && sp.length && path.length > sp.length && U.samePath(path.slice(0, sp.length), sp) && M.isContainer(M.get(sp))) { inner = path; path = sp; } }
     // a click on one of several selected widgets keeps them selected, so that they can be dragged together
     const sels = M.selection(), together = sels.length > 1 && sels.some(p => U.samePath(p, path));
     if (!together) App.select(path);
@@ -136,12 +143,13 @@ Object.assign(Canvas, {
     // in a panel with a layout (flex) the place is its order: a drag puts it before or after the others (it did
     // nothing, and said nothing)
     if (parent && parent.flex) {
-      if (!together && !M.flag(w, 'locked')) this.drag = { mode: 'reorder', path, flex: String(parent.flex), sx: e.clientX, sy: e.clientY, moved: false };
+      if (!together && !M.flag(w, 'locked')) this.drag = { mode: 'reorder', path, inner, flex: String(parent.flex), sx: e.clientX, sy: e.clientY, moved: false };
+      else if (inner) App.select(inner);
       e.preventDefault(); return;
     }
-    if ((together ? sels : [path]).some(p => M.flag(M.get(p), 'locked'))) return;      // locked: stays where it is
+    if ((together ? sels : [path]).some(p => M.flag(M.get(p), 'locked'))) { if (inner) App.select(inner); return; }      // locked: stays where it is
     const items = (together ? sels : [path]).map(p => { const it = M.get(p); return { w: it, x0: U.num(it.x, 0), y0: U.num(it.y, 0) }; });
-    this.drag = { mode: 'move', path, w, items, together, sx: e.clientX, sy: e.clientY, pushed: false, moved: false, snap: this.snapInfo(together ? sels : [path]) };
+    this.drag = { mode: 'move', path, inner, w, items, together, sx: e.clientX, sy: e.clientY, pushed: false, moved: false, snap: this.snapInfo(together ? sels : [path]) };
     e.preventDefault();
   },
   // What a drag can snap to: the edges and centres of the other widgets in the same parent, and
@@ -313,7 +321,10 @@ Object.assign(Canvas, {
         if (M.flag(c, 'locked')) return;
         if (r.width && r.height && r.left < d.x + d.w && r.right > d.x && r.top < d.y + d.h && r.bottom > d.y) hit.push(cp.concat(i));
       });
-      if (hit.length) { M.st.sel = hit[0]; M.st.more = hit.slice(1); App.selectionChanged(); }
+      // (with Ctrl / Shift: added to what was selected, when that is of the same parent - widgets of one parent only)
+      const base = d.add ? M.selection().filter(p => p.length === cp.length + 1 && U.samePath(p.slice(0, -1), cp)) : [];
+      const all = base.concat(hit.filter(h => !base.some(b => U.samePath(b, h))));
+      if (all.length) { M.st.sel = all[0]; M.st.more = all.slice(1); App.selectionChanged(); }
       return;
     }
     if (d.mode === 'vertex') { if (d.moved) { M.fitPoints(d.w); App.refresh(); } return; }     // (the box takes the points in)
@@ -321,7 +332,10 @@ Object.assign(Canvas, {
     if (d.dropEl) d.dropEl.classList.remove('hd-drop');
     if (d.tip) { d.tip.remove(); d.tip = null; }
     if (d.mode === 'move' && d.moved && d.drop) this.dropInto(d);
+    if (d.mode === 'move' && d.moved && d.triedPlace)
+      App.toast(I18N.f('Its place follows the tag "{0}" while values are tried: the drag moved its place for when the tag has no value', d.triedPlace), 5000);
     if (d.moved) App.refresh();
+    else if (d.inner) App.select(d.inner);            // a click inside the selected panel: the widget there
     else if (d.together) App.select(d.path);          // a plain click on one of several: just that one
   },
   // Reordering in a flex panel: the place among the others the pointer is at (along the row or the column), shown as
@@ -354,7 +368,7 @@ Object.assign(Canvas, {
   },
   reorderUp(d) {
     if (d.line) d.line.remove();
-    if (!d.moved) return;
+    if (!d.moved) { if (d.inner) App.select(d.inner); return; }
     const me = d.path[d.path.length - 1];
     if (d.out) { App.toast(I18N.t('A widget in a panel with a layout keeps to it: take it out with ⇤ above the tree, or drag it in the tree'), 4500); return; }
     if (d.to !== null && d.to !== undefined && d.to !== me) { M.moveWidget(d.path, d.to - me); App.refresh(); }
