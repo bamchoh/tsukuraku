@@ -4611,3 +4611,16 @@ test('a set value is kept as its tag takes it; what the tag cannot hold is a pro
   M.mutate(() => { M.screen().children = [{ type: 'button', on_click: [{ action: 'set', tag: 'sp', value: 'abc' }, { action: 'set', tag: 'run', value: 'maybe' }, { action: 'set', tag: 'run', value: 'false' }, { action: 'set', tag: 'sp', value: '3' }] }]; });
   deq(M.problems().map(p => p.text).filter(x => /^set: /.test(x)), ['set: "abc" is not a number ("sp" is float)', 'set: "maybe" is not true or false ("run" is bool)']);
 });
+
+test('M.duplicateSelection: after Undo the next duplicate is not placed by the undone one', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.mutate(() => { M.screen().children = [{ type: 'button', x: 10, y: 10, w: 50, h: 30 }, { type: 'label', x: 600, y: 400, w: 50, h: 20 }]; });
+  M.st.sel = [0]; M.st.more = [];
+  M.duplicateSelection();
+  M.undo();
+  M.st.sel = [1]; M.st.more = [];
+  M.duplicateSelection();
+  const c = M.get(M.st.sel);
+  deq([c.type, c.x, c.y], ['label', 610, 410]);
+});
