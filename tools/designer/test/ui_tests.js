@@ -4620,6 +4620,21 @@
     } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
+  await test('Ctrl+Shift+D on a widget with no tag says it was a plain duplicate', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, toast = App.toast, said = [];
+    App.toast = m => { said.push(m); };
+    M.addScreen('ui_dup_no_tag');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'label', x: 10, y: 10, w: 60, h: 20, text: 'A' }]; });
+      M.st.sel = [0]; M.st.more = []; App.doRefresh(); await frame();
+      App.duplicateNext(); await frame();
+      eq(M.screen().children.length, 2, 'duplicated');
+      eq(said, [I18N.t('Duplicated: no tag in it to number')], 'said so');
+    } finally { App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('Ctrl+Shift+D with nothing selected says nothing', async () => {
     const toast = App.toast, said = [], sel = M.st.sel, more = M.st.more;
     App.toast = m => { said.push(m); };
