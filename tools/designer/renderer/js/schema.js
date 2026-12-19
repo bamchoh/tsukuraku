@@ -212,7 +212,9 @@ const SCHEMA = {
   // takes these keys, a screen file those of screenKeys; typeExtraKeys: what a type takes that is edited only as
   // JSON. A key that is none of them is ignored by the runtime: the designer's problems list and `hml_runtime --check`
   // (src/check_schema.inc, made from this file) say so.
-  widgetKeys: ['type', 'name', 'children', 'bind', 'labels', 'checked', 'checkable', 'animate', 'held_feedback', 'usability'],
+  // (designer: the designer's own marks - locked, hidden, group - that the runtime passes over; a group is a plain
+  // panel to it. Not a problem: every group was one)
+  widgetKeys: ['type', 'name', 'children', 'bind', 'labels', 'checked', 'checkable', 'animate', 'held_feedback', 'usability', 'designer'],
   screenKeys: ['name', 'children', 'popup', 'dim', 'template', 'template_args'],
   typeExtraKeys: {},
   // ---- Every key the runtime reads in project.json, place by place: THE table of `hml_runtime --check` for misspelled
