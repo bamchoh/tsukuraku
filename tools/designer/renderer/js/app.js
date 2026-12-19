@@ -221,6 +221,9 @@ const App = {
     const saved = (await host.settings()) || {};
     I18N.init(saved.lang);
     this.recent = Array.isArray(saved.recent) ? saved.recent.filter(p => typeof p === 'string') : [];
+    this.recentTitles = {};
+    if (saved.recentTitles && typeof saved.recentTitles === 'object')
+      for (const p of this.recent) if (typeof saved.recentTitles[p] === 'string') this.recentTitles[p] = saved.recentTitles[p].slice(0, 200);
     // (what the settings file holds is cleaned like a library from outside: somebody may have edited it)
     this.library = M.libraryImport(JSON.stringify(Array.isArray(saved.library) ? saved.library : []), []).parts;
     const langSel = q('sel-lang');

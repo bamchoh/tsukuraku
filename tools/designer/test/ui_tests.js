@@ -4780,6 +4780,24 @@
     } finally { if (document.getElementById('trial')) App.trialPanel(); M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
+  await test('Recent projects show the title of a project, else its folder', async () => {
+    const recent = App.recent.slice(), titles = Object.assign({}, App.recentTitles), title = M.st.project.title;
+    try {
+      App.recent = ['C:/x/plain/project.json'];
+      App.recentTitles = {};
+      M.st.project.title = 'ポンプ場';
+      App.remember('C:/x/pump/project.json');
+      App.recentDialog(); await frame();
+      const names = [...document.querySelectorAll('#modal .recent .item')].map(r => r.firstChild.textContent);
+      eq(names, ['ポンプ場', 'plain'], 'the title of the one remembered with it, the folder of the other');
+      const saved = await host.settings();
+      eq(saved.recentTitles && saved.recentTitles['C:/x/pump/project.json'], 'ポンプ場', 'kept in the settings');
+      await realKey('Escape');
+    } finally {
+      M.st.project.title = title; App.recent = recent; App.recentTitles = titles;
+      await host.settings({ recent, recentTitles: titles });
+    }
+  });
   await test('Ctrl + wheel zooms by the steps of + / -; small deltas add up to one step', async () => {
     Panels.showView('screen');
     const z0 = M.st.zoom, wrap = document.getElementById('canvas-wrap'), r = wrap.getBoundingClientRect();
