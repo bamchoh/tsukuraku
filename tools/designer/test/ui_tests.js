@@ -1631,6 +1631,17 @@
     M.st.project.users = users; delete M.st.project.alarms.ack_level;
   });
 
+  await test('Try values follows a change of the language', async () => {
+    Panels.showView('screen');
+    const sel = document.getElementById('lang-sel') || [...document.querySelectorAll('select')].find(x => [...x.options].some(o => o.value === 'en') && [...x.options].some(o => o.value === 'ja'));
+    const was = sel.value;
+    App.trialPanel(); await frame();
+    try {
+      sel.value = 'en'; sel.dispatchEvent(new Event('change')); await frame();
+      eq(document.querySelector('#trial .trial-head b').textContent, 'Try values', 'in English');
+    } finally { sel.value = was; sel.dispatchEvent(new Event('change')); await frame(); App.trialPanel(); await frame(); }
+  });
+
   await test('trend: in the palette, group chosen from the data log, preview with the legend', async () => {
     ok([...document.querySelectorAll('#tab-widgets button.pal')].some(b => /トレンド/.test(b.textContent)), 'palette');
     App.addWidget('trend'); await frame();
