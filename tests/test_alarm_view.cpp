@@ -7,6 +7,7 @@
 #include "lvgl_fixture.hpp"
 #include "operation_log.hpp"
 #include "project.hpp"
+#include "system_i18n.hpp"
 #include "texts.hpp"
 #include "users.hpp"
 #include "temp_dir.hpp"
@@ -688,4 +689,19 @@ TEST_CASE("alarms: \"acknowledge all\" in a flood walks the alarms once and coun
     CHECK(alarms().counted() == again);
     CHECK(alarms().generation() == gen2);
     alarms().clear();
+}
+
+TEST_CASE("alarm widgets: their own words in the language of the system screens, the project's labels over them")
+{
+    Runtime rt;
+    set_system_language("ja");
+    lv_obj_t* s = show("words", J(R"~([ { "type": "alarm_banner", "w": 400 },
+                                       { "type": "alarm_banner", "w": 400, "labels": { "idle": "OK" } } ])~"));
+    rt.advance(300);
+    CHECK(std::string(lv_label_get_text(lv_obj_get_child(lv_obj_get_child(s, 0), 0))) == "アラームなし");
+    CHECK(std::string(lv_label_get_text(lv_obj_get_child(lv_obj_get_child(s, 1), 0))) == "OK");
+    set_system_language("en");
+    lv_obj_t* s2 = show("words_en", J(R"~([ { "type": "alarm_banner", "w": 400 } ])~"));
+    rt.advance(300);
+    CHECK(std::string(lv_label_get_text(lv_obj_get_child(lv_obj_get_child(s2, 0), 0))) == "No alarms");
 }
