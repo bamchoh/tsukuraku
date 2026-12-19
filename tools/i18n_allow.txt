@@ -7,11 +7,9 @@
 /place/in/message
 /ts
 D100 / CIO10 / W0.00 / H5 / E0_100 / T1
-DB1.DBB0-DB1.DBB99, MB0-MB19, DB5
 DB1.DBX0.0 / DB1.DBW4 / DB1.DBD6 / MW10 / I0.0 / QB0
 JSON: 
 OK
-Setpoint, Recipe, HMI_*
 Tank_Level / Program:Main.Count / Line.Speed / Values[3] / Flags.5
 Value
 [{project}] {alarm.severity}: {alarm.message}
@@ -22,7 +20,6 @@ assets/fonts/NotoSansJP-subset.otf
 assets/img.png
 click
 hmi@example.com
-holding:100-199, coil:0-15
 https://files.example.com/hml/
 mail
 ns=2;s=Temp / nsu=urn:...;i=5
