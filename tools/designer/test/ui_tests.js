@@ -2191,6 +2191,13 @@
     } finally { b.classList.toggle('unsaved', was); }
   });
 
+  await test('Ctrl+Shift+D with nothing selected says nothing', async () => {
+    const toast = App.toast, said = [], sel = M.st.sel, more = M.st.more;
+    App.toast = m => { said.push(m); };
+    try { M.st.sel = []; M.st.more = []; App.duplicateNext(); eq(said, [], 'no toast'); }
+    finally { App.toast = toast; M.st.sel = sel; M.st.more = more; App.doRefresh(); await frame(); }
+  });
+
   await test('transfers: added and edited on the Project tab; the tags are picked from the list; a ring is a problem', async () => {
     Panels.show('project'); App.doRefresh();
     const field = fk => document.querySelector('[data-fk="' + fk + '"]');
