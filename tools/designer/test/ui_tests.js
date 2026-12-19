@@ -2187,6 +2187,23 @@
     Panels.show('widgets');
   });
 
+  await test('Japanese: alarm severities and conditions, write_on, system tag notes, the bar named as in the palette', async () => {
+    if (I18N.lang !== 'ja') { ok(true, 'not in Japanese'); return; }
+    eq(I18N.value('warning'), '警告  (warning)', 'severity');
+    eq(I18N.value('release'), '指を離したとき  (release)', 'write_on');
+    const o = [...document.querySelectorAll('#dl-tags option')].find(x => x.value === 'sys.screen');
+    ok(o && /システム/.test(o.label), 'system tag note: ' + (o && o.label));
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_ja_words');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'bar', x: 10, y: 10, w: 100, h: 20 }]; });
+      M.st.sel = [0]; App.doRefresh(); await frame();
+      ok(document.getElementById('status-text').textContent.includes(Tree.typeName('bar')), 'the status names the bar as the palette does');
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('schedules: added and edited on the Project tab; a wrong time is a problem', async () => {
     Panels.show('project'); App.doRefresh();
     const field = fk => document.querySelector('[data-fk="' + fk + '"]');

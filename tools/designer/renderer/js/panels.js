@@ -78,11 +78,13 @@ const Panels = {
     this.renderView();
     // The suggestions of every tag field: built again only when the tags changed. (Rebuilt on every refresh, with
     // 2000 tags and the inputs that use the list, each edit froze the designer for about 2 s.)
-    const choices = M.tagChoices(), key = choices.map(t => t.name + '' + (t.note || '')).join('');
+    const choices = M.tagChoices(), key = I18N.lang + choices.map(t => t.name + '' + (t.note || '')).join('');
     if (key !== this.dlKey) {
       this.dlKey = key;
       const dl = document.getElementById('dl-tags'), frag = document.createDocumentFragment();
-      for (const t of choices) frag.append(U.el('option', { value: t.name, label: t.note }));
+      // (the notes of the system tags in the language of the designer)
+      const note = n => n ? n.replace('(system)', I18N.t('(system)')).replace(/ (values are simulated|s since the screen was touched|the screen shown)$/, (m, d) => ' ' + I18N.t(d)) : n;
+      for (const t of choices) frag.append(U.el('option', { value: t.name, label: note(t.note) }));
       dl.replaceChildren(frag);
     }
   },

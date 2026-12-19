@@ -27,7 +27,7 @@ Object.assign(I18N.TEXT_JA, {
 
   // ---- property panel
   'drag to resize': 'ドラッグでサイズ変更', 'px / 50% / content': 'px / 50% / content', '#rrggbb / red': '#rrggbb / red', 'value or {tag}': '値 または {タグ}',
-  '+ bind': '+ 連動を追加', 'type a tag name, or choose one': 'タグ名を入力するか選ぶ', 'Drag to change the height (double-click: back to the default)': 'ドラッグで高さを変える（ダブルクリックで元に戻す）', 'Its place follows the tag "{0}" while values are tried: the drag moved its place for when the tag has no value': '値を試している間、この部品の位置はタグ「{0}」に従います。ドラッグで変えたのは、タグに値がないときの位置です', 'choose a tag': 'タグを選ぶ', '+ add event…': '+ イベントを追加…', '+ action': '+ 動作を追加', 'remove event': 'イベントを削除', '+ map entry': '+ 対応を追加',
+  '+ bind': '+ 連動を追加', '(system)': '（システム）', 'values are simulated': '値を模擬している', 's since the screen was touched': '画面に最後に触れてからの秒数', 'the screen shown': '表示中の画面', 'type a tag name, or choose one': 'タグ名を入力するか選ぶ', 'Drag to change the height (double-click: back to the default)': 'ドラッグで高さを変える（ダブルクリックで元に戻す）', 'Its place follows the tag "{0}" while values are tried: the drag moved its place for when the tag has no value': '値を試している間、この部品の位置はタグ「{0}」に従います。ドラッグで変えたのは、タグに値がないときの位置です', 'choose a tag': 'タグを選ぶ', '+ add event…': '+ イベントを追加…', '+ action': '+ 動作を追加', 'remove event': 'イベントを削除', '+ map entry': '+ 対応を追加',
   'map value → color': '値 → 色の対応', '+ series': '+ 系列を追加', 'series (tag / color / scale)': '系列（タグ / 色 / 倍率）', 'x,y per line': '1 行に x,y',
   'choose a PNG (copied into the project)': 'PNG を選ぶ（プロジェクトにコピーされます）', 'tag': 'タグ', 'type here': 'ここに入力',
   'minimum user level to open this screen (0 / empty = everybody); the login screen is shown first. Needs users (Users tab)':
@@ -463,6 +463,8 @@ Object.assign(I18N.KEYS_JA, { endpoint: 'エンドポイント', security: 'セ�
   application_uri: 'アプリケーション URI', publish_ms: '更新の間隔 (ms)', node: 'ノード' });
 Object.assign(I18N.VALUES_JA, { sign_encrypt: '署名と暗号化', sign: '署名のみ' });
 // conditions (bind, alarms): the sign and the words; the key stays in parentheses
+// (the alarms' severities and conditions, a slider's write_on: shown in English in the Japanese designer)
+Object.assign(I18N.VALUES_JA, { warning: '警告', critical: '重大', info: '情報', true: 'オン（0 以外）', false: 'オフ（0）', release: '指を離したとき', change: '変化したとき' });
 Object.assign(I18N.VALUES_JA, { eq: '＝ 等しい', ne: '≠ 等しくない', gt: '＞ より大きい', lt: '＜ より小さい', ge: '≧ 以上', le: '≦ 以下' });
 Object.assign(I18N.TEXT_JA, { '(truthy)': '(オンのとき)' });
 Object.assign(I18N.TEXT_JA, {
