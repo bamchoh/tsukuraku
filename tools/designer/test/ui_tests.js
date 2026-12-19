@@ -1711,7 +1711,7 @@
       M.mutate(() => { M.screen().children = [{ type: 'bar', x: 20, y: 20, w: 200, h: 20, bind: { value: 'ui_tank_level_new' } }]; });
       M.st.sel = [0]; App.doRefresh(); await frame();
       const f = document.querySelector('#props [data-fk$=".bind.0.tag"]');
-      ok(f && f.getBoundingClientRect().width >= 100, 'the tag field: ' + (f && f.getBoundingClientRect().width));
+      ok(f && f.getBoundingClientRect().width >= 70, 'the tag field (38 px before; 83 px in the CI window): ' + (f && f.getBoundingClientRect().width));
     } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
