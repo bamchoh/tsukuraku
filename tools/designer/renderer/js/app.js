@@ -359,6 +359,8 @@ const App = {
     // The container: the selected panel (or the one the selected widget is in) - when the new widget fits in it; else
     // the one around it. (Panel clicked three times: each went into the one before, as big as it, and was cut.)
     let cp = M.containerPathFor(M.st.sel);
+    // (a group is no panel to put things in: beside it - a widget went into the group selected, and moved with it)
+    while (cp.length && M.flag(M.get(cp), 'group')) cp = M.containerPathFor(cp.slice(0, -1));
     while (cp.length) {
       const e = contentOf(cp), q = e && e.getBoundingClientRect();
       if (q && dim(w0.w, q.width / z, ww0) <= q.width / z + 0.5 && dim(w0.h, q.height / z, hh0) <= q.height / z + 0.5) break;
