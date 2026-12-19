@@ -23,6 +23,7 @@ Values that move by themselves (a demo, screens without a device) are `simulatio
 | `heartbeat_tag` | tag name | an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat |
 | `heartbeat_ms` | number — default 1000 ms · 100 .. 60000 ms, a whole number | how often the heartbeat counts up |
 | `send_wait_ms` | number — default 0 ms · 0 .. 1000 ms, a whole number | a wait after each answer before the next request (0 = none) - for a device or an RS-485 converter that misses a request sent right after its answer |
+| `read_max` | number — default 1 · 1 .. 125, a whole number | the most registers one read asks for (1 = one item a request, as before). More: items whose addresses touch are read together (a gap is never read) - fewer requests, faster with many items. A unit that refuses or does not answer a longer request is read item by item again (said in the system log) |
 | `write_ranges` | array of texts | only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map) |
 | `default_swap_words` | true / false | the device sends the LOW word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json) |
 
@@ -58,6 +59,7 @@ Values that move by themselves (a demo, screens without a device) are `simulatio
 | `heartbeat_tag` | tag name | an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat |
 | `heartbeat_ms` | number — default 1000 ms · 100 .. 60000 ms, a whole number | how often the heartbeat counts up |
 | `send_wait_ms` | number — default 0 ms · 0 .. 1000 ms, a whole number | a wait after each answer before the next request (0 = none) - for a device or an RS-485 converter that misses a request sent right after its answer |
+| `read_max` | number — default 1 · 1 .. 125, a whole number | the most registers one read asks for (1 = one item a request, as before). More: items whose addresses touch are read together (a gap is never read) - fewer requests, faster with many items. A unit that refuses or does not answer a longer request is read item by item again (said in the system log) |
 | `write_ranges` | array of texts | only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map) |
 | `default_swap_words` | true / false | the device sends the LOW word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json) |
 | `host` | text | serial gateway: its address (only without device) |
@@ -95,6 +97,7 @@ Values that move by themselves (a demo, screens without a device) are `simulatio
 | `heartbeat_tag` | tag name | an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat |
 | `heartbeat_ms` | number — default 1000 ms · 100 .. 60000 ms, a whole number | how often the heartbeat counts up |
 | `send_wait_ms` | number — default 0 ms · 0 .. 1000 ms, a whole number | a wait after each answer before the next request (0 = none) - for a device or an RS-485 converter that misses a request sent right after its answer |
+| `read_max` | number — default 1 · 1 .. 125, a whole number | the most registers one read asks for (1 = one item a request, as before). More: items whose addresses touch are read together (a gap is never read) - fewer requests, faster with many items. A unit that refuses or does not answer a longer request is read item by item again (said in the system log) |
 | `write_ranges` | array of texts | only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map) |
 | `default_swap_words` | true / false | the device sends the LOW word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json) |
 | `host` | text | serial gateway: its address (only without device) |

@@ -44,6 +44,7 @@ const DriverNumberRange* driver_number_range(const std::string& type, const std:
         { "modbus", "baud", { 50, 4000000, true } },
         { "modbus", "data_bits", { 7, 8, true } },
         { "modbus", "stop_bits", { 1, 2, true } },
+        { "modbus", "read_max", { 1, 125, true } },        // (registers a read may ask for: 125 is what one Modbus read can)
         // addresses
         { "", "port", { 1, 65535, true, true } },
         { "slmp", "local_port", { 1, 65535, true, true } },       // (this side's UDP port: #715)

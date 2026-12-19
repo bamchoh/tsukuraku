@@ -1738,3 +1738,6 @@ Object.assign(I18N.TEXT_JA, { 'put right after the number as it is written: " rp
 Object.assign(I18N.TEXT_JA, { 'The last project could not be opened: {0}': '前回のプロジェクトを開けませんでした: {0}' });
 Object.assign(I18N.KEYS_JA, { connected: '割り付け' });
 Object.assign(I18N.TEXT_JA, { 'Open the driver': 'ドライバーを開く', 'Not connected to a device: a value of the HMI only': '機器に割り付けていない（HMI の中だけの値）' });
+Object.assign(I18N.TEXT_JA, { 'the most registers one read asks for (1 = one item a request, as before). More: items whose addresses touch are read together (a gap is never read) - fewer requests, faster with many items. A unit that refuses or does not answer a longer request is read item by item again (said in the system log)':
+  '1 回の読み出しで求めるレジスタ数の上限（1 = これまでどおり 1 行に 1 要求）。2 以上: アドレスが続く行をまとめて読む（間のあいたアドレスは読まない）。要求が減り、行が多いときに速くなる。長い要求を断る・答えないユニットは 1 行ずつに戻る（システムログに出る）' });
+Object.assign(I18N.KEYS_JA, { read_max: 'まとめ読みの上限' });
