@@ -714,6 +714,11 @@
       await frame();
       const a = M.screen().children.find(w => w.text === 'A');
       eq([a.x, a.y], [50, 60], 'A where it was drawn');
+      // a widget hidden in the designer is not drawn: no place to keep (a box of zeros put it at -300)
+      const d = M.screen().children.findIndex(w => w.text === 'C');
+      M.mutate(() => { M.screen().children[d].designer = { hidden: true }; });
+      M.st.sel = []; M.st.more = []; App.doRefresh(); await frame();
+      eq(App.drawnIn([d], []), undefined, 'hidden: no place');
     } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 

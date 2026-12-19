@@ -605,7 +605,9 @@ const App = {
   drawnIn(path, into) {
     const el = document.querySelector('#canvas [data-path="' + U.pathStr(path) + '"]');
     const box = into.length ? document.querySelector('#canvas [data-path="' + U.pathStr(into) + '"] > .lv-content') : document.querySelector('#canvas > .lv-content');
-    if (!el || !box) return undefined;
+    // (not drawn - hidden in the designer, or in a panel that is - or moved by a value tried: no place to keep, x / y
+    // are left as they are; a box of zeros wrote -300)
+    if (!el || !box || !el.getClientRects().length || !box.getClientRects().length || Canvas.trial) return undefined;
     const a = el.getBoundingClientRect(), b = box.getBoundingClientRect(), z = M.st.zoom || 1;
     return { x: (a.left - b.left) / z, y: (a.top - b.top) / z };
   },
