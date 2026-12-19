@@ -1706,7 +1706,7 @@ Object.assign(I18N.TEXT_JA, {
   '{0} more: narrow the filter to see them': 'ほかに {0} 件あります。絞り込むと表示されます',
   '{0} row(s) in {1}': '{1} に {0} 行',
   'Delete the driver "{0}" with its {1} row(s)?': 'ドライバー「{0}」を、その {1} 行ごと削除しますか？',
-  '{0} steps': '手順 {0}',
+  '{0} steps': '手順（{0} 件）',
   '(all)': '（すべて）',
   'Lua, e.g.  tag.count = tag.count + 1': 'Lua。例:  tag.count = tag.count + 1',
   'name is empty or already used': '名前が空か、すでに使われています',
