@@ -146,7 +146,7 @@ button.pal[hidden] { display: none; }
 /* a screen in the list: its name, and under it the file - the same for every screen */
 .list .item .scr-name { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
 .list .item .scr-name > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#tab-screens .item:not(:hover):not(.sel):not(:focus-within) > button { display: none; }   /* (room for the name; shown on the row pointed at) */
+#tab-screens .item:not(.sel):not(:focus-within) > button { display: none; }   /* (room for the name; on the open screen's row only - shown on the row pointed at, a click to open a screen hit "duplicate") */
 .scr-thumb { position: relative; flex: none; overflow: hidden; border: 1px solid var(--line); border-radius: 3px; pointer-events: none; background: #000; }
 .scr-thumb .lv-root { pointer-events: none; }
 .list .item .scr-name > .dim { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -275,7 +275,10 @@ select.add-event { flex: 1; }
 #modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 50; }
 #modal[hidden] { display: none; }
 #modal-box { background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; min-width: 360px; max-width: 92vw; max-height: 92vh; display: flex; flex-direction: column; box-shadow: 0 10px 40px #000; }
-#b-save.unsaved::after { content: ' ●'; color: var(--sel); }
+/* (the room of the mark is always there: it made the button wider when something changed, the toolbar wrapped and Run
+   jumped to the next line - a click meant for Deploy hit it) */
+#b-save::after { content: ' ●'; visibility: hidden; }
+#b-save.unsaved::after { visibility: visible; color: var(--sel); }
 #modal-box:focus { outline: none; }
 #modal-buttons button:focus { outline: 2px solid var(--fg, #fff); outline-offset: 2px; }   /* (the button Enter presses) */
 #modal-title { padding: 10px 14px; font-weight: 600; border-bottom: 1px solid var(--line); }
@@ -414,6 +417,7 @@ td.missing input { background: rgba(255,152,0,.15); }
 .hd-guide { position: absolute; background: #ff4081; z-index: 50; pointer-events: none; }
 .hd-guide.v { top: 0; bottom: 0; width: 1px; }
 .hd-guide.h { left: 0; right: 0; height: 1px; }
+.hd-snap-to { position: absolute; outline: 1px dashed #ff4081; z-index: 50; pointer-events: none; }
 .recent .item { padding: 6px 8px; border-bottom: 1px solid var(--line); cursor: pointer; }
 .recent .item:hover { background: var(--bg3); }
 .recent .where { color: var(--dim); font-size: 12px; }
@@ -618,3 +622,9 @@ table.cells td input { width: 100%; min-width: 90px; box-sizing: border-box; }
 #canvas-wrap.hd-operate .hd-handles { display: none; }   /* (the handles covered a knob, a small lamp) */
 #trial .trial-head button.on { background: var(--sel); color: #000; }
 .props-head .type-sel { font-weight: bold; max-width: 60%; }
+/* the alarms: the table first, the settings folded under it; fields wide enough to read */
+.log-more { margin: 10px 0; }
+.log-more > summary { cursor: pointer; color: var(--dim); margin-bottom: 6px; }
+.alarm-items input[data-fk$=".name"] { min-width: 110px; }
+.alarm-items input[data-fk$=".value"] { min-width: 60px; }
+.alarm-items input[data-fk$=".message"] { min-width: 180px; }

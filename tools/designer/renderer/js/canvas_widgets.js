@@ -334,9 +334,28 @@ Object.assign(Canvas, {
   // ---- alarms: drawn with the project's own alarm definitions as samples
   ALARM_COLORS: { critical: '#f44336', error: '#f44336', alarm: '#f44336', warning: '#ffa000', info: '#2196f3' },
   alarmColor(sev) { return this.ALARM_COLORS[String(sev || '').toLowerCase()] || '#9e9e9e'; },
+  // (while values are tried: the alarms whose condition holds with them - none, none shown; it showed a sample always,
+  // and a tank level tried at 95 changed nothing)
   alarmSamples() {
     const items = ((M.st.project && M.st.project.alarms && M.st.project.alarms.items) || []).filter(a => a && a.name);
+    if (this.trial) return items.filter(a => this.alarmOn(a));
     return items.length ? items : [{ name: 'sample', message: 'Sample alarm', severity: 'warning' }];
+  },
+  // the condition of an alarm with the values tried (else the initial ones)
+  alarmOn(a) {
+    if (!a || typeof a.tag !== 'string' || !a.tag) return false;
+    const v = this.tagInit(a.tag), num = x => typeof x === 'boolean' ? (x ? 1 : 0) : Number(x);
+    const truthy = x => x === true || (typeof x === 'string' ? !['', '0', 'false'].includes(x.trim().toLowerCase()) : num(x) !== 0 && x !== undefined && x !== null);
+    const c = a.condition || 'true';
+    if (c === 'true') return truthy(v);
+    if (c === 'false') return !truthy(v);
+    const r = a.value_tag ? this.tagInit(a.value_tag) : a.value;
+    if (r === undefined || r === '') return false;
+    const x = num(v), y = num(r);
+    if (c === 'eq') return String(v) === String(r) || x === y;
+    if (c === 'ne') return !(String(v) === String(r) || x === y);
+    if (!isFinite(x) || !isFinite(y)) return false;
+    return c === 'gt' ? x > y : c === 'lt' ? x < y : c === 'ge' ? x >= y : c === 'le' ? x <= y : false;
   },
   // the frame, the grid, the numbers at the ends of the axes and a sample curve per series
   w_xy_chart(el, w) {
@@ -541,7 +560,9 @@ Object.assign(Canvas, {
       U.el('span', { class: 'lv-al-btn' }, '▶'), w.severity ? null : U.el('span', { class: 'lv-al-dd' }, (lab.all || 'All') + ' ▾')));
   },
   w_alarm_banner(el, w) {
-    const a = this.alarmSamples()[0], c = this.alarmColor(a.severity || 'warning');
+    const a = this.alarmSamples()[0];
+    if (!a) { el.append(U.el('span', { class: 'lv-grow' }, (w.labels && w.labels.idle) || 'No alarms')); return; }    // (no alarm with the values tried: as the device)
+    const c = this.alarmColor(a.severity || 'warning');
     el.style.background = c;
     el.append(U.el('span', { class: 'lv-grow' }, '⚠ 10:00:12  ' + String(M.resolveText(a.message || a.name)) + (this.alarmSamples().length > 1 ? '  (+' + (this.alarmSamples().length - 1) + ')' : '')));
   },
