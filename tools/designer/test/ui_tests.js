@@ -1581,6 +1581,22 @@
     } finally { if (document.getElementById('trial')) App.trialPanel(); M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
+  await test('a new click event does not pick a tag to write (it wrote 0 to the first tag of the project)', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_new_event');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'slider', x: 20, y: 20, w: 100, h: 20 }]; });
+      M.st.sel = [0]; App.doRefresh(); await frame();
+      const sel = document.querySelector('#props select.add-event');
+      sel.value = 'on_click'; sel.dispatchEvent(new Event('change', { bubbles: true })); await frame();
+      const a = M.get([0]).on_click[0];
+      eq(a.tag, '', 'no tag chosen for the user');
+      if (document.querySelector('.act-pick, .hd-pop')) key('Escape');
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('alarm summary: in the palette, the alarms of the project with counts, times and bars; order and texts', async () => {
     const pal = [...document.querySelectorAll('#tab-widgets button.pal')].map(b => b.textContent);
     ok(pal.some(t => /アラーム集計/.test(t)), 'palette: ' + pal.join(','));
@@ -1631,6 +1647,18 @@
     M.st.project.users = users; delete M.st.project.alarms.ack_level;
   });
 
+  await test('Try values lists the tags the buttons of the screen write, too', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_trial_written');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'button', x: 20, y: 20, w: 100, h: 40, text: 'RUN', on_click: { action: 'set', tag: 'ui_pump_run', value: true } }]; });
+      App.doRefresh(); await frame();
+      eq(App.screenTags(), ['ui_pump_run'], 'the tag the button sets');
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('trend: in the palette, group chosen from the data log, preview with the legend', async () => {
     ok([...document.querySelectorAll('#tab-widgets button.pal')].some(b => /トレンド/.test(b.textContent)), 'palette');
     App.addWidget('trend'); await frame();
@@ -1658,6 +1686,24 @@
     M.selectScreen(0); App.doRefresh();
     M.mutate(() => { M.screen().children[0].on_click = { action: 'popup', screen: 'main' }; }); App.doRefresh();
     ok(App.problems.some(p => /is not a popup/.test(p.text)), 'popup to a normal screen is a problem');
+  });
+
+  await test('alarm banner with Try values: the alarms whose condition holds with the values tried', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, keep = JSON.stringify(M.st.project.alarms || null);
+    M.addScreen('ui_alarm_trial');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.st.project.alarms = { items: [{ name: 'hi_level', tag: 'ui_level', condition: 'gt', value: 90, message: 'LEVEL HIGH', severity: 'critical' }] };
+        M.screen().children = [{ type: 'alarm_banner', x: 0, y: 0, w: 400, h: 36 }]; });
+      App.doRefresh(); await frame();
+      App.trialPanel(); await frame();
+      ok(!/LEVEL HIGH/.test(el('0').textContent), 'at the initial value: no alarm (' + el('0').textContent + ')');
+      Canvas.trial.ui_level = 95; Canvas.render(); await frame();
+      ok(/LEVEL HIGH/.test(el('0').textContent), 'at 95: the alarm');
+    } finally { if (document.getElementById('trial')) App.trialPanel();
+      M.mutate(() => { if (keep === 'null') delete M.st.project.alarms; else M.st.project.alarms = JSON.parse(keep); });
+      M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
   await test('texts: the canvas shows @id in the preview language; the Texts page edits them', async () => {
@@ -1702,6 +1748,23 @@
     Panels.show('widgets'); App.doRefresh();
   });
 
+  await test('bind two_way: shown as the runtime takes it, only where the widget writes; unticked is stored false', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_two_way');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'slider', x: 20, y: 20, w: 200, h: 20, bind: { value: 'ui_sp' } }, { type: 'bar', x: 20, y: 80, w: 200, h: 20, bind: { value: 'ui_lv' } }]; });
+      M.st.sel = [0]; App.doRefresh(); await frame();
+      const c = document.querySelector('#props [data-fk$=".bind.0.two_way"]');
+      ok(c && c.checked, 'a slider writes: ticked');
+      c.checked = false; c.dispatchEvent(new Event('change', { bubbles: true })); await frame();
+      eq(M.get([0]).bind.value.two_way, false, 'unticked: false stored');
+      M.st.sel = [1]; App.doRefresh(); await frame();
+      eq(document.querySelectorAll('#props [data-fk$=".two_way"]').length, 0, 'a bar: no two_way');
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('screen saver: set on the Project tab; nothing is written while it is empty', async () => {
     Panels.show('project'); App.doRefresh();
     const f = document.querySelector('[data-fk="proj.ss.after_s"]');
@@ -1732,6 +1795,22 @@
       ok(Math.abs(again.left - r.left) < 2 && Math.abs(again.top - r.top) < 2, 'opens where it was put');
       document.querySelector('#trial .trial-head button').click();
     } finally { if (document.getElementById('trial')) App.trialPanel(); App.trialPos = null; App.trialMin = false; await frame(); }
+  });
+
+  await test('a new bar has its Bind section open (it shows a tag and has none yet)', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_bind_open');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'bar', x: 20, y: 20, w: 200, h: 20 }]; });
+      M.st.sel = [0]; App.doRefresh(); await frame();
+      const add = [...document.querySelectorAll('#props button')].find(b => /\+ bind|連動を追加/.test(b.textContent));
+      ok(add && add.closest('details').open, 'the section is open');
+      add.click(); await frame();
+      const f = document.querySelector('#props [data-fk$=".bind.new.tag"]');
+      ok(f && /タグ名|tag name/.test(f.placeholder), 'it says a name can be typed: ' + (f && f.placeholder));
+    } finally { Props.bindDraft = null; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
   await test('templates: a new screen on a template shows its widgets (not selectable); the title is given in the properties', async () => {
