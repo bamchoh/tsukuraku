@@ -428,9 +428,37 @@ const Props = {
   focusFirst() { const i = this.el.querySelector('input,select,textarea'); if (i) i.focus(); },
 
   // several widgets selected: line them up, space them out, make them the same size
+  changeTypes(paths, type) {
+    const st = M.st, n0 = st.undo.length, dropped = new Set();
+    let kept = 0;
+    for (const p of paths) { const d = M.changeType(p, type); if (d === null) kept++; else d.forEach(k => dropped.add(k)); }
+    if (st.undo.length > n0 + 1) st.undo.splice(n0 + 1);           // (one undo step for all)
+    if (kept) App.toast(I18N.f('{0} with widgets in them stayed: only a panel holds widgets', kept), 4000);
+    else if (dropped.size) App.toast(I18N.f('The new type has no: {0} (taken out; Undo puts it back)', [...dropped].join(', ')), 5000);
+    this.render();
+  },
+  // the tag of the bind a widget of this type shows (its natural one: a bar's value, a lamp's on)
+  natTag(w) {
+    const nat = SCHEMA.naturalBind[w.type], b = w.bind;
+    if (typeof b === 'string') return b;
+    if (!nat || !b || typeof b !== 'object' || b[nat] === undefined) return '';
+    return typeof b[nat] === 'string' ? b[nat] : (b[nat] && b[nat].tag) || '';
+  },
+  setNatTag(w, t) {
+    const nat = SCHEMA.naturalBind[w.type], b = w.bind;
+    if (!nat) return;
+    if (b === undefined || typeof b === 'string') { if (t) w.bind = t; else delete w.bind; return; }
+    if (!t) { delete b[nat]; if (!Object.keys(b).length) delete w.bind; return; }
+    if (b[nat] && typeof b[nat] === 'object') b[nat].tag = t; else b[nat] = t;
+  },
   renderSeveral(el, sels) {
     const parent = M.parent(sels[0]), flex = !!(parent && parent.flex);
-    el.append(U.el('div', { class: 'props-head' }, I18N.f('{0} widgets selected', sels.length)));
+    // the type of all of them (one undo step), as for one widget
+    const types = [...new Set(sels.map(p => (M.get(p) || {}).type || 'panel'))];
+    const tsel = U.el('select', { class: 'type-sel', title: I18N.t('Change the type of all of them (place, size, binds and events stay)'), onchange: e => this.changeTypes(sels, e.target.value) });
+    if (types.length > 1) tsel.append(U.el('option', { value: '', selected: true, disabled: true }, I18N.t('(several types)')));
+    for (const t of Object.keys(SCHEMA.types)) tsel.append(U.el('option', { value: t, selected: types.length === 1 && t === types[0] }, Tree.typeName(t)));
+    el.append(U.el('div', { class: 'props-head' }, I18N.f('{0} widgets selected', sels.length), ' ', tsel));
     const go = kind => M.arrange(kind, sels.map(p => Object.assign({ path: p }, Canvas.rect(p))).filter(r => r.w !== undefined));
     const btn = (icon, kind, title, min) => U.el('button', { class: 'arr', title, disabled: flex || sels.length < (min || 2), onclick: () => go(kind) }, icon);
     el.append(this.section('Align', true,
@@ -473,7 +501,14 @@ const Props = {
     const types = [...new Set(ws.map(w => w.type || 'panel'))];
     const sch = types.length === 1 ? SCHEMA.types[types[0]] : null;
     if (sch && sch.props.length) el.append(this.section(I18N.f('Widget: all {0}', ws.length), true, ...rows(sch.props)));
-    el.append(this.section('Size: all', true, ...rows(SCHEMA.common.filter(f => f.k === 'w' || f.k === 'h'))));
+    // the tag they show (one type that shows one): 12 tanks were bound again one by one
+    if (types.length === 1 && SCHEMA.naturalBind[types[0]]) {
+      const tags = ws.map(w => this.natTag(w)), same = tags.every(t => t === tags[0]);
+      const inp = U.el('input', { type: 'text', list: 'dl-tags', value: same ? tags[0] : '', placeholder: same ? I18N.t('type a tag name, or choose one') : I18N.t('(several values)'),
+        dataset: { fk: fk + '.bind' }, class: same ? null : 'mixed', onchange: e => { const t = e.target.value.trim(); M.mutate(() => ws.forEach(w => this.setNatTag(w, t))); } });
+      el.append(this.section('Bind (tags): all', true, this.row(SCHEMA.naturalBind[types[0]], inp, 'the tag all of them show; empty: none')));
+    }
+    el.append(this.section('Place and size: all', true, ...rows(SCHEMA.common.filter(f => ['x', 'y', 'w', 'h'].includes(f.k)))));
     el.append(this.section('Flags', false, ...rows(SCHEMA.flags)));
     el.append(this.section('Access (users)', false, ...rows(SCHEMA.access)));
     // the style of the chosen selector, on every widget (the style object made or removed as on one)
