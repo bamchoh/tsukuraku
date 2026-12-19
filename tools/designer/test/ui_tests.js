@@ -562,6 +562,28 @@
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
+  await test('right-click: group widgets into a panel and ungroup it again; nothing moves on the screen', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_group');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'button', x: 40, y: 40, w: 80, h: 40 }, { type: 'label', text: 'L', align: 'bottom_right', x: -30, y: -30 }, { type: 'button', x: 200, y: 100, w: 100, h: 40 }]; });
+      M.st.sel = [0]; M.st.more = [[1], [2]]; App.doRefresh(); await frame();
+      const pos = () => [...Canvas.root.querySelectorAll('.lv')].filter(e => e.dataset.path && !e.querySelector('[data-path]')).map(e => e.getBoundingClientRect()).map(r => [Math.round(r.left), Math.round(r.top), Math.round(r.width)]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      const before = pos();
+      App.group(); App.doRefresh(); await frame();
+      eq(M.screen().children.length, 1, 'one panel');
+      eq(M.get([0]).type, 'panel');
+      eq(M.get([0]).children.length, 3, 'with the three in it');
+      eq(pos(), before, 'nothing moved');
+      App.ungroup(); App.doRefresh(); await frame();
+      eq(M.screen().children.length, 3, 'ungrouped');
+      eq(pos(), before, 'nothing moved again');
+      eq(M.selection().length, 3, 'the widgets are selected');
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('a widget pasted into a small panel is moved inside it (it was pasted at its x 600, cut and not seen)', async () => {
     Panels.showView('screen');
     const cur = M.st.cur;
