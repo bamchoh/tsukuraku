@@ -181,6 +181,13 @@ Object.assign(Canvas, {
       if (one && sp && sp.length && path.length > sp.length && U.samePath(path.slice(0, sp.length), sp) && M.isContainer(M.get(sp))) { inner = path; path = sp; } }
     // a click on one of several selected widgets keeps them selected, so that they can be dragged together
     const sels = M.selection(), together = sels.length > 1 && sels.some(p => U.samePath(p, path));
+    // A drag from the background of a panel with widgets in it, not selected: a rectangle that selects widgets in it,
+    // as on the screen's background (it moved the panel: a big background panel or a group went away under the
+    // mouse, with all in it). A click selects the panel; a drag once it is selected moves it.
+    { const pw = M.get(path);
+      if (!inner && path.length && M.isContainer(pw) && Array.isArray(pw.children) && pw.children.length && !sels.some(p => U.samePath(p, path))) {
+        this.drag = { mode: 'band', in: path, pick: path, sx: e.clientX, sy: e.clientY }; e.preventDefault(); return;
+      } }
     if (!together) App.select(path);
     // on the screen's background: drag a rectangle around the widgets to select
     if (!path.length) { this.drag = { mode: 'band', sx: e.clientX, sy: e.clientY }; e.preventDefault(); return; }
@@ -357,7 +364,7 @@ Object.assign(Canvas, {
     const d = this.drag; if (!d) return;
     this.drag = null;
     if (d.mode === 'band') {
-      if (!d.box) { if (d.click) { M.toggleSelect(d.click); App.selectionChanged(); } return; }
+      if (!d.box) { if (d.pick) App.select(d.pick); else if (d.click) { M.toggleSelect(d.click); App.selectionChanged(); } return; }
       d.box.remove();
       // the widgets of the screen (or of the panel it started on) that the rectangle touches
       const hit = [], cp = d.in || [], par = cp.length ? M.get(cp) : M.screen();
