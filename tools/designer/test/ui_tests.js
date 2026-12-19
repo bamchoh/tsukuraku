@@ -2191,6 +2191,22 @@
     } finally { b.classList.toggle('unsaved', was); }
   });
 
+  await test('several selected, a line among them: X / Y for all put the line\'s points there, as aligning does', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_several_xy_line');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'label', x: 5, y: 5, w: 60, h: 20, text: 'A' }, { type: 'line', x: 0, y: 0, w: 300, h: 100, points: [[50, 30], [200, 80]] }]; });
+      M.st.sel = [0]; M.st.more = [[1]]; App.doRefresh(); await frame();
+      const x = document.querySelector('#props [data-fk="multi.x"]');
+      x.value = '20'; x.dispatchEvent(new Event('change', { bubbles: true })); await frame();
+      eq([M.get([0]).x, M.get([1]).x + M.pointsBox(M.get([1])).x], [20, 20], 'the label and the line\'s points at 20');
+      M.st.sel = [0]; M.st.more = [[1]]; App.doRefresh(); await frame();
+      eq(document.querySelector('#props [data-fk="multi.x"]').value, '20', 'shown as one value');
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('transfers: added and edited on the Project tab; the tags are picked from the list; a ring is a problem', async () => {
     Panels.show('project'); App.doRefresh();
     const field = fk => document.querySelector('[data-fk="' + fk + '"]');
