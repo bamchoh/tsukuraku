@@ -27,7 +27,7 @@ Object.assign(I18N.TEXT_JA, {
 
   // ---- property panel
   'drag to resize': 'ドラッグでサイズ変更', 'px / 50% / content': 'px / 50% / content', '#rrggbb / red': '#rrggbb / red', 'value or {tag}': '値 または {タグ}',
-  '+ bind': '+ 連動を追加', 'choose a tag': 'タグを選ぶ', '+ add event…': '+ イベントを追加…', '+ action': '+ 動作を追加', 'remove event': 'イベントを削除', '+ map entry': '+ 対応を追加',
+  '+ bind': '+ 連動を追加', 'Change the type (place, size, binds and events stay)': '種類を変える（位置・大きさ・連動・イベントはそのまま）', 'A widget with widgets in it can only become a panel': '中に部品がある部品は、パネルにしか変えられません', 'The new type has no: {0} (taken out; Undo puts it back)': '新しい種類にないので外しました: {0}（元に戻すで戻ります）', 'choose a tag': 'タグを選ぶ', '+ add event…': '+ イベントを追加…', '+ action': '+ 動作を追加', 'remove event': 'イベントを削除', '+ map entry': '+ 対応を追加',
   'map value → color': '値 → 色の対応', '+ series': '+ 系列を追加', 'series (tag / color / scale)': '系列（タグ / 色 / 倍率）', 'x,y per line': '1 行に x,y',
   'choose a PNG (copied into the project)': 'PNG を選ぶ（プロジェクトにコピーされます）', 'tag': 'タグ', 'type here': 'ここに入力',
   'minimum user level to open this screen (0 / empty = everybody); the login screen is shown first. Needs users (Users tab)':

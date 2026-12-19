@@ -359,6 +359,11 @@ const Props = {
   section(title, open, ...body) { return U.el('details', { open: open !== false, class: 'sec' }, U.el('summary', null, I18N.t(title)), U.el('div', { class: 'sec-body' }, ...body)); },
 
   // ---- panel -------------------------------------------------------------
+  changeType(path, type) {
+    const dropped = M.changeType(path, type);
+    if (dropped === null) { App.toast('A widget with widgets in it can only become a panel', 3500); this.render(); return; }
+    if (dropped.length) App.toast(I18N.f('The new type has no: {0} (taken out; Undo puts it back)', dropped.join(', ')), 5000);
+  },
   render() {
     const el = this.el; el.innerHTML = '';
     const path = M.st.sel, w = path ? M.get(path) : null;
@@ -386,7 +391,10 @@ const Props = {
     }
 
     const type = w.type || 'panel', sch = SCHEMA.types[type] || { props: [] };
-    el.append(U.el('div', { class: 'props-head' }, U.el('b', null, Tree.typeName(type)), ' ', U.el('span', { class: 'dim', title: 'type: ' + type }, type + '  #' + U.pathStr(path))));
+    // (the type can be changed here: place, size, binds and events stay - Props.changeType)
+    const tsel = U.el('select', { class: 'type-sel', title: I18N.t('Change the type (place, size, binds and events stay)'), onchange: e => this.changeType(path, e.target.value) });
+    for (const t of Object.keys(SCHEMA.types)) tsel.append(U.el('option', { value: t, selected: t === type }, Tree.typeName(t)));
+    el.append(U.el('div', { class: 'props-head' }, tsel, ' ', U.el('span', { class: 'dim', title: 'type: ' + type }, type + '  #' + U.pathStr(path))));
     const specific = this.fields(w, sch.props, fk);
     if (sch.series) specific.push(this.seriesEditor(w, fk));
     if (type === 'trend' || type === 'bar_chart') { const r = this.recordRow(w, path); if (r) specific.splice(2, 0, r); }

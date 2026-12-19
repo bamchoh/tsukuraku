@@ -1475,6 +1475,22 @@ test('M templates: renaming the template is followed; what is wrong is a problem
 
 // ---------------------------------------------------------------- the library of parts (issue #71)
 
+test('M.changeType: place, size, styles, events and the binds the new type acts on stay; the rest goes and is said', () => {
+  const { M } = threeButtons();
+  M.mutate(() => { Object.assign(M.get([0]), { name: 'go', checkable: true, style: { bg_color: '#f00' }, on_click: { action: 'goto', screen: 'x' }, bind: { checked: 'run', options: 'o' } }); });
+  const x = M.get([0]).x, n = M.st.undo.length;
+  const dropped = M.changeType([0], 'switch');
+  const w = M.get([0]);
+  assert.equal(w.type, 'switch');
+  deq([w.x, w.name, w.style, w.on_click], [x, 'go', { bg_color: '#f00' }, { action: 'goto', screen: 'x' }]);
+  deq(w.bind, { checked: 'run' });
+  assert.ok(dropped.includes('checkable') && dropped.includes('bind.options') && w.checkable === undefined && w.text === undefined, JSON.stringify(dropped));
+  assert.equal(M.st.undo.length, n + 1);
+  M.undo(); assert.equal(M.get([0]).type, 'button');
+  M.mutate(() => { M.get([3]).children = [{ type: 'label' }]; });
+  assert.equal(M.changeType([3], 'label'), null);              // (widgets in it: only a panel holds them)
+});
+
 test('M library: the selection becomes a part that begins at 0,0; a part is pasted like a copy', () => {
   const { M } = lineProject();
   M.st.sel = [0]; M.st.more = [[1]];

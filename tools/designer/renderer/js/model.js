@@ -722,6 +722,40 @@ const M = {
 
   // move the widget into the previous sibling (if it is a container) or out to the grandparent
   // pos: { x, y } in the new parent, where it is drawn now (the canvas gives it): the widget stays where it is
+  // Another type for a widget (a label -> a text display, a button -> a switch): its place, size, name, styles,
+  // events, access, animation and the binds the new type acts on stay; what the new type has of the old one's own keys
+  // (text, min, max ...) too; the rest goes (returned, to be said). null: not possible (children into a type that holds
+  // none). It had to be deleted and made again, place, size, binds and events by hand.
+  changeType(path, type) {
+    const w = this.get(path), sch = SCHEMA.types[type];
+    if (!w || !path.length || !sch || w.type === type) return null;
+    const box = !!sch.container;
+    if (!box && Array.isArray(w.children) && w.children.length) return null;
+    const keep = new Set(['x', 'y', 'w', 'h', 'align', 'pivot_x', 'pivot_y', 'name', 'animate', 'usability', 'designer', 'level', 'level_deny',
+      'hidden', 'disabled', 'clickable', 'scrollbar', 'flex_grow']);
+    if (box) for (const k of ['children', 'flex', 'flex_main', 'flex_cross', 'flex_track', 'scrollable', 'overflow']) keep.add(k);
+    for (const f of sch.props || []) keep.add(f.k);
+    const kinds = SCHEMA.bindKindsFor(type), nat = SCHEMA.naturalBind[type];
+    const dropped = [];
+    this.mutate(() => {
+      for (const k of Object.keys(w)) {
+        if (k === 'type' || keep.has(k) || /^style/.test(k) || /^on_/.test(k)) continue;
+        if (k === 'bind') {
+          const b = w.bind;
+          if (typeof b === 'string') { if (!nat) { dropped.push('bind'); delete w.bind; } continue; }
+          if (b && typeof b === 'object') {
+            for (const kk of Object.keys(b)) if (!kinds.includes(kk)) { dropped.push('bind.' + kk); delete b[kk]; }
+            if (!Object.keys(b).length) delete w.bind;
+          }
+          continue;
+        }
+        dropped.push(k); delete w[k];
+      }
+      w.type = type;
+      for (const [k, v] of Object.entries(sch.def || {})) if (w[k] === undefined && k !== 'w' && k !== 'h') w[k] = U.clone(v);
+    });
+    return dropped;
+  },
   reparentWidget(path, dir, pos) {
     if (!path || !path.length) return;
     const place = (w, into) => {
