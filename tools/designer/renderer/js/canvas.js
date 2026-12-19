@@ -292,7 +292,16 @@ const Canvas = {
     if (!room) return;
     const { l, t, r, b } = this.outside(scr, W, H);
     const px = v => Math.round(32 + v * z) + 'px';
-    room.style.padding = [t, r, b, l].map(px).join(' ');
+    // (as much on both sides: the room is centred in the view, and more on one side only moved the screen under the
+    // mouse while a widget was dragged out over its edge)
+    // (and, when the room grows past the view, scrolled so that the screen stays where it was)
+    const lr = Math.max(l, r), tb = Math.max(t, b), pad = [tb, lr, tb, lr].map(px).join(' ');
+    if (room.style.padding === pad) return;
+    const wrap = this.wrap, sc = document.getElementById('canvas-scale'), same = this.roomZ === z;     // (a zoom places the view itself)
+    const before = same && sc && sc.isConnected && wrap && !wrap.hidden ? sc.getBoundingClientRect() : null;
+    this.roomZ = z;
+    room.style.padding = pad;
+    if (before) { const after = sc.getBoundingClientRect(); wrap.scrollLeft += after.left - before.left; wrap.scrollTop += after.top - before.top; }
   },
   // How far the widgets of a screen reach past each edge (screen pixels, 0 when they do not; at most 4000).
   outside(scr, W, H) {
