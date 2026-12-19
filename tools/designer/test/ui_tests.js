@@ -4317,6 +4317,31 @@
     ok(document.getElementById('modal').hidden, 'the preview is closed');
   });
 
+  await test('alarms: the table first; a new row has a name, "greater than", is in view with its name to type; an on / off tag makes it "true"', async () => {
+    const al = M.st.project.alarms, keep = JSON.stringify(al || null);
+    try {
+      Panels.showView('logs'); App.doRefresh(); await frame();
+      const sec = document.getElementById('logsec-alarms');
+      ok(sec && sec.querySelector('.alarm-items'), 'the alarm table');
+      const more = sec.querySelector('details.log-more');
+      ok(more && !more.open, 'the settings folded');
+      ok(more.compareDocumentPosition(sec.querySelector('.alarm-items')) & Node.DOCUMENT_POSITION_PRECEDING, 'the table before the settings');
+      const n = M.st.project.alarms.items.length;
+      [...sec.querySelectorAll('.alarm-items button')].find(b => /row|行/.test(b.textContent)).click();
+      for (let k = 0; k < 10 && !(document.activeElement && /\.name$/.test(document.activeElement.dataset.fk || '')); k++) await frame();
+      const it = M.st.project.alarms.items[n];
+      ok(/^alarm\d+$/.test(it.name), 'named: ' + it.name);
+      eq([it.tag, it.condition], ['', 'gt'], 'no tag yet, greater than');
+      eq(document.activeElement && document.activeElement.dataset.fk, 'log.alarms.items.' + n + '.name', 'its name has the cursor');
+      const b = (M.st.project.tags || []).find(t => t.type === 'bool');
+      if (b) {
+        const tf = document.querySelector('[data-fk="log.alarms.items.' + n + '.tag"]');
+        tf.value = b.name; tf.dispatchEvent(new Event('change', { bubbles: true })); await frame();
+        eq(M.st.project.alarms.items[n].condition, 'true', 'an on / off tag: "true"');
+      }
+    } finally { M.mutate(() => { if (keep === 'null') delete M.st.project.alarms; else M.st.project.alarms = JSON.parse(keep); }); Panels.showView('screen'); App.doRefresh(); await frame(); }
+  });
+
   await test('the usability check: the switch runs hml_runtime on the saved project, marks on the canvas, a group in the list that goes to the widget (#368)', async () => {
     const b = document.getElementById('b-usability');
     const until = async (f, ms) => { const end = performance.now() + (ms || 3000); while (!f() && performance.now() < end) await new Promise(r => setTimeout(r, 50)); return f(); };
