@@ -514,15 +514,22 @@
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
-  await test('a selected widget stays in its place of the order: the widget over it keeps its clicks', async () => {
+  await test('a selected panel is dragged from inside it; a click there without a drag selects the widget', async () => {
     Panels.showView('screen');
     const cur = M.st.cur;
-    M.addScreen('ui_sel_order');
-    const idx = M.st.cur;
-    M.mutate(() => { M.screen().children = [{ type: 'panel', x: 40, y: 40, w: 300, h: 200 }, { type: 'bar', x: 100, y: 100, w: 120, h: 30 }]; });
-    M.st.sel = [0]; App.doRefresh(); await frame();
-    const r = el('1').getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-    eq(hit && hit.closest('[data-path]') && hit.closest('[data-path]').dataset.path, '1', 'the bar over the selected panel');
+    M.addScreen('ui_drag_panel');
+    const idx = M.st.cur, z = M.st.zoom;
+    M.mutate(() => { M.screen().children = [{ type: 'panel', x: 40, y: 40, w: 300, h: 200, children: [{ type: 'label', text: 'BIG', align: 'center', w: 200, h: 120 }] }]; });
+    M.st.sel = [0]; M.st.more = []; App.doRefresh(); await frame();
+    let r = el('0.0').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    mouse(el('0.0'), 'mousedown', x, y); mouse(document, 'mousemove', x + 30 * z, y + 20 * z, { altKey: true }); await frame();
+    mouse(document, 'mouseup', x + 30 * z, y + 20 * z, { altKey: true }); await frame();
+    eq([M.get([0]).x, M.get([0]).y], [70, 60], 'the panel moved');
+    eq(M.get([0, 0]).x, undefined, 'the label stays centred');
+    eq(M.st.sel, [0], 'the panel stays selected');
+    r = el('0.0').getBoundingClientRect(); x = r.left + r.width / 2; y = r.top + r.height / 2;
+    mouse(el('0.0'), 'mousedown', x, y); mouse(document, 'mouseup', x, y); await frame();
+    eq(M.st.sel, [0, 0], 'a click: the label');
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
@@ -2143,6 +2150,18 @@
     await host.writeFiles(M.st.dir, [{ rel: file, text: original }]);
     await until(() => !has('from outside 3'));
     ok(!has('from outside 3'), 'back to the original');
+  });
+
+  await test('a selected widget stays in its place of the order: the widget over it keeps its clicks', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_sel_order');
+    const idx = M.st.cur;
+    M.mutate(() => { M.screen().children = [{ type: 'panel', x: 40, y: 40, w: 300, h: 200 }, { type: 'bar', x: 100, y: 100, w: 120, h: 30 }]; });
+    M.st.sel = [0]; App.doRefresh(); await frame();
+    const r = el('1').getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    eq(hit && hit.closest('[data-path]') && hit.closest('[data-path]').dataset.path, '1', 'the bar over the selected panel');
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
   await test('Run: the log of the runtime is shown in the designer, Stop ends the runtime', async () => {
