@@ -695,6 +695,28 @@
     } finally { App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
+  await test('tree: a widget dragged out of a group stays where it is drawn', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_tree_out_group');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'button', x: 400, y: 300, w: 80, h: 30, text: 'C' }, { type: 'label', x: 50, y: 60, w: 60, h: 20, text: 'A' }, { type: 'label', x: 150, y: 90, w: 60, h: 20, text: 'B' }, { type: 'label', x: 300, y: 100, w: 60, h: 20, text: 'D' }]; });
+      M.st.sel = [1]; M.st.more = [[2], [3]]; App.doRefresh(); await frame();
+      App.group(); await frame();
+      M.st.sel = []; M.st.more = []; App.doRefresh(); await frame();
+      const row = p => document.querySelector('#tree .tr-row[data-path="' + p + '"]');
+      const dt = new DataTransfer();
+      row('1.0').dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+      const r = row('0').getBoundingClientRect(), at = { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + 20, clientY: r.bottom - 2 };
+      row('0').dispatchEvent(new DragEvent('dragover', at));
+      row('0').dispatchEvent(new DragEvent('drop', at));
+      await frame();
+      const a = M.screen().children.find(w => w.text === 'A');
+      eq([a.x, a.y], [50, 60], 'A where it was drawn');
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('tree: a row dropped on a panel moves the widget into it', async () => {
     const row = p => document.querySelector('#tree .tr-row[data-path="' + p + '"]');
     const dt = new DataTransfer();

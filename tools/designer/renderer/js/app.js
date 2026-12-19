@@ -177,13 +177,7 @@ const App = {
     q('t-up').onclick = () => M.moveWidget(M.st.sel, -1);
     q('t-down').onclick = () => M.moveWidget(M.st.sel, 1);
     // (in or out of a panel from the tree: the widget stays where it is drawn - it jumped by the panel's place)
-    const drawnIn = (path, into) => {
-      const el = document.querySelector('#canvas [data-path="' + U.pathStr(path) + '"]');
-      const box = into.length ? document.querySelector('#canvas [data-path="' + U.pathStr(into) + '"] > .lv-content') : document.querySelector('#canvas > .lv-content');
-      if (!el || !box) return undefined;
-      const a = el.getBoundingClientRect(), b = box.getBoundingClientRect(), z = M.st.zoom || 1;
-      return { x: (a.left - b.left) / z, y: (a.top - b.top) / z };
-    };
+    const drawnIn = (path, into) => this.drawnIn(path, into);
     q('t-in').onclick = () => { const p = M.st.sel; if (!p || !p.length) return; M.reparentWidget(p, 'in', drawnIn(p, p.slice(0, -1).concat(p[p.length - 1] - 1))); };
     q('t-out').onclick = () => { const p = M.st.sel; if (!p || p.length < 2) return; M.reparentWidget(p, 'out', drawnIn(p, p.slice(0, -2))); };
     document.addEventListener('keydown', e => this.onKey(e));
@@ -606,6 +600,15 @@ const App = {
   // + / -: the next of the usual steps (x 1.25 from the fitted zoom went 45, 56, 70, 88, 110 %: 100 % could not be had),
   // around the selected widget (it went out of view) or the middle of the view
   ZOOMS: [0.2, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3, 4],
+  // where the widget at `path` is drawn in the content of the container `into` (screen px): for a move from one
+  // container to another that keeps it where it is seen
+  drawnIn(path, into) {
+    const el = document.querySelector('#canvas [data-path="' + U.pathStr(path) + '"]');
+    const box = into.length ? document.querySelector('#canvas [data-path="' + U.pathStr(into) + '"] > .lv-content') : document.querySelector('#canvas > .lv-content');
+    if (!el || !box) return undefined;
+    const a = el.getBoundingClientRect(), b = box.getBoundingClientRect(), z = M.st.zoom || 1;
+    return { x: (a.left - b.left) / z, y: (a.top - b.top) / z };
+  },
   zoomNext(z, dir) { const zs = this.ZOOMS; return dir > 0 ? zs.find(s => s > z + 0.005) : zs.slice().reverse().find(s => s < z - 0.005); },
   zoomStep(dir) {
     const next = this.zoomNext(M.st.zoom, dir);
