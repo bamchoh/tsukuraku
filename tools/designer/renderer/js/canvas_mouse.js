@@ -156,6 +156,10 @@ Object.assign(Canvas, {
     this.altPick = e.altKey && !(e.ctrlKey || e.shiftKey || e.metaKey) ? { x: e.clientX, y: e.clientY, prev: M.st.sel ? M.st.sel.slice() : null } : null;
     // under the click a widget the device does not show now (drawn as a dotted box): that one (it could not be clicked)
     if (!e.target.classList.contains('hd-rs')) { const hid = this.hiddenAt(e.clientX, e.clientY, path); if (hid) path = hid; }
+    // a widget in a group (made by "Group into a panel"): the group, whole - a drag took one out of it; once the group
+    // is selected, a click in it selects the widget there (as in any panel selected), and so on inside it
+    let grouped = false;
+    if (!(e.ctrlKey || e.metaKey) && !e.altKey) { const g = this.groupOf(path); grouped = g !== path; path = g; }
     // Ctrl + click on a side of the selected line / polygon: a point there (else Ctrl + click selects several)
     if ((e.ctrlKey || e.metaKey) && this.handleFor && this.handleFor.points && U.samePath(M.st.sel, path)) {
       const s = this.sideAt(e);
@@ -189,7 +193,7 @@ Object.assign(Canvas, {
     // as on the screen's background (it moved the panel: a big background panel or a group went away under the
     // mouse, with all in it). A click selects the panel; a drag once it is selected moves it.
     { const pw = M.get(path);
-      if (!inner && path.length && M.isContainer(pw) && Array.isArray(pw.children) && pw.children.length && !sels.some(p => U.samePath(p, path))) {
+      if (!inner && !grouped && path.length && M.isContainer(pw) && Array.isArray(pw.children) && pw.children.length && !sels.some(p => U.samePath(p, path))) {
         this.drag = { mode: 'band', in: path, pick: path, sx: e.clientX, sy: e.clientY }; e.preventDefault(); return;
       } }
     if (!together) App.select(path);
@@ -229,6 +233,10 @@ Object.assign(Canvas, {
     if (!host || !d.guide) return;
     if (d.guide.gx !== null) host.append(U.el('div', { class: 'hd-guide v', style: { left: d.guide.gx + 'px' } }));
     if (d.guide.gy !== null) host.append(U.el('div', { class: 'hd-guide h', style: { top: d.guide.gy + 'px' } }));
+    // the widget it snapped to, outlined (a line across the whole screen did not say which), and how not to snap
+    const others = (d.snap && d.snap.others) || [];
+    for (const i of new Set([d.guide.ix, d.guide.iy])) if (i) { const o = others[i]; if (o) host.append(U.el('div', { class: 'hd-snap-to', style: { left: o.x + 'px', top: o.y + 'px', width: o.w + 'px', height: o.h + 'px' } })); }
+    if (d.guide.gx !== null || d.guide.gy !== null) { const st = document.getElementById('status-text'); if (st) st.textContent += '  |  ' + I18N.t('Alt + drag: no snapping'); }
   },
   // a widget dragged from the palette is dropped where the mouse is
   dragType: null,
@@ -299,6 +307,16 @@ Object.assign(Canvas, {
     }
     return path;
   },
+  // the outermost group round `path` that the selection is not in (path itself when there is none)
+  groupOf(path) {
+    const sel = M.st.sel || [];
+    for (let k = 1; k < path.length; k++) {
+      const pre = path.slice(0, k);
+      if (!M.flag(M.get(pre), 'group')) continue;
+      if (!(sel.length >= k && U.samePath(sel.slice(0, k), pre))) return pre;
+    }
+    return path;
+  },
   // where a widget is drawn, in screen pixels relative to its parent's content (for lining up)
   rect(path) {
     const el = this.root.querySelector('[data-path="' + U.pathStr(path) + '"]');
@@ -345,7 +363,8 @@ Object.assign(Canvas, {
     if (d.mode === 'move' && d.snap && !e.altKey) {            // Alt: move freely
       // to the grid first; an edge of another widget close by wins over it
       if (this.grid > 0) { dx = this.snapGrid(d.snap.box.x + dx) - d.snap.box.x; dy = this.snapGrid(d.snap.box.y + dy) - d.snap.box.y; }
-      const s = M.snap({ x: d.snap.box.x + dx, y: d.snap.box.y + dy, w: d.snap.box.w, h: d.snap.box.h }, d.snap.others, 5 / z);
+      // (5 screen px, at most 4 of the screen's own: at a fitted 45 % it was 11 px, and small moves could not be made)
+      const s = M.snap({ x: d.snap.box.x + dx, y: d.snap.box.y + dy, w: d.snap.box.w, h: d.snap.box.h }, d.snap.others, Math.min(5 / z, 4));
       dx += s.dx; dy += s.dy; d.guide = s;
     }
     if (!d.pushed) { M.pushUndo(); d.pushed = true; }
@@ -369,7 +388,7 @@ Object.assign(Canvas, {
       // (on a grid the moved edge goes to a line of it)
       // ... and then to an edge or the middle of a neighbour, or the edge of the parent, close by (as a move does; the
       // screen's edge was missed by 3 px: w 796). Alt: neither.
-      const sn = free && !e.altKey && d.snap ? d.snap : null, tol = 5 / z;
+      const sn = free && !e.altKey && d.snap ? d.snap : null, tol = Math.min(5 / z, 4);           // (as a move)
       const near = (v, axis) => {
         if (!sn) return 0;
         let r = null;
@@ -397,7 +416,7 @@ Object.assign(Canvas, {
     }
     M.st.dirty = true;
     if (!d.raf) d.raf = requestAnimationFrame(() => {
-      d.raf = 0; this.render(); if (this.drag === d) this.guides(d); App.status();
+      d.raf = 0; this.render(); App.status(); if (this.drag === d) this.guides(d);
       // the container it would go into, lit (after the drawing: the elements are new)
       if (d.mode === 'move' && this.drag === d) {
         d.drop = d.alt ? null : this.dropTarget(d);

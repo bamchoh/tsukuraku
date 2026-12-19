@@ -17,7 +17,7 @@ const I18N = {
     x: 'X 位置', y: 'Y 位置', w: '幅', h: '高さ', align: '配置基準', width: '幅', height: '高さ',
     // common widget properties
     name: '名前', type: '種類', text: 'テキスト', title: 'タイトル', min: '最小値', max: '最大値', value: '値', step: '刻み',
-    checked: 'オン状態', checkable: 'トグル動作', placeholder: '未入力時の表示', one_line: '1 行のみ', password: 'パスワード',
+    checked: 'オン状態', checkable: '押すたびにオン・オフ', placeholder: '未入力時の表示', one_line: '1 行のみ', password: 'パスワード',
     max_length: '最大文字数', accepted_chars: '入力できる文字', input: '入力可', decimals: '小数桁数', format: '書式', unit: '単位',
     options: '選択肢', selected: '選択中', visible_rows: '表示行数', infinite: '無限スクロール', color: '色', on: '点灯',
     src: '画像ファイル', zoom: '拡大率', rotation: '回転', start_angle: '開始角度', end_angle: '終了角度', adjustable: '操作可',
