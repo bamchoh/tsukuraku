@@ -2226,6 +2226,27 @@
     Panels.show('widgets');
   });
 
+  await test('Ctrl / Shift + click on a widget of a selected group takes the group out of the selection', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, toast = App.toast, said = [];
+    App.toast = m => { said.push(m); };
+    M.addScreen('ui_group_modout');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'button', x: 300, y: 200, w: 80, h: 30, text: 'C' }, { type: 'label', x: 50, y: 50, w: 60, h: 20, text: 'A' }, { type: 'label', x: 150, y: 50, w: 60, h: 20, text: 'B' }]; });
+      M.st.sel = [1]; M.st.more = [[2]]; App.doRefresh(); await frame();
+      App.group(); await frame();
+      const g = M.st.sel.slice();
+      for (const mod of ['ctrlKey', 'shiftKey']) {
+        M.st.sel = g; M.st.more = [[0]]; App.doRefresh(); await frame();
+        const m = U.pathStr(g.concat(0)), r = el(m).getBoundingClientRect(), x = r.left + 5, y = r.top + 5;
+        mouse(el(m), 'mousedown', x, y, { [mod]: true }); mouse(document, 'mouseup', x, y, { [mod]: true }); await frame();
+        eq(M.selection().map(U.pathStr), ['0'], mod + ': the button left');
+      }
+      eq(said, [], 'no "a new selection"');
+    } finally { App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('Ctrl + click on a widget of a group adds the group to the selection, as Shift + click', async () => {
     Panels.showView('screen');
     const cur = M.st.cur, toast = App.toast;

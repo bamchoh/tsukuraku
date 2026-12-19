@@ -1697,3 +1697,27 @@ Object.assign(I18N.KEYS_JA, { colors: '色' });
 Object.assign(I18N.TEXT_JA, {
   'keep the value over a restart and a power cut (a tag of the HMI: a device keeps its own)': '再起動や停電のあとも値を残す（HMI のタグ。装置のタグは装置が値を持つ）',
 });
+
+// (texts that had no Japanese, found by tools/i18n_check.js)
+Object.assign(I18N.TEXT_JA, {
+  '{0} screen(s) changed, {1} other change(s).': '画面 {0} 枚と、ほかに {1} 件の変更があります。',
+  '{0} tag(s), {1} cannot be imported': 'タグ {0} 個（うち {1} 個は取り込めません）',
+  '{0} chosen': '{0} 個を選択中',
+  '{0} more: narrow the filter to see them': 'ほかに {0} 件あります。絞り込むと表示されます',
+  '{0} row(s) in {1}': '{1} に {0} 行',
+  'Delete the driver "{0}" with its {1} row(s)?': 'ドライバー「{0}」を、その {1} 行ごと削除しますか？',
+  '{0} steps': '手順（{0} 件）',
+  '(all)': '（すべて）',
+  'Lua, e.g.  tag.count = tag.count + 1': 'Lua。例:  tag.count = tag.count + 1',
+  'name is empty or already used': '名前が空か、すでに使われています',
+  'the lines, at most 8 (empty: every tag of the group); a colour and a name are optional': '線（8 本まで。空ならグループの全タグ）。色と名前は省略できる',
+  'first wait before connecting again; doubles up to 5 s, back to this once the PLC was read. Units behind a gateway: also how long one that did not answer a read is left out of the rounds (doubling likewise)':
+    '再接続までの最初の待ち。5 秒まで倍に延び、PLC を読めるとこの値へ戻る。ゲートウェイの先の装置では、読み出しに答えなかった装置を巡回から外す時間にもなる（同じく倍に延びる）',
+  'a wait after each answer before the next request (0 = none) - for a device or an RS-485 converter that misses a request sent right after its answer':
+    '応答を受けてから次の要求を送るまでの待ち（0 = なし）。応答の直後に送った要求を取りこぼす装置や RS-485 変換器のため',
+  'first wait before opening the line again (the port failed, or no unit has answered its latest read); doubles up to 5 s, back to this once the line was read. Also how long a unit that did not answer a read is left out of the rounds (doubling likewise)':
+    '回線を開き直すまでの最初の待ち（ポートの異常、またはどの装置も直近の読み出しに答えなかったとき）。5 秒まで倍に延び、回線を読めるとこの値へ戻る。読み出しに答えなかった装置を巡回から外す時間にもなる（同じく倍に延びる）',
+  'first wait before connecting again; doubles up to 5 s, back to this once the PLC was read': '再接続までの最初の待ち。5 秒まで倍に延び、PLC を読めるとこの値へ戻る',
+  'UDP: this side\'s port, fixed (empty = any). For a PLC whose connection names the HMI\'s port; use frame 4e with it': 'UDP: こちら側のポートを固定する（空 = 任意）。接続設定で HMI のポートを指定する PLC 向け。フレーム 4e と組み合わせて使う',
+  'FINS/UDP: this side\'s port, fixed (empty = any). For a PLC that answers one port only': 'FINS/UDP: こちら側のポートを固定する（空 = 任意）。決まったポートにしか応答しない PLC 向け',
+});
