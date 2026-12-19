@@ -1581,6 +1581,22 @@
     } finally { if (document.getElementById('trial')) App.trialPanel(); M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
+  await test('a new click event does not pick a tag to write (it wrote 0 to the first tag of the project)', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_new_event');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'slider', x: 20, y: 20, w: 100, h: 20 }]; });
+      M.st.sel = [0]; App.doRefresh(); await frame();
+      const sel = document.querySelector('#props select.add-event');
+      sel.value = 'on_click'; sel.dispatchEvent(new Event('change', { bubbles: true })); await frame();
+      const a = M.get([0]).on_click[0];
+      eq(a.tag, '', 'no tag chosen for the user');
+      if (document.querySelector('.act-pick, .hd-pop')) key('Escape');
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('alarm summary: in the palette, the alarms of the project with counts, times and bars; order and texts', async () => {
     const pal = [...document.querySelectorAll('#tab-widgets button.pal')].map(b => b.textContent);
     ok(pal.some(t => /アラーム集計/.test(t)), 'palette: ' + pal.join(','));
