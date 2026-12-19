@@ -1581,6 +1581,17 @@
     } finally { if (document.getElementById('trial')) App.trialPanel(); M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
+  await test('Try values: the head of the panel is on one line (in Japanese the title broke after each letter)', async () => {
+    Panels.showView('screen');
+    App.trialPanel(); await frame();
+    try {
+      const head = document.querySelector('#trial .trial-head'), b = head.querySelector('b');
+      const line = parseFloat(getComputedStyle(b).lineHeight) || 20;
+      ok(b.getBoundingClientRect().height < line * 1.5, 'the title on one line: ' + b.getBoundingClientRect().height);
+      for (const x of head.querySelectorAll('button')) ok(x.getBoundingClientRect().height < 30, 'a button on one line: ' + x.textContent);
+    } finally { App.trialPanel(); await frame(); }
+  });
+
   await test('alarm summary: in the palette, the alarms of the project with counts, times and bars; order and texts', async () => {
     const pal = [...document.querySelectorAll('#tab-widgets button.pal')].map(b => b.textContent);
     ok(pal.some(t => /アラーム集計/.test(t)), 'palette: ' + pal.join(','));
