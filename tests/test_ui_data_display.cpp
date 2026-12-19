@@ -711,8 +711,9 @@ TEST_CASE("touch: a field whose text is taller than its box still lets the list 
     for(int idx : { 2, 3 }) {
         CAPTURE(idx);
         lv_obj_t* field = nth(list, idx);
-        // the case this is about: the text does not fit the box
-        REQUIRE(lv_obj_get_height(lv_textarea_get_label(field)) > lv_obj_get_content_height(field));
+        // the case this is about: the text does not fit the box (a data display then takes less padding, the
+        // line fills its inside exactly)
+        REQUIRE(lv_obj_get_height(lv_textarea_get_label(field)) >= lv_obj_get_content_height(field));
         lv_obj_scroll_to_y(list, 0, LV_ANIM_OFF);
         rt.advance(50);
         lv_area_t a;
@@ -949,4 +950,88 @@ TEST_CASE("the band of the keyboard names the field when it sits in a row with i
     CHECK(keyboard_band_text(kb, 0) == "Recipients");
     CHECK(keyboard_band_text(kb, 1) == "a@b");
     send(field, LV_EVENT_CANCEL);
+}
+
+TEST_CASE("a screen with a field to type into and no keyboard is given one")
+{
+    Runtime rt;
+    rt.tag("n", TagType::Float, 1);
+    auto keyboards = [](lv_obj_t* scr) {
+        int k = 0;
+        for(uint32_t i = 0; i < lv_obj_get_child_count(scr); i++)
+            if(lv_obj_check_type(lv_obj_get_child(scr, static_cast<int32_t>(i)), &lv_keyboard_class)) k++;
+        return k;
+    };
+    SUBCASE("an input and no keyboard: the number pad comes up on a tap")
+    {
+        lv_obj_t* s = build_widgets(J(R"json([ { "type": "numeric_display", "bind": "n", "input": true, "x": 10, "y": 10, "w": 120, "h": 40 } ])json"));
+        REQUIRE(keyboards(s) == 1);
+        lv_obj_t* num = nth(s, 0);
+        lv_obj_t* kb = lv_obj_get_child(s, -1);
+        CHECK(lv_obj_is_hidden(kb));
+        send(num, LV_EVENT_FOCUSED);
+        send(num, LV_EVENT_CLICKED);
+        CHECK_FALSE(lv_obj_is_hidden(kb));
+        CHECK(lv_keyboard_get_mode(kb) == LV_KEYBOARD_MODE_NUMBER);
+        lv_textarea_add_text(num, "5");
+        send(num, LV_EVENT_READY);
+        CHECK(tags().find("n")->get_number() == doctest::Approx(5));
+    }
+    SUBCASE("a keyboard of its own: no second one")
+    {
+        lv_obj_t* s = build_widgets(J(R"json([ { "type": "numeric_display", "bind": "n", "input": true }, { "type": "keyboard" } ])json"));
+        CHECK(keyboards(s) == 1);
+    }
+    SUBCASE("display only: no keyboard")
+    {
+        lv_obj_t* s = build_widgets(J(R"json([ { "type": "numeric_display", "bind": "n" } ])json"));
+        CHECK(keyboards(s) == 0);
+    }
+}
+
+TEST_CASE("a popup with a field to type into is not given a keyboard (its box is too small for one)")
+{
+    Runtime rt;
+    rt.tag("n", TagType::Float, 1);
+    json pop = { { "name", "pop" }, { "popup", true }, { "children", json::array({ json{ { "type", "numeric_display" }, { "bind", "n" }, { "input", true } } }) } };
+    REQUIRE(ui().build_screen(pop, ""));
+    struct Count { int k = 0; } count;
+    lv_obj_tree_walk(lv_layer_top(), [](lv_obj_t* o, void* user) {
+        if(lv_obj_check_type(o, &lv_keyboard_class)) static_cast<Count*>(user)->k++;
+        return LV_OBJ_TREE_WALK_NEXT;
+    }, &count);
+    CHECK(count.k == 0);
+}
+
+TEST_CASE("a numeric display: its line in the middle of the box, its digits of one width")
+{
+    Runtime rt;
+    rt.tag("n", TagType::Int, 1111);
+    lv_obj_t* s = build_widgets(J(R"json([
+        { "type": "numeric_display", "bind": "n", "x": 10, "y": 10, "w": 200, "h": 60 },
+        { "type": "numeric_display", "bind": "n", "x": 10, "y": 80, "w": 200, "h": 36, "style": { "font": 28 } },
+        { "type": "text_display", "x": 10, "y": 120, "w": 200, "h": 60, "text": "abc" }
+    ])json"));
+    REQUIRE(s);
+    rt.advance(50);
+    lv_obj_update_layout(s);
+    for(int i : { 0, 1, 2 }) {
+        CAPTURE(i);
+        lv_obj_t* field = nth(s, i);
+        lv_obj_t* label = lv_textarea_get_label(field);
+        lv_area_t f, l;
+        lv_obj_get_coords(field, &f);
+        lv_obj_get_coords(label, &l);
+        // the middle of the line is the middle of the box (within a pixel), the line is not scrolled
+        CHECK(std::abs((l.y1 + l.y2) - (f.y1 + f.y2)) <= 2);
+        CHECK(lv_obj_get_scroll_y(field) == 0);
+    }
+    // the digits: "1" as wide as "8" in the font of the numeric display, not in that of the text display
+    auto adv = [](const lv_font_t* font, uint32_t c) { lv_font_glyph_dsc_t g{}; lv_font_get_glyph_dsc(font, &g, c, 0); return g.adv_w; };
+    const lv_font_t* num = lv_obj_get_style_text_font(nth(s, 0), LV_PART_MAIN);
+    CHECK(adv(num, '1') == adv(num, '8'));
+    CHECK(adv(num, '1') == adv(num, '0'));
+    const lv_font_t* text = lv_obj_get_style_text_font(nth(s, 2), LV_PART_MAIN);
+    CHECK(adv(text, '1') < adv(text, '8'));
+    CHECK(font_size_of(num) == font_size_of(text));
 }
