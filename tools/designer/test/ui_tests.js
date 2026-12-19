@@ -496,24 +496,22 @@
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
-  await test('a widget placed by a tried value follows the mouse while it is dragged, and says why it goes back', async () => {
+  await test('a widget the device does not show now has a dotted box and is selected by a click there', async () => {
     Panels.showView('screen');
-    const cur = M.st.cur, trial = Canvas.trial, toast = App.toast;
-    let said = '';
-    App.toast = t => { said = String(t); };
-    M.addScreen('ui_drag_tried');
-    const idx = M.st.cur, z = M.st.zoom;
-    try {
-      M.mutate(() => { M.screen().children = [{ type: 'button', x: 100, y: 100, w: 80, h: 40, bind: { x: 'ui_pos' } }]; });
-      Canvas.trial = { ui_pos: 400 }; M.st.sel = [0]; App.doRefresh(); await frame();
-      const r0 = el('0').getBoundingClientRect(), x = r0.left + 10, y = r0.top + 10;
-      mouse(el('0'), 'mousedown', x, y); mouse(document, 'mousemove', x - 50 * z, y, { altKey: true }); await frame(); await frame();
-      const r1 = el('0').getBoundingClientRect();
-      ok(Math.abs(r1.left - (r0.left - 50 * z - 300 * z)) < 3, 'drawn where the mouse puts it: ' + r0.left + ' -> ' + r1.left);
-      mouse(document, 'mouseup', x - 50 * z, y, { altKey: true }); await frame();
-      eq(M.get([0]).x, 50, 'its place without a value');
-      ok(/ui_pos/.test(said), 'says the place follows the tag: ' + said);
-    } finally { Canvas.trial = trial; App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+    const cur = M.st.cur;
+    M.addScreen('ui_hidden_click');
+    const idx = M.st.cur;
+    M.mutate(() => { M.screen().children = [{ type: 'panel', x: 40, y: 40, w: 300, h: 200, children: [{ type: 'label', text: 'RUN', x: 20, y: 20, w: 100, h: 30, hidden: true }] }]; });
+    M.st.sel = []; M.st.more = []; App.doRefresh(); await frame();
+    eq(document.querySelectorAll('.hd-hidden-mark').length, 1, 'a dotted box where it is');
+    const r = el('0.0').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const t = document.elementFromPoint(x, y);
+    mouse(t, 'mousedown', x, y); mouse(document, 'mouseup', x, y); await frame();
+    eq(M.st.sel, [0, 0], 'the hidden label is selected');
+    const p = el('0').getBoundingClientRect();
+    mouse(el('0'), 'mousedown', p.right - 10, p.bottom - 10); mouse(document, 'mouseup', p.right - 10, p.bottom - 10); await frame();
+    eq(M.st.sel, [0], 'beside it: the panel');
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
   await test('a bar or slider taller than wide is filled from the bottom, as on the device', async () => {
@@ -1070,6 +1068,26 @@
     const back = M.st.project.drivers[i].publish[0];
     ok(back.fields === undefined && back.const === undefined && back.ts === undefined && back.tag, 'one tag again');
     M.mutate(() => { M.st.project.drivers.splice(i, 1); }); Panels.driverSel = 0; App.doRefresh();
+  });
+
+  await test('a widget placed by a tried value follows the mouse while it is dragged, and says why it goes back', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, trial = Canvas.trial, toast = App.toast;
+    let said = '';
+    App.toast = t => { said = String(t); };
+    M.addScreen('ui_drag_tried');
+    const idx = M.st.cur, z = M.st.zoom;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'button', x: 100, y: 100, w: 80, h: 40, bind: { x: 'ui_pos' } }]; });
+      Canvas.trial = { ui_pos: 400 }; M.st.sel = [0]; App.doRefresh(); await frame();
+      const r0 = el('0').getBoundingClientRect(), x = r0.left + 10, y = r0.top + 10;
+      mouse(el('0'), 'mousedown', x, y); mouse(document, 'mousemove', x - 50 * z, y, { altKey: true }); await frame(); await frame();
+      const r1 = el('0').getBoundingClientRect();
+      ok(Math.abs(r1.left - (r0.left - 50 * z - 300 * z)) < 3, 'drawn where the mouse puts it: ' + r0.left + ' -> ' + r1.left);
+      mouse(document, 'mouseup', x - 50 * z, y, { altKey: true }); await frame();
+      eq(M.get([0]).x, 50, 'its place without a value');
+      ok(/ui_pos/.test(said), 'says the place follows the tag: ' + said);
+    } finally { Canvas.trial = trial; App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
   await test('drivers: an OPC UA client is encrypted by default; switching security off is a problem', async () => {
