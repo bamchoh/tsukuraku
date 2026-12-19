@@ -950,3 +950,40 @@ TEST_CASE("the band of the keyboard names the field when it sits in a row with i
     CHECK(keyboard_band_text(kb, 1) == "a@b");
     send(field, LV_EVENT_CANCEL);
 }
+
+TEST_CASE("a screen with a field to type into and no keyboard is given one")
+{
+    Runtime rt;
+    rt.tag("n", TagType::Float, 1);
+    auto keyboards = [](lv_obj_t* scr) {
+        int k = 0;
+        for(uint32_t i = 0; i < lv_obj_get_child_count(scr); i++)
+            if(lv_obj_check_type(lv_obj_get_child(scr, static_cast<int32_t>(i)), &lv_keyboard_class)) k++;
+        return k;
+    };
+    SUBCASE("an input and no keyboard: the number pad comes up on a tap")
+    {
+        lv_obj_t* s = build_widgets(J(R"json([ { "type": "numeric_display", "bind": "n", "input": true, "x": 10, "y": 10, "w": 120, "h": 40 } ])json"));
+        REQUIRE(keyboards(s) == 1);
+        lv_obj_t* num = nth(s, 0);
+        lv_obj_t* kb = lv_obj_get_child(s, -1);
+        CHECK(lv_obj_is_hidden(kb));
+        send(num, LV_EVENT_FOCUSED);
+        send(num, LV_EVENT_CLICKED);
+        CHECK_FALSE(lv_obj_is_hidden(kb));
+        CHECK(lv_keyboard_get_mode(kb) == LV_KEYBOARD_MODE_NUMBER);
+        lv_textarea_add_text(num, "5");
+        send(num, LV_EVENT_READY);
+        CHECK(tags().find("n")->get_number() == doctest::Approx(5));
+    }
+    SUBCASE("a keyboard of its own: no second one")
+    {
+        lv_obj_t* s = build_widgets(J(R"json([ { "type": "numeric_display", "bind": "n", "input": true }, { "type": "keyboard" } ])json"));
+        CHECK(keyboards(s) == 1);
+    }
+    SUBCASE("display only: no keyboard")
+    {
+        lv_obj_t* s = build_widgets(J(R"json([ { "type": "numeric_display", "bind": "n" } ])json"));
+        CHECK(keyboards(s) == 0);
+    }
+}

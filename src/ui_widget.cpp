@@ -257,6 +257,7 @@ lv_obj_t* Ui::Impl::build_widget(lv_obj_t* parent, const json& w)
         lv_obj_add_event_cb(obj, track_press, LV_EVENT_PRESSED, nullptr);
         lv_obj_add_event_cb(obj, track_press, LV_EVENT_PRESSING, nullptr);
         if(building) {
+            building->has_input = true;
             for(lv_event_code_t code : { LV_EVENT_FOCUSED, LV_EVENT_CLICKED, LV_EVENT_DEFOCUSED, LV_EVENT_READY, LV_EVENT_CANCEL, LV_EVENT_VALUE_CHANGED }) {
                 lv_obj_add_event_cb(obj, &Impl::on_textarea_event, code, building);
             }
@@ -312,6 +313,7 @@ lv_obj_t* Ui::Impl::build_widget(lv_obj_t* parent, const json& w)
             lv_obj_add_event_cb(obj, track_press, LV_EVENT_PRESSED, nullptr);
             lv_obj_add_event_cb(obj, track_press, LV_EVENT_PRESSING, nullptr);
             if(building) {
+                building->has_input = true;
                 for(lv_event_code_t code : { LV_EVENT_FOCUSED, LV_EVENT_CLICKED, LV_EVENT_DEFOCUSED, LV_EVENT_READY, LV_EVENT_CANCEL, LV_EVENT_VALUE_CHANGED }) {
                     lv_obj_add_event_cb(obj, &Impl::on_textarea_event, code, building);
                 }
