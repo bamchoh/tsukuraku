@@ -249,7 +249,9 @@ Object.assign(Canvas, {
     if (!type || !at) return;
     e.preventDefault();
     const cp = M.containerPathFor(at.length ? at : []), w0 = M.get(at);
-    const into = at.length && !M.isContainer(w0) ? cp : at;                       // dropped on a widget: next to it
+    let into = at.length && !M.isContainer(w0) ? cp : at;                         // dropped on a widget: next to it
+    // (inside a group's box, between its members: beside the group, not in it - a click then took the group whole)
+    while (into.length && M.flag(M.get(into), 'group')) into = M.containerPathFor(into.slice(0, -1));
     const host = this.root.querySelector('[data-path="' + U.pathStr(into) + '"]') || this.root;
     const r = host.getBoundingClientRect(), z = M.st.zoom, cs = getComputedStyle(host);
     const def = (SCHEMA.types[type] || {}).def || {};
