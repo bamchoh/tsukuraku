@@ -2199,22 +2199,22 @@
     Panels.show('widgets');
   });
 
-  await test('Ctrl + wheel zooms by the steps of + / -; small deltas add up to one step', async () => {
+  await test('Ctrl + click on a widget of a group adds the group to the selection, as Shift + click', async () => {
     Panels.showView('screen');
-    const z0 = M.st.zoom, wrap = document.getElementById('canvas-wrap'), r = wrap.getBoundingClientRect();
-    const wheel = dy => wrap.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: true, deltaY: dy, clientX: r.left + 50, clientY: r.top + 50 }));
+    const cur = M.st.cur, toast = App.toast;
+    App.toast = () => {};
+    M.addScreen('ui_group_ctrl');
+    const idx = M.st.cur;
     try {
-      App.zoom(1); await frame(); Canvas._wheel = null;
-      wheel(-100); await frame();
-      eq(M.st.zoom, 1.25, 'a notch in: 125 %');
-      Canvas._wheel = null; wheel(-100); await frame();
-      eq(M.st.zoom, 1.5, 'the next: 150 %');
-      Canvas._wheel = null; wheel(10); await frame();
-      eq(M.st.zoom, 1.5, 'a small delta alone: no step');
-      for (let k = 0; k < 6; k++) wheel(10);
-      await frame();
-      eq(M.st.zoom, 1.25, 'small deltas added up: one step out');
-    } finally { Canvas._wheel = null; App.zoom(z0); await frame(); }
+      M.mutate(() => { M.screen().children = [{ type: 'button', x: 300, y: 200, w: 80, h: 30, text: 'C' }, { type: 'label', x: 50, y: 50, w: 60, h: 20, text: 'A' }, { type: 'label', x: 150, y: 50, w: 60, h: 20, text: 'B' }]; });
+      M.st.sel = [1]; M.st.more = [[2]]; App.doRefresh(); await frame();
+      App.group(); await frame();
+      const g = M.st.sel.slice();
+      M.st.sel = [0]; M.st.more = []; App.doRefresh(); await frame();
+      const m = U.pathStr(g.concat(0)), r = el(m).getBoundingClientRect(), x = r.left + 5, y = r.top + 5;
+      mouse(el(m), 'mousedown', x, y, { ctrlKey: true }); mouse(document, 'mouseup', x, y, { ctrlKey: true }); await frame();
+      eq(M.selection().map(U.pathStr).sort(), ['0', U.pathStr(g)].sort(), 'the button and the group');
+    } finally { App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
   await test('the toolbar does not move when the project becomes "not saved"', async () => {
@@ -4730,6 +4730,24 @@
       const b = row('ui_undef_b').querySelector('input'), s = row('ui_undef_s').querySelector('input');
       eq([b.type, b.checked, s.type, s.value], ['checkbox', true, 'text', 'abc'], 'a check box on, the text');
     } finally { if (document.getElementById('trial')) App.trialPanel(); M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
+  await test('Ctrl + wheel zooms by the steps of + / -; small deltas add up to one step', async () => {
+    Panels.showView('screen');
+    const z0 = M.st.zoom, wrap = document.getElementById('canvas-wrap'), r = wrap.getBoundingClientRect();
+    const wheel = dy => wrap.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: true, deltaY: dy, clientX: r.left + 50, clientY: r.top + 50 }));
+    try {
+      App.zoom(1); await frame(); Canvas._wheel = null;
+      wheel(-100); await frame();
+      eq(M.st.zoom, 1.25, 'a notch in: 125 %');
+      Canvas._wheel = null; wheel(-100); await frame();
+      eq(M.st.zoom, 1.5, 'the next: 150 %');
+      Canvas._wheel = null; wheel(10); await frame();
+      eq(M.st.zoom, 1.5, 'a small delta alone: no step');
+      for (let k = 0; k < 6; k++) wheel(10);
+      await frame();
+      eq(M.st.zoom, 1.25, 'small deltas added up: one step out');
+    } finally { Canvas._wheel = null; App.zoom(z0); await frame(); }
   });
 
   await test('the usability check: the switch runs hml_runtime on the saved project, marks on the canvas, a group in the list that goes to the widget (#368)', async () => {

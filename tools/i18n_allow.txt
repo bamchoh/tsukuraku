@@ -1,0 +1,51 @@
+# Texts of the designer without Japanese, known (tools/i18n_check.js). One text per line, new lines as \n.
+# Left in English on purpose (examples, paths, names of keys), or not translated yet. A new text needs its
+# Japanese in i18n_ja.js, not a line here.
+(all)
+-- Lua\nif tag.temp > tag.temp_hi then\n  tag.alarm = true\nend
+/dev/dri/card0
+/dev/fb0
+/place/in/message
+/ts
+D100 / CIO10 / W0.00 / H5 / E0_100 / T1
+DB1.DBX0.0 / DB1.DBW4 / DB1.DBD6 / MW10 / I0.0 / QB0
+Delete the driver "{0}" with its {1} row(s)?
+FINS/UDP: this side's port, fixed (empty = any). For a PLC that answers one port only
+JSON: 
+Lua, e.g.  tag.count = tag.count + 1
+OK
+Tank_Level / Program:Main.Count / Line.Speed / Values[3] / Flags.5
+UDP: this side's port, fixed (empty = any). For a PLC whose connection names the HMI's port; use frame 4e with it
+Value
+[{project}] {alarm.severity}: {alarm.message}
+\#rrggbb / red
+a data log group that records the 
+a wait after each answer before the next request (0 = none) - for a device or an RS-485 converter that misses a request sent right after its answer
+alarm
+assets/fonts/NotoSansJP-subset.otf
+assets/img.png
+click
+first wait before connecting again; doubles up to 5 s, back to this once the PLC was read
+first wait before connecting again; doubles up to 5 s, back to this once the PLC was read. Units behind a gateway: also how long one that did not answer a read is left out of the rounds (doubling likewise)
+first wait before opening the line again (the port failed, or no unit has answered its latest read); doubles up to 5 s, back to this once the line was read. Also how long a unit that did not answer a read is left out of the rounds (doubling likewise)
+hmi@example.com
+https://files.example.com/hml/
+mail
+name is empty or already used
+ns=2;s=Temp / nsu=urn:...;i=5
+operation_log
+px / 50% / content
+raised
+smtp.example.com
+system_log
+the lines, at most 8 (empty: every tag of the group); a colour and a name are optional
+type: 
+urn:hml:opcua_client
+urn:hml:runtime:server
+{0} chosen
+{0} more: narrow the filter to see them
+{0} row(s) in {1}
+{0} screen(s) changed, {1} other change(s).
+{0} steps
+{0} tag(s), {1} cannot be imported
+{alarm.time}\n{alarm.message}
