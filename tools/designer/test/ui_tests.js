@@ -4497,6 +4497,19 @@
     } finally { App.trialPanel(); await frame(); }
   });
 
+  await test('a bind with a tag the project does not have yet: the tag field stays wide enough to read', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_bind_width');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'bar', x: 20, y: 20, w: 200, h: 20, bind: { value: 'ui_tank_level_new' } }]; });
+      M.st.sel = [0]; App.doRefresh(); await frame();
+      const f = document.querySelector('#props [data-fk$=".bind.0.tag"]');
+      ok(f && f.getBoundingClientRect().width >= 70, 'the tag field (38 px before; 83 px in the CI window): ' + (f && f.getBoundingClientRect().width));
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('the usability check: the switch runs hml_runtime on the saved project, marks on the canvas, a group in the list that goes to the widget (#368)', async () => {
     const b = document.getElementById('b-usability');
     const until = async (f, ms) => { const end = performance.now() + (ms || 3000); while (!f() && performance.now() < end) await new Promise(r => setTimeout(r, 50)); return f(); };
