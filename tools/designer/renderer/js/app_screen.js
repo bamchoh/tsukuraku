@@ -142,7 +142,10 @@ Object.assign(App, {
   // a copy whose tags are the next ones (tank1_level -> tank2_level): the copies of a block were bound again by hand
   duplicateNext() {
     if (!M.selection().length) return;                               // (nothing duplicated: no "Duplicated")
+    // (no tag in what is duplicated: a plain duplicate, and said so - "with the next tags" was said of a label)
+    const tagged = M.selection().some(p => M.tagsOf(M.get(p)).some(t => !/^sys\./.test(t)));
     M.duplicateSelection(Canvas.grid, true);
+    if (!tagged) { this.toast(I18N.t('Duplicated: no tag in it to number'), 3000); return; }
     const made = M.tagNames(), miss = new Set();
     for (const p of M.selection()) M.tagsOf(M.get(p)).forEach(t => { if (!made.includes(t) && !/^sys\./.test(t)) miss.add(t); });
     this.toast(miss.size ? I18N.f('Duplicated with the next tags; not in the project yet: {0}', [...miss].join(', ')) : I18N.t('Duplicated with the next tags'), 4000);
