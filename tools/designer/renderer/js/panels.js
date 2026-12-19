@@ -1093,7 +1093,7 @@ const Panels = {
                  { k: 'days', t: 'csv', label: 'weekdays', placeholder: 'empty = every day', hint: 'mon, tue, wed, thu, fri, sat, sun (empty = every day)' }, { k: 'enabled', t: 'bool', hint: 'off: kept, not run' },
                  { k: 'catch_up', t: 'bool', hint: 'a time that passed while the device was off runs once when it starts again (within 1 day)' },
                  { k: 'do', t: 'actions', hint: 'what it does: the actions a button can run' }],
-        item: () => ({ name: 'schedule' + ((p.schedules || []).length + 1), at: '08:00', do: [M.firstSetAction()] }) }, fk + '.sched'),
+        item: () => ({ name: 'schedule' + ((p.schedules || []).length + 1), at: '08:00', do: [M.firstSetAction(true)] }) }, fk + '.sched'),
       U.el('div', { class: 'hint' }, 'A schedule runs the actions a button can run, at a time of day on the days named (or once, at a date). On the device the time, the days and on / off can be changed under System > Schedule; what it does cannot.')));
     // "font" exists only while it names a file
     const fontHolder = new Proxy({}, {
