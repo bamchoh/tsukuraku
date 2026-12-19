@@ -429,10 +429,15 @@ const Props = {
 
   // several widgets selected: line them up, space them out, make them the same size
   changeTypes(paths, type) {
-    const st = M.st, n0 = st.undo.length, dropped = new Set();
-    let kept = 0;
-    for (const p of paths) { const d = M.changeType(p, type); if (d === null) kept++; else d.forEach(k => dropped.add(k)); }
-    if (st.undo.length > n0 + 1) st.undo.splice(n0 + 1);           // (one undo step for all)
+    // (one undo step for all: the history as it was, and the project before the first change - with 100 steps kept,
+    // cutting the history at its old length did nothing)
+    const st = M.st, before = st.undo.slice(), s0 = M.snapshot(), dropped = new Set();
+    let kept = 0, changed = 0;
+    for (const p of paths) {
+      if ((M.get(p) || {}).type === type) continue;                  // (already one: not "stayed")
+      const d = M.changeType(p, type); if (d === null) kept++; else { changed++; d.forEach(k => dropped.add(k)); }
+    }
+    if (changed) { st.undo = before.concat(s0).slice(-100); st.redo = []; }
     if (kept) App.toast(I18N.f('{0} with widgets in them stayed: only a panel holds widgets', kept), 4000);
     else if (dropped.size) App.toast(I18N.f('The new type has no: {0} (taken out; Undo puts it back)', [...dropped].join(', ')), 5000);
     this.render();

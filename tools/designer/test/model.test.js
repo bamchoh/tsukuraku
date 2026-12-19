@@ -4611,3 +4611,12 @@ test('a set value is kept as its tag takes it; what the tag cannot hold is a pro
   M.mutate(() => { M.screen().children = [{ type: 'button', on_click: [{ action: 'set', tag: 'sp', value: 'abc' }, { action: 'set', tag: 'run', value: 'maybe' }, { action: 'set', tag: 'run', value: 'false' }, { action: 'set', tag: 'sp', value: '3' }] }]; });
   deq(M.problems().map(p => p.text).filter(x => /^set: /.test(x)), ['set: "abc" is not a number ("sp" is float)', 'set: "maybe" is not true or false ("run" is bool)']);
 });
+
+test('M.clearFlag(): "Show all / unlock all" keeps the groups', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.mutate(() => { M.screen().children = [{ type: 'panel', x: 0, y: 0, w: 100, h: 50, designer: { group: true, locked: true }, children: [{ type: 'label', x: 0, y: 0, w: 20, h: 20, designer: { hidden: true } }] }]; });
+  M.clearFlag();
+  deq(M.screen().children[0].designer, { group: true });
+  assert.equal(M.screen().children[0].children[0].designer, undefined);
+});
