@@ -292,6 +292,7 @@ I18N.ACTIONS_JA = { set: '値を書き込む', toggle: 'タグのオン・オフ
 I18N.action = function (k) { return this.lang === 'ja' && this.ACTIONS_JA[k] ? this.ACTIONS_JA[k] + '  (' + k + ')' : k; };
 Object.assign(I18N.TEXT_JA, {
   'Click to add to the selected panel (or the screen), or drag onto the canvas.': 'クリックすると選択中のパネル（または画面）に追加します。キャンバスへドラッグして置くこともできます。',
+  'Too big for that panel: pasted into the one round it': 'パネルに入りきらないので、外側のパネルに貼り付けました', 'Too big for that panel: pasted on the screen': 'パネルに入りきらないので、画面に貼り付けました', 'Pasted into the panel "{0}"': 'パネル「{0}」の中に貼り付けました',
   'Click: 100 %': 'クリックで 100 %',
   'Recent projects': '最近使ったプロジェクト', 'No project was opened yet.': 'まだプロジェクトを開いていません。',
 });
