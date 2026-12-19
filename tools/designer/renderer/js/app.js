@@ -85,6 +85,26 @@ const App = {
       });
       sp.addEventListener('dblclick', () => { delete saved[side]; apply(); try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (_) {} this.refit(); });
     }
+    // the height of the widget tree (the properties get the rest)
+    const tree = document.getElementById('tree'), st = document.getElementById('split-tree');
+    const setTree = () => { tree.style.flexBasis = typeof saved.tree === 'number' ? saved.tree + 'px' : ''; };
+    setTree();
+    if (st) {
+      st.addEventListener('mousedown', e => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        const y0 = e.clientY, h0 = tree.getBoundingClientRect().height, side = tree.parentElement.getBoundingClientRect().height;
+        st.classList.add('dragging');
+        const move = ev => { saved.tree = Math.round(Math.max(60, Math.min(side - 120, h0 + ev.clientY - y0))); setTree(); };
+        const up = () => {
+          document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up);
+          st.classList.remove('dragging');
+          try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (_) {}
+        };
+        document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+      });
+      st.addEventListener('dblclick', () => { delete saved.tree; setTree(); try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (_) {} });
+    }
   },
 
   // a text (no file) dragged into a field that takes text
@@ -132,8 +152,9 @@ const App = {
     gsel.onchange = () => { Canvas.grid = Number(gsel.value) || 0; try { localStorage.setItem('hml.grid', String(Canvas.grid)); } catch (_) {} Canvas.render(); };
     q('b-trial').onclick = () => this.trialPanel();
     q('b-usability').onclick = () => this.usabilityToggle();
-    q('b-zoom-in').onclick = () => this.zoom(M.st.zoom * 1.25);
-    q('b-zoom-out').onclick = () => this.zoom(M.st.zoom / 1.25);
+    q('b-zoom-in').onclick = () => this.zoomStep(1);
+    q('b-zoom-out').onclick = () => this.zoomStep(-1);
+    { const zl = q('zoom-label'); zl.title = I18N.t('Click: 100 %'); zl.style.cursor = 'pointer'; zl.onclick = () => this.zoomKeep(1); }
     q('b-zoom-fit').onclick = () => this.zoomFit();
     q('b-json').onclick = () => this.jsonDialog();
     q('b-preview').onclick = () => this.preview();
@@ -579,6 +600,27 @@ const App = {
   // ---- zoom --------------------------------------------------------------
   // fitted: the zoom is the one of Fit - then a change of the room (a panel's width, the window) fits again;
   // after the user chose a zoom it stays
+  // + / -: the next of the usual steps (x 1.25 from the fitted zoom went 45, 56, 70, 88, 110 %: 100 % could not be had),
+  // around the selected widget (it went out of view) or the middle of the view
+  ZOOMS: [0.2, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3, 4],
+  zoomStep(dir) {
+    const z = M.st.zoom, zs = this.ZOOMS;
+    const next = dir > 0 ? zs.find(s => s > z + 0.005) : zs.slice().reverse().find(s => s < z - 0.005);
+    if (next) this.zoomKeep(next);
+  },
+  zoomKeep(z1) {
+    const wrap = Canvas.wrap, root = Canvas.root;
+    if (!wrap || wrap.hidden || !root) { this.zoom(z1); return; }
+    const sel = M.st.sel && M.st.sel.length ? root.querySelector('[data-path="' + U.pathStr(M.st.sel) + '"]') : null;
+    const w = wrap.getBoundingClientRect(), s = sel ? sel.getBoundingClientRect() : null;
+    const seen = s && s.right > w.left && s.left < w.right && s.bottom > w.top && s.top < w.bottom;
+    const px = seen ? s.left + s.width / 2 : w.left + w.width / 2, py = seen ? s.top + s.height / 2 : w.top + w.height / 2;
+    const z0 = M.st.zoom, r0 = root.getBoundingClientRect(), cx = (px - r0.left) / z0, cy = (py - r0.top) / z0;
+    this.zoom(z1);
+    const r1 = root.getBoundingClientRect();
+    wrap.scrollLeft += r1.left + cx * M.st.zoom - px;
+    wrap.scrollTop += r1.top + cy * M.st.zoom - py;
+  },
   zoom(z, fitted) { M.st.zoom = Math.max(0.2, Math.min(4, z)); this.fitted = !!fitted; Canvas.render(); this.toolbar(); },
   refit() { if (this.fitted && Panels.view === 'screen' && M.screen()) this.zoomFit(); },
   zoomFit() {
@@ -655,8 +697,8 @@ const App = {
     if (ctrl && e.key.toLowerCase() === 'y' && editKeys) { e.preventDefault(); M.redo(); return; }
     if (inInput || Panels.view !== 'screen') return;   // widget shortcuts only act on the canvas
     // Ctrl + / Ctrl - / Ctrl 0: the canvas, not the whole window (as Ctrl + wheel over the canvas)
-    if (ctrl && (e.key === '+' || e.key === '=' || e.key === ';')) { e.preventDefault(); this.zoom(M.st.zoom * 1.25); return; }
-    if (ctrl && (e.key === '-' || e.key === '_')) { e.preventDefault(); this.zoom(M.st.zoom / 1.25); return; }
+    if (ctrl && (e.key === '+' || e.key === '=' || e.key === ';')) { e.preventDefault(); this.zoomStep(1); return; }
+    if (ctrl && (e.key === '-' || e.key === '_')) { e.preventDefault(); this.zoomStep(-1); return; }
     if (ctrl && e.key === '0') { e.preventDefault(); this.zoomFit(); return; }
     const sel = M.st.sel, key = e.key.toLowerCase();
     if (ctrl && e.altKey && key === 'c') { e.preventDefault(); this.copyStyle(); return; }
