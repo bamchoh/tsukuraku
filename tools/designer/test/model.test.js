@@ -2567,6 +2567,18 @@ test('M importRows: the tags a pasted map names are made too, of the type its dt
   assert.equal(M.st.project.tags.length, 1);
 });
 
+test('M importRows: a tag made for a row with a scale or offset with a fraction is a float', () => {
+  const { M, SCHEMA } = load();
+  M.newProject('T', 800, 480);
+  const drv = { type: 'modbus_tcp', map: [] };
+  M.st.project.drivers = [drv];
+  const r = M.importRows(drv, 'map', SCHEMA.drivers.modbus_tcp.table.columns,
+    'tag,area,addr,dtype,scale,offset\nlevel,input,1,uint16,0.1,0\nspeed,input,0,uint16,1,0\ntemp,input,2,int16,1,-0.5\nhours,input,3,uint16,10,0\n', true);
+  assert.equal(r.errors.length, 0, r.errors.join('; '));
+  assert.deepEqual(JSON.parse(JSON.stringify(M.st.project.tags.map(t => [t.name, t.type]))),
+    [['level', 'float'], ['speed', 'int'], ['temp', 'float'], ['hours', 'int']]);
+});
+
 test('M navLinks: goto and popup actions of every screen, in panels and lists, a missing screen marked', () => {
   const { M } = load();
   M.newProject('T', 800, 480);
