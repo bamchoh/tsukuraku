@@ -411,7 +411,8 @@ const M = {
   // room: { w, h } of the container's box - what would be outside it is moved in, all together (a button of x 600
   // pasted into a 200 px card was there, cut and not seen; only the tree had it)
   // sizes: [{ w, h }] as they were drawn when copied (for a size that is not a number), or nothing
-  paste(widgets, room, sizes) {
+  // (`point`: where the top left corner of the pasted widgets goes, in the parent's px - a Paste of the right-click menu)
+  paste(widgets, room, sizes, point) {
     if (!widgets || !widgets.length || !this.screen()) return;
     this.mutate(() => {
       const cp = this.containerPathFor(this.st.sel), parent = this.get(cp);
@@ -425,8 +426,9 @@ const M = {
           const x0 = Math.min(...placed.map(w => U.num(w.x, 0))), y0 = Math.min(...placed.map(w => U.num(w.y, 0)));
           const x1 = Math.max(...placed.map(w => U.num(w.x, 0) + sz(w, 'w', 40)));
           const y1 = Math.max(...placed.map(w => U.num(w.y, 0) + sz(w, 'h', 20)));
-          if (x1 > room.w || x0 < 0) sx = Math.max(0, Math.round(room.w - (x1 - x0))) - x0;
-          if (y1 > room.h || y0 < 0) sy = Math.max(0, Math.round(room.h - (y1 - y0))) - y0;
+          if (point) { sx = point.x - x0; sy = point.y - y0; }
+          if (x1 + sx > room.w || x0 + sx < 0) sx = Math.max(0, Math.min(x0 + sx, Math.round(room.w - (x1 - x0)))) - x0;
+          if (y1 + sy > room.h || y0 + sy < 0) sy = Math.max(0, Math.min(y0 + sy, Math.round(room.h - (y1 - y0)))) - y0;
         }
       }
       for (const src of widgets) {
