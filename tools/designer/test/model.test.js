@@ -2579,6 +2579,26 @@ test('M importRows: a tag made for a row with a scale or offset with a fraction 
     [['level', 'float'], ['speed', 'int'], ['temp', 'float'], ['hours', 'int']]);
 });
 
+test('M tagAddresses: where each tag is connected, from the rows of the drivers', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.drivers = [ { type: 'modbus_tcp', name: 'plc1', map: [ { tag: 'speed', area: 'holding', addr: 100 }, { tag: 'run', area: 'coil', addr: 0 } ] },
+    { type: 's7', map: [ { tag: 'speed', addr: 'DB1.DBW0' } ] }, { type: 'opcua_client', name: 'ua', map: [ { tag: 'temp', node: 'ns=2;s=T' } ] },
+    { type: 'sim', items: [ { tag: 'level', mode: 'ramp' } ] }, null, { type: 'mqtt' } ];
+  const a = M.tagAddresses();
+  deq(a.get('speed'), [ { driver: 0, text: 'plc1: holding:100' }, { driver: 1, text: 's7: DB1.DBW0' } ]);
+  deq(a.get('temp'), [ { driver: 2, text: 'ua: ns=2;s=T' } ]);
+  deq(a.get('level'), [ { driver: 3, text: 'sim: ramp' } ]);
+  assert.equal(a.has('nothing'), false);
+  M.st.project.tags = [ { name: 'x' }, { name: 'y' } ];
+  M.st.project.drivers = [ { type: 'mqtt', name: 'mq', publish: [ { tag: 'x', topic: 'a/x' } ], subscribe: [ { tag: 'y', topic: 'a/y' } ], status_tag: 'ok' },
+    { type: 'opcua_server', tags: [] }, { type: 'opcua_server', name: 'ua2', tags: ['y'] } ];
+  const b = M.tagAddresses();
+  deq(b.get('x'), [ { driver: 0, text: 'mq: a/x' }, { driver: 1, text: 'opcua_server' } ]);
+  deq(b.get('y'), [ { driver: 0, text: 'mq: a/y' }, { driver: 1, text: 'opcua_server' }, { driver: 2, text: 'ua2' } ]);
+  deq(b.get('ok'), [ { driver: 0, text: 'mq: status' } ]);
+});
+
 test('M navLinks: goto and popup actions of every screen, in panels and lists, a missing screen marked', () => {
   const { M } = load();
   M.newProject('T', 800, 480);

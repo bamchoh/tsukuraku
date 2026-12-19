@@ -26,7 +26,8 @@ import aiohttp
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
 STARTUP_S = 120      # until the page has loaded the project (the first start of WebView2 on a fresh profile is slow)
-RUN_S = 600          # all tests together (about 90 s on a developer PC)
+RUN_S = 480          # all tests together (about 90 s on a developer PC; below the 10 min of the CI step, so a test that
+                     # hangs is named in the log)
 CI = os.environ.get("GITHUB_ACTIONS") == "true"
 
 
