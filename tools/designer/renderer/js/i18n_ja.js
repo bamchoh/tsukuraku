@@ -223,6 +223,7 @@ I18N.TEXT_JA['no user is defined: nobody can log in'] = 'ユーザーが定義�
 // ---- several widgets, copy and paste, problems
 Object.assign(I18N.TEXT_JA, {
   '{0} widgets selected': '{0} 個の部品を選択中', '{0} widget(s) copied': '{0} 個の部品をコピーしました', 'Align': '整列',
+  'Change the type of all of them (place, size, binds and events stay)': 'すべての種類を変える（位置、サイズ、連動、イベントはそのまま）', '(several types)': '（複数の種類）', '{0} with widgets in them stayed: only a panel holds widgets': '中に部品がある {0} 個はそのままです（部品を入れられるのはパネルだけ）', 'Bind (tags): all': '連動（タグ）: まとめて', 'the tag all of them show; empty: none': 'すべてが表示するタグ（空: なし）', 'Place and size: all': '位置と大きさ: まとめて',
   'Settings of the alarms: acknowledge, shelve, flood, the database': 'アラームの設定（確認、一時停止、多発、データベース）',
   'Align left edges': '左端を揃える', 'Align centers horizontally': '左右の中央を揃える', 'Align right edges': '右端を揃える',
   'Align top edges': '上端を揃える', 'Align centers vertically': '上下の中央を揃える', 'Align bottom edges': '下端を揃える',

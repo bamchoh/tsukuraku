@@ -1940,6 +1940,29 @@
     }
   });
 
+  await test('several widgets selected: the tag they show, X / Y and the type, for all at once', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, toast = App.toast;
+    App.toast = () => {};
+    M.addScreen('ui_several_bind');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'numeric_display', x: 20, y: 20, w: 100, bind: 'ui_a' }, { type: 'numeric_display', x: 20, y: 80, w: 100, bind: { value: { tag: 'ui_b', scale: 2 } } }]; });
+      M.st.sel = [0]; M.st.more = [[1]]; App.doRefresh(); await frame();
+      const b = document.querySelector('#props [data-fk="multi.bind"]');
+      ok(b && b.placeholder && !b.value, 'the tags differ: shown as several');
+      b.value = 'ui_c'; b.dispatchEvent(new Event('change', { bubbles: true })); await frame();
+      eq([M.get([0]).bind, M.get([1]).bind.value.tag, M.get([1]).bind.value.scale], ['ui_c', 'ui_c', 2], 'both bound to ui_c, the scale kept');
+      const x = document.querySelector('#props [data-fk="multi.x"]');
+      ok(x, 'an X field');
+      const n = M.st.undo.length;
+      const ts = document.querySelector('#props .type-sel');
+      ts.value = 'text_display'; ts.dispatchEvent(new Event('change', { bubbles: true })); await frame();
+      eq([M.get([0]).type, M.get([1]).type], ['text_display', 'text_display'], 'both changed');
+      eq(M.st.undo.length, n + 1, 'one undo step');
+    } finally { App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('replace: what will change is listed before anything changes; new problems come with the way back; one undo', async () => {
     const $ = id => document.getElementById(id);
     const set = (id, v) => { $(id).value = v; $(id).dispatchEvent(new Event('input', { bubbles: true })); $(id).dispatchEvent(new Event('change', { bubbles: true })); };
