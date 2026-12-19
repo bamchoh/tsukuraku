@@ -4640,3 +4640,28 @@ test('M.clearFlag(): "Show all / unlock all" keeps the groups', () => {
   deq(M.screen().children[0].designer, { group: true });
   assert.equal(M.screen().children[0].children[0].designer, undefined);
 });
+
+test('M groups: emptied, a group goes; with one widget left, the widget takes its place where it is seen', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  const grp = kids => ({ type: 'panel', x: 100, y: 50, w: 200, h: 60, designer: { group: true }, children: kids });
+  M.mutate(() => { M.screen().children = [{ type: 'button', x: 0, y: 0, w: 50, h: 30 }, grp([{ type: 'label', x: 10, y: 5, w: 40, h: 20 }, { type: 'label', x: 120, y: 30, w: 40, h: 20 }])]; });
+  M.st.sel = [1, 0]; M.st.more = [];
+  M.deleteSelection();
+  deq(M.screen().children.map(w => [w.type, w.x, w.y]), [['button', 0, 0], ['label', 220, 80]], 'the one left, on the screen where it was seen');
+  deq(M.st.sel, [1], 'it is selected');
+  M.undo();
+  M.st.sel = [1, 0]; M.st.more = [[1, 1]];
+  M.deleteSelection();
+  deq(M.screen().children.map(w => w.type), ['button'], 'emptied: the group went');
+  deq(M.st.sel, [], 'nothing selected');
+  // a plain panel emptied stays
+  M.mutate(() => { M.screen().children = [{ type: 'panel', x: 0, y: 0, w: 100, h: 100, children: [{ type: 'label' }] }]; });
+  M.st.sel = [0, 0]; M.st.more = [];
+  M.deleteSelection();
+  deq(M.screen().children.map(w => [w.type, w.children.length]), [['panel', 0]], 'a panel stays');
+  // an empty group changed to a label is no longer a group
+  M.mutate(() => { M.screen().children = [grp([])]; });
+  M.changeType([0], 'label');
+  assert.equal(M.flag(M.get([0]), 'group'), false);
+});
