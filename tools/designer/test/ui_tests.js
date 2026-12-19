@@ -4464,6 +4464,17 @@
     } finally { M.mutate(() => { if (keep === 'null') delete M.st.project.alarms; else M.st.project.alarms = JSON.parse(keep); }); Panels.showView('screen'); App.doRefresh(); await frame(); }
   });
 
+  await test('Try values: the head of the panel is on one line (in Japanese the title broke after each letter)', async () => {
+    Panels.showView('screen');
+    App.trialPanel(); await frame();
+    try {
+      const head = document.querySelector('#trial .trial-head'), b = head.querySelector('b');
+      const line = parseFloat(getComputedStyle(b).lineHeight) || 20;
+      ok(b.getBoundingClientRect().height < line * 1.5, 'the title on one line: ' + b.getBoundingClientRect().height);
+      for (const x of head.querySelectorAll('button')) ok(x.getBoundingClientRect().height < 30, 'a button on one line: ' + x.textContent);
+    } finally { App.trialPanel(); await frame(); }
+  });
+
   await test('the usability check: the switch runs hml_runtime on the saved project, marks on the canvas, a group in the list that goes to the widget (#368)', async () => {
     const b = document.getElementById('b-usability');
     const until = async (f, ms) => { const end = performance.now() + (ms || 3000); while (!f() && performance.now() < end) await new Promise(r => setTimeout(r, 50)); return f(); };
