@@ -1109,6 +1109,21 @@
     M.mutate(() => { M.st.project.drivers.splice(i, 1); }); Panels.driverSel = 0; App.doRefresh();
   });
 
+  await test('a widget dragged out over the left edge of the screen does not move the screen in the view', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_no_shift');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'button', x: 40, y: 40, w: 80, h: 40 }]; });
+      M.st.sel = [0]; App.doRefresh(); await frame();
+      const r0 = Canvas.root.getBoundingClientRect();
+      M.mutate(() => { M.get([0]).x = -60; }); App.doRefresh(); await frame();
+      const r1 = Canvas.root.getBoundingClientRect();
+      ok(Math.abs(r1.left - r0.left) < 1 && Math.abs(r1.top - r0.top) < 1, 'the screen stays: ' + [r0.left, r1.left]);
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('a widget placed by a tried value follows the mouse while it is dragged, and says why it goes back', async () => {
     Panels.showView('screen');
     const cur = M.st.cur, trial = Canvas.trial, toast = App.toast;
