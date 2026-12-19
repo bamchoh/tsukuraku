@@ -292,7 +292,7 @@ I18N.ACTIONS_JA = { set: '値を書き込む', toggle: 'タグのオン・オフ
 I18N.action = function (k) { return this.lang === 'ja' && this.ACTIONS_JA[k] ? this.ACTIONS_JA[k] + '  (' + k + ')' : k; };
 Object.assign(I18N.TEXT_JA, {
   'Click to add to the selected panel (or the screen), or drag onto the canvas.': 'クリックすると選択中のパネル（または画面）に追加します。キャンバスへドラッグして置くこともできます。',
-  '{0} of {1} widgets here (Alt + click: the next one below)': 'ここの部品 {1} 個のうち {0} 番目（Alt + クリックで次の下の部品）',
+  'Click: 100 %': 'クリックで 100 %',
   'Recent projects': '最近使ったプロジェクト', 'No project was opened yet.': 'まだプロジェクトを開いていません。',
 });
 

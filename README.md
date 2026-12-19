@@ -1283,7 +1283,7 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
 - Keyboard: Ctrl+S save, Ctrl+Z / Ctrl+Y undo / redo, Ctrl+D duplicate, Delete delete, Esc deselect. In a box (a dialog, a question) the keyboard stays in the box: Tab goes round it, Enter presses the highlighted button - never a red one, and not Deploy, Replace or Convert -, Esc is its Cancel, and no shortcut acts behind it; a second box waits on top of the first. Save, Run, Preview, Deploy, New, Open and the close button of the window first take what is being typed into a field.
 - **Zoom**: Ctrl + mouse wheel over the canvas zooms the canvas around the pointer (elsewhere it zooms the whole window, as before);
   "Fit" shows the whole screen, and what reaches outside it. The screen sits in the middle of the view. Ctrl + / Ctrl - / Ctrl 0 (fit) do the same
-  from the keyboard while a screen is edited.
+  from the keyboard while a screen is edited. + / - go by steps (50, 75, 100, 125 % ...) around the selected widget; a click on the % gives 100 %.
 - **Pictures of the screens**: the screen list shows a small picture of each screen (it can be turned off there).
 - **Screen map**: "Screen map" under the screen list draws the screens and the buttons going from one to another (`goto`; `popup` dashed),
   from the start screen on; a template's buttons count for every screen built on it. Screens no button reaches and buttons

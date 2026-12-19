@@ -2244,6 +2244,29 @@
     ok(b && b.ok && b.image !== a.image, 'with ' + tag.name + ' tried it is another picture');
   });
 
+  await test('zoom: + / - go by the usual steps (100 % is one), the label gives 100 %, the selected widget stays in view', async () => {
+    Panels.showView('screen');
+    const z0 = M.st.zoom;
+    try {
+      App.zoom(0.45); await frame();
+      document.getElementById('b-zoom-in').click(); await frame();
+      eq(M.st.zoom, 0.5, '45 % -> 50 %');
+      for (let k = 0; k < 4; k++) document.getElementById('b-zoom-in').click();
+      eq(M.st.zoom, 1.25, '-> 67, 75, 100, 125 %');
+      document.getElementById('zoom-label').click(); await frame();
+      eq(M.st.zoom, 1, 'the label: 100 %');
+      const kids = M.screen().children || [];
+      if (kids.length) {
+        M.st.sel = [kids.length - 1]; App.doRefresh(); await frame();
+        App.zoom(0.5); await frame();
+        const e = el(String(kids.length - 1)); e.scrollIntoView({ block: 'center', inline: 'center' }); await frame();
+        for (let k = 0; k < 4; k++) { document.getElementById('b-zoom-in').click(); await frame(); }
+        const w = Canvas.wrap.getBoundingClientRect(), s = el(String(kids.length - 1)).getBoundingClientRect();
+        ok(s.right > w.left && s.left < w.right && s.bottom > w.top && s.top < w.bottom, 'the selected widget is still in view');
+      }
+    } finally { App.zoom(z0); M.st.sel = []; App.doRefresh(); await frame(); }
+  });
+
   await test('sound: switched on and set on the Project tab; "off" is false; switched off leaves nothing', async () => {
     Panels.show('project'); App.doRefresh();
     const field = fk => document.querySelector('[data-fk="' + fk + '"]');
