@@ -100,7 +100,7 @@ const SCHEMA = {
                 props: [{ k: 'text', t: 'text' }, { k: 'placeholder', t: 'text' }, { k: 'one_line', t: 'bool' }, { k: 'password', t: 'bool' },
                         { k: 'max_length', t: 'number' }, { k: 'accepted_chars', t: 'text' }] },
     numeric_display: { label: 'Numeric display', def: { w: 120 },
-                props: [{ k: 'input', t: 'bool' }, { k: 'decimals', t: 'number' }, { k: 'format', t: 'text' }, { k: 'unit', t: 'text' },
+                props: [{ k: 'input', t: 'bool' }, { k: 'decimals', t: 'number' }, { k: 'format', t: 'text' }, { k: 'unit', t: 'text', hint: 'put right after the number as it is written: " rpm" (a space first) shows 12 rpm, "rpm" shows 12rpm' },
                         { k: 'min', t: 'number' }, { k: 'max', t: 'number' }, { k: 'placeholder', t: 'text' }, { k: 'accepted_chars', t: 'text' }] },
     text_display: { label: 'Text display', def: { w: 160 },
                 props: [{ k: 'input', t: 'bool' }, { k: 'text', t: 'text' }, { k: 'placeholder', t: 'text' }, { k: 'max_length', t: 'number' },
