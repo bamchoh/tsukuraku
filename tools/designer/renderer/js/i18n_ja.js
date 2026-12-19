@@ -138,6 +138,7 @@ Object.assign(I18N.TEXT_JA, {
 
   // ---- deploy dialog
   'target (host)': 'ターゲット（ホスト）', 'user': 'ユーザー', 'private key': '秘密鍵', 'remote folder': '配置先フォルダー', 'send runtime': 'ランタイムも送る',
+  'Change the type (place, size, binds and events stay)': '種類を変える（位置・大きさ・連動・イベントはそのまま）', 'A widget with widgets in it can only become a panel': '中に部品がある部品は、パネルにしか変えられません', 'The new type has no: {0} (taken out; Undo puts it back)': '新しい種類にないので外しました: {0}（元に戻すで戻ります）',
   'run on target': 'ターゲットで表示', 'restart runtime': 'ランタイムを再起動', 'local settings': 'ローカル設定',
   'Register…': '鍵を登録…',
   '192.168.0.10 or raspberrypi.local': '192.168.0.10 または raspberrypi.local', 'default key (~/.ssh/id_*)': '既定の鍵 (~/.ssh/id_*)',

@@ -676,6 +676,25 @@
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
+  await test('the type of a widget is changed in the head of its properties; place, binds and events stay', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, toast = App.toast;
+    let said = '';
+    App.toast = t => { said = I18N.t(t); };
+    M.addScreen('ui_change_type');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'label', x: 50, y: 60, w: 150, h: 30, text: 'Hi', long_mode: 'dots', bind: 'ui_t', on_click: { action: 'back' } }]; });
+      M.st.sel = [0]; App.doRefresh(); await frame();
+      const s = document.querySelector('#props .type-sel');
+      s.value = 'text_display'; s.dispatchEvent(new Event('change', { bubbles: true })); await frame();
+      const w = M.get([0]);
+      eq([w.type, w.x, w.y, w.w, w.text, w.bind, w.on_click.action, w.long_mode], ['text_display', 50, 60, 150, 'Hi', 'ui_t', 'back', undefined]);
+      ok(/long_mode/.test(said), 'says what was taken out: ' + said);
+      eq(document.querySelector('#props .type-sel').value, 'text_display');
+    } finally { App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('tree: a row dropped on a panel moves the widget into it', async () => {
     const row = p => document.querySelector('#tree .tr-row[data-path="' + p + '"]');
     const dt = new DataTransfer();
