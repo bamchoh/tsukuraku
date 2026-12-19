@@ -284,7 +284,7 @@ Object.assign(I18N.VALUES_JA, {
   on_change: '値が変わったとき', on_ready: '入力確定',
   left: '左', right: '右', hor: '横', ver: '縦',
 });
-I18N.ACTIONS_JA = { set: '値を書き込む', toggle: '反転する', inc: '増やす', dec: '減らす', goto: '画面を切り替える', back: '前の画面に戻る', script: 'スクリプトを実行',
+I18N.ACTIONS_JA = { set: '値を書き込む', toggle: 'タグのオン・オフを反転する', inc: '増やす', dec: '減らす', goto: '画面を切り替える', back: '前の画面に戻る', script: 'スクリプトを実行',
   call: '機能を呼び出す', restart: 'ランタイムを再起動', popup: 'ポップアップを開く', close: 'ポップアップを閉じる', language: '言語を切り替える',
   reload: '画面を読み込み直す', exit: 'ランタイムを終了', system: 'システム設定を開く', login: 'ログイン', logout: 'ログアウト', lua: 'Lua コードを実行' };
 I18N.action = function (k) { return this.lang === 'ja' && this.ACTIONS_JA[k] ? this.ACTIONS_JA[k] + '  (' + k + ')' : k; };

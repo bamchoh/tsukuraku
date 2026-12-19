@@ -2187,6 +2187,12 @@
     Panels.show('widgets');
   });
 
+  await test('Japanese: a checkable button and the toggle action are not both called "toggle"', async () => {
+    if (I18N.lang !== 'ja') { ok(true, 'not in Japanese'); return; }
+    ok(!/トグル|反転/.test(I18N.label('checkable')), 'checkable: ' + I18N.label('checkable'));
+    ok(/タグ/.test(I18N.action('toggle')), 'the action says it is the tag: ' + I18N.action('toggle'));
+  });
+
   await test('schedules: added and edited on the Project tab; a wrong time is a problem', async () => {
     Panels.show('project'); App.doRefresh();
     const field = fk => document.querySelector('[data-fk="' + fk + '"]');
