@@ -2191,6 +2191,11 @@
     } finally { b.classList.toggle('unsaved', was); }
   });
 
+  await test('two_way default: a password field takes input unless input is false, as the runtime', async () => {
+    eq([Props.twoWayDefault({ type: 'password_display' }, 'text'), Props.twoWayDefault({ type: 'password_display', input: false }, 'text'),
+      Props.twoWayDefault({ type: 'text_display' }, 'text')], [true, false, false]);
+  });
+
   await test('transfers: added and edited on the Project tab; the tags are picked from the list; a ring is a problem', async () => {
     Panels.show('project'); App.doRefresh();
     const field = fk => document.querySelector('[data-fk="' + fk + '"]');
