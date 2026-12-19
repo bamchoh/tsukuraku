@@ -2191,6 +2191,11 @@
     } finally { b.classList.toggle('unsaved', was); }
   });
 
+  await test('Japanese: the step forward / back of the widget menu say what the toolbar says', async () => {
+    if (I18N.lang !== 'ja') { ok(true, 'not in Japanese'); return; }
+    eq([I18N.t('One step forward'), I18N.t('One step back')], ['1 つ手前へ', '1 つ奥へ'], 'translated, as the toolbar');
+  });
+
   await test('transfers: added and edited on the Project tab; the tags are picked from the list; a ring is a problem', async () => {
     Panels.show('project'); App.doRefresh();
     const field = fk => document.querySelector('[data-fk="' + fk + '"]');
@@ -4547,7 +4552,7 @@
       const r = el('0').getBoundingClientRect();
       const menu = () => [...document.querySelectorAll('.mi')];
       el('0').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 })); await frame();
-      let it = menu().find(b => /One step forward|1つ前へ/.test(b.textContent));
+      let it = menu().find(b => /One step forward|1 つ手前へ/.test(b.textContent));
       ok(it, 'one step forward');
       it.click(); await frame();
       eq(M.get([1]).text, 'A', 'A one step forward');
