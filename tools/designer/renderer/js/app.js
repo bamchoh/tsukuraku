@@ -555,7 +555,7 @@ const App = {
     ['Drag on the background', 'Select the widgets inside the rectangle'], ['Shift + drag on a panel', 'Select the widgets of the panel inside the rectangle'], ['Right click', 'Menu: copy, paste, order …'],
     ['Ctrl+click, Shift+click', 'Add a widget to the selection, or take it out'], ['Ctrl+A', 'Select everything in the same panel'],
     ['Ctrl+C / Ctrl+X / Ctrl+V', 'Copy / cut / paste widgets (also onto another screen)'], ['Ctrl+Alt+C / Ctrl+Alt+V', 'Copy / paste the style (look) of a widget'], ['Ctrl+D', 'Duplicate'], ['Del', 'Delete'],
-    ['← ↑ → ↓', 'Move by 1 px (with Shift: 10 px); with a grid: to its next line (with Shift: 1 px)'], ['Drag onto a panel / out of it', 'Put the widget into the panel / take it out (it stays where it is seen)'], ['Alt + drag', 'Move without snapping to other widgets, nor into a panel'], ['Esc', 'Select the panel the widget is in (on the screen: none) / close a dialog'],
+    ['← ↑ → ↓', 'Move by 1 px (with Shift: 10 px); with a grid: to its next line (with Shift: 1 px)'], ['Drag onto a panel / out of it', 'Put the widget into the panel / take it out (it stays where it is seen)'], ['Alt + drag', 'Move without snapping to other widgets, nor into a panel'], ['Alt + click', 'Select the widget under the selected one there (again: the next one below)'], ['Esc', 'Select the panel the widget is in (on the screen: none) / close a dialog'],
     ['Double-click a label / button', 'Edit its text on the canvas (Enter: keep, Esc: leave)'],
     ['Ctrl + wheel, Ctrl+ / Ctrl- / Ctrl+0', 'Zoom the canvas around the pointer / in / out / fit'],
     ['F1', 'This list'],

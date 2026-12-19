@@ -150,6 +150,9 @@ Object.assign(Canvas, {
     }
     let path = this.widgetAt(e.target);
     if (!path) return;
+    // Alt + click (no drag): the widget under the one selected at that point, round again from the top (a widget
+    // behind another could be reached only in the tree). Alt + drag still moves without snapping.
+    this.altPick = e.altKey && !(e.ctrlKey || e.shiftKey || e.metaKey) ? { x: e.clientX, y: e.clientY, prev: M.st.sel ? M.st.sel.slice() : null } : null;
     // under the click a widget the device does not show now (drawn as a dotted box): that one (it could not be clicked)
     if (!e.target.classList.contains('hd-rs')) { const hid = this.hiddenAt(e.clientX, e.clientY, path); if (hid) path = hid; }
     // Ctrl + click on a side of the selected line / polygon: a point there (else Ctrl + click selects several)
@@ -248,6 +251,23 @@ Object.assign(Canvas, {
     if (!this.handleFor || !this.handleFor.points || !U.samePath(M.st.sel, path)) return [];
     const s = this.sideAt(e);
     return s ? [{ label: 'Add point', key: 'Ctrl+click', onclick: () => M.addPoint(path, s.n, s.pt) }] : [];
+  },
+  // the widgets under a point, top first (the screen not counted)
+  widgetsAt(x, y) {
+    const out = [];
+    for (const t of document.elementsFromPoint(x, y)) {
+      const h = t.closest && t.closest('#canvas [data-path]'); if (!h || h.closest('.lv-template')) continue;
+      const p = U.pathArr(h.dataset.path);
+      if (p.length && !out.some(o => U.samePath(o, p))) out.push(p);
+    }
+    return out;
+  },
+  pickBelow(ap) {
+    const st = this.widgetsAt(ap.x, ap.y); if (!st.length) return;
+    const i = ap.prev ? st.findIndex(p => U.samePath(p, ap.prev)) : -1;
+    const next = st[(i + 1) % st.length];
+    App.select(next);
+    if (st.length > 1) App.toast(I18N.f('{0} of {1} widgets here (Alt + click: the next one below)', (i + 1) % st.length + 1, st.length), 1800);
   },
   // where a widget is drawn, in screen pixels relative to its parent's content (for lining up)
   rect(path) {
@@ -356,6 +376,8 @@ Object.assign(Canvas, {
   onUp() {
     const d = this.drag; if (!d) return;
     this.drag = null;
+    const ap = this.altPick; this.altPick = null;
+    if (ap && !d.box && !d.moved && (d.mode === 'band' || d.mode === 'move' || d.mode === 'reorder')) { this.pickBelow(ap); return; }
     if (d.mode === 'band') {
       if (!d.box) { if (d.click) { M.toggleSelect(d.click); App.selectionChanged(); } return; }
       d.box.remove();

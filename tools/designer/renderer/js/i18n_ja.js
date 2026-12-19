@@ -27,7 +27,7 @@ Object.assign(I18N.TEXT_JA, {
 
   // ---- property panel
   'drag to resize': 'ドラッグでサイズ変更', 'px / 50% / content': 'px / 50% / content', '#rrggbb / red': '#rrggbb / red', 'value or {tag}': '値 または {タグ}',
-  '+ bind': '+ 連動を追加', 'Its place follows the tag "{0}" while values are tried: the drag moved its place for when the tag has no value': '値を試している間、この部品の位置はタグ「{0}」に従います。ドラッグで変えたのは、タグに値がないときの位置です', 'choose a tag': 'タグを選ぶ', '+ add event…': '+ イベントを追加…', '+ action': '+ 動作を追加', 'remove event': 'イベントを削除', '+ map entry': '+ 対応を追加',
+  '+ bind': '+ 連動を追加', '{0} of {1} widgets here (Alt + click: the next one below)': 'ここの部品 {1} 個のうち {0} 番目（Alt + クリックで次の下の部品）', 'Its place follows the tag "{0}" while values are tried: the drag moved its place for when the tag has no value': '値を試している間、この部品の位置はタグ「{0}」に従います。ドラッグで変えたのは、タグに値がないときの位置です', 'choose a tag': 'タグを選ぶ', '+ add event…': '+ イベントを追加…', '+ action': '+ 動作を追加', 'remove event': 'イベントを削除', '+ map entry': '+ 対応を追加',
   'map value → color': '値 → 色の対応', '+ series': '+ 系列を追加', 'series (tag / color / scale)': '系列（タグ / 色 / 倍率）', 'x,y per line': '1 行に x,y',
   'choose a PNG (copied into the project)': 'PNG を選ぶ（プロジェクトにコピーされます）', 'tag': 'タグ', 'type here': 'ここに入力',
   'minimum user level to open this screen (0 / empty = everybody); the login screen is shown first. Needs users (Users tab)':
@@ -1246,7 +1246,7 @@ Object.assign(I18N.TEXT_JA, {
   // F1
   'Ctrl+N / Ctrl+O / Ctrl+S': 'Ctrl+N / Ctrl+O / Ctrl+S', 'Drag on the background': '背景をドラッグ', 'Right click': '右クリック',
   'Ctrl+click, Shift+click': 'Ctrl+クリック、Shift+クリック', 'Drag onto a panel / out of it': 'パネルへ / パネルから外へドラッグ',
-  'Alt + drag': 'Alt + ドラッグ', 'Double-click a label / button': 'ラベル / ボタンをダブルクリック', 'Ctrl + wheel, Ctrl+ / Ctrl- / Ctrl+0': 'Ctrl + ホイール、Ctrl+ / Ctrl- / Ctrl+0',
+  'Alt + drag': 'Alt + ドラッグ', 'Alt + click': 'Alt + クリック', 'Select the widget under the selected one there (again: the next one below)': 'そこで選んでいる部品の下にある部品を選ぶ（続けて押すとさらに下）', 'Double-click a label / button': 'ラベル / ボタンをダブルクリック', 'Ctrl + wheel, Ctrl+ / Ctrl- / Ctrl+0': 'Ctrl + ホイール、Ctrl+ / Ctrl- / Ctrl+0',
 });
 I18N.PATTERNS_JA.push(
   // PLC files: the XML reader
