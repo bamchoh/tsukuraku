@@ -1736,3 +1736,5 @@ Object.assign(I18N.KEYS_JA, { send_wait_ms: '応答後の待ち', decimal: '小�
 Object.assign(I18N.TEXT_JA, { 'put right after the number as it is written: " rpm" (a space first) shows 12 rpm, "rpm" shows 12rpm':
   '数値のすぐ後ろに、書いたとおりに付く。「 rpm」（先頭に空白）なら 12 rpm、「rpm」なら 12rpm' });
 Object.assign(I18N.TEXT_JA, { 'The last project could not be opened: {0}': '前回のプロジェクトを開けませんでした: {0}' });
+Object.assign(I18N.KEYS_JA, { connected: '割り付け' });
+Object.assign(I18N.TEXT_JA, { 'Open the driver': 'ドライバーを開く', 'Not connected to a device: a value of the HMI only': '機器に割り付けていない（HMI の中だけの値）' });

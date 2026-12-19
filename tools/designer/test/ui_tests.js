@@ -4851,6 +4851,19 @@
       await host.settings({ recent, recentTitles: titles });
     }
   });
+  await test('the Tags tab says where each tag is connected; a click opens its driver', async () => {
+    const drivers = M.st.project.drivers, tags = M.st.project.tags;
+    try {
+      M.st.project.tags = [ { name: 'speed', type: 'int' }, { name: 'memo', type: 'int' } ];
+      M.st.project.drivers = [ { type: 'modbus_tcp', name: 'plc1', host: '127.0.0.1', map: [ { tag: 'speed', area: 'holding', addr: 100 } ] } ];
+      Panels.showView('tags'); await frame();
+      const cells = [...document.querySelectorAll('#view-tags td.addr')].map(c => c.textContent);
+      eq(cells, ['plc1: holding:100', '—'], 'the address, and none for a tag of the HMI only');
+      document.querySelector('#view-tags td.addr button').click(); await frame();
+      eq(Panels.driverSel, 0, 'the driver is opened');
+      ok(!document.getElementById('view-drivers').hidden, 'the Drivers tab is shown');
+    } finally { M.st.project.drivers = drivers; M.st.project.tags = tags; Panels.showView('screen'); }
+  });
   await test('the usability check: the switch runs hml_runtime on the saved project, marks on the canvas, a group in the list that goes to the widget (#368)', async () => {
     const b = document.getElementById('b-usability');
     const until = async (f, ms) => { const end = performance.now() + (ms || 3000); while (!f() && performance.now() < end) await new Promise(r => setTimeout(r, 50)); return f(); };

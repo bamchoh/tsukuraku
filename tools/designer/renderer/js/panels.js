@@ -197,8 +197,8 @@ const Panels = {
     el.append(U.el('div', { class: 'page-head' }, U.el('h3', { style: { margin: 0 } }, 'Tags'), U.el('span', { class: 'dim' }, tags.length + ' tags'),
       U.el('span', { class: 'grow' }), filter, U.el('button', { onclick: () => App.tagsCsvDialog() }, 'Import / export …'), U.el('button', { onclick: () => App.plcImportDialog() }, 'From a PLC file …'), U.el('button', { class: 'primary', onclick: add }, '+ Add tag')));
     const tbl = U.el('table', { class: 'grid' });
-    tbl.append(U.el('tr', null, ...['#', 'name', 'type', 'init', 'min', 'max', 'retain', 'used', ''].map(h => U.el('th', h === 'retain' ? { title: I18N.t(this.RETAIN_HINT) } : null, I18N.label(h)))));
-    const uses = M.tagUses();
+    tbl.append(U.el('tr', null, ...['#', 'name', 'type', 'connected', 'init', 'min', 'max', 'retain', 'used', ''].map(h => U.el('th', h === 'retain' ? { title: I18N.t(this.RETAIN_HINT) } : null, I18N.label(h)))));
+    const uses = M.tagUses(), addrs = M.tagAddresses();
     const shown = [];                                             // the tags the filter lets through, by their place in the list
     tags.forEach((t, i) => { if (!q || (t.name || '').toLowerCase().includes(q)) shown.push(i); });
     this.tagsShown = shown;
@@ -210,6 +210,10 @@ const Panels = {
         U.el('td', { style: { width: '34%' } }, U.el('input', { type: 'text', value: t.name || '', dataset: { fk: fk + '.name' }, onchange: e => App.renameTag(i, e.target.value) })),
         U.el('td', { style: { width: '110px' } }, U.el('select', { dataset: { fk: fk + '.type' }, onchange: e => M.setTagType(t, e.target.value) },
           ...SCHEMA.tagTypes.map(ty => U.el('option', { value: ty, selected: (t.type || 'float') === ty }, ty)))),
+        // where it is connected (a driver's row): a click opens that driver; none: a value of the HMI only
+        U.el('td', { class: 'addr' }, ...((addrs.get(t.name) || []).length ? addrs.get(t.name).map(a => U.el('button', { class: 'mini', title: a.text + ' - ' + I18N.t('Open the driver'),
+          onclick: () => { Panels.driverSel = a.driver; Panels.showView('drivers'); } }, a.text))
+          : [U.el('span', { class: 'dim', title: I18N.t('Not connected to a device: a value of the HMI only') }, '—')])),
         U.el('td', null, U.el('input', { type: 'text', value: t.init === undefined ? '' : String(t.init), dataset: { fk: fk + '.init' }, onchange: e => {
           // a number tag takes a number only (it was saved as null): what is not one is left as it was
           const s = e.target.value.trim();
