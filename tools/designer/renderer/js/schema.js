@@ -123,7 +123,7 @@ const SCHEMA = {
                      // (#726: a line written as { "tag", "color", "label" } was shown as "[object Object]" in a text field and
                      // lost at the next save - now a list: a line is a tag name until its colour or name is set)
                      { k: 'tags', t: 'list', wrap: 'tag', bare: true, max: 8, hint: 'the lines, at most 8 (empty: every tag of the group); a colour and a name are optional',
-                       fields: [{ k: 'tag', t: 'tag' }, { k: 'color', t: 'color' }, { k: 'label', t: 'text' }], item: () => '' },
+                       fields: [{ k: 'tag', t: 'tag' }, { k: 'color', t: 'color' }, { k: 'label', t: 'text', hint: 'the name of the line (empty: the tag)' }], item: () => '' },
                      { k: 'range_s', t: 'number', d: 3600, min: 60, max: 31622400, unit: 's', out: 'advice', ok: [60, null], loose: true },
                      { k: 'min', t: 'number', d: 0 }, { k: 'max', t: 'number' }, { k: 'buckets', t: 'number', d: 200 },
                      { k: 'refresh_ms', t: 'number', d: 2000, min: 250, max: 600000, unit: 'ms', hint: 'how often it reads the log again while it shows now' },
@@ -136,7 +136,7 @@ const SCHEMA = {
                      { k: 'start', t: 'select', o: ['', 'now', 'day'], empty: 'now', d: 'now', out: 'problem', hint: 'now: the last bars up to now; day: from midnight on' },
                      { k: 'max', t: 'number', hint: 'the top of the scale (empty: the largest bar)' }, { k: 'target', t: 'number', hint: 'a line at this value' },
                      { k: 'color', t: 'color' }, { k: 'target_color', t: 'color' }, { k: 'decimals', t: 'number', d: 0 }, { k: 'show_values', t: 'bool' },
-                     { k: 'label', t: 'text', hint: 'the time under each bar (strftime: %H = hour, %H:%M, %m/%d); empty: by bucket_s' },
+                     { k: 'label', label: 'label (time)', t: 'text', hint: 'the time under each bar (strftime: %H = hour, %H:%M, %m/%d); empty: by bucket_s' },
                      { k: 'refresh_ms', t: 'number', d: 10000, min: 1000, max: 3600000, unit: 'ms', hint: 'how often it reads the log again' }] },
     recipe_table: { label: 'Recipe table', def: { w: '100%', h: 300 }, props: [{ k: 'book', t: 'recipebook' }, { k: 'row_height', t: 'number', d: 40 }] },
     line:     { label: 'Line', def: { points: [[0, 0], [120, 60]], stroke_width: 2 },

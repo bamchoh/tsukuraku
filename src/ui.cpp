@@ -473,6 +473,13 @@ void Ui::Impl::ensure_built(Screen& scr)
     }
     if(jhas(def, "scrollable") && !jbool(def, "scrollable", true)) lv_obj_set_scrollable(scr.obj, false);
     build_children(scr.obj, def);
+    // A field to type into and no keyboard: the screen gets the one the designer's palette places (at the bottom, the
+    // whole width). The manual says a keyboard comes up when a field is pressed; without one a press only selected
+    // the text, and nothing - not the designer, not --check - said that a keyboard was missing.
+    // (not in a popup: its box is 60 % of the display by default, a keyboard 45 % of it had keys of 12 px - a popup
+    // with a field still puts a keyboard of its own in it)
+    if(scr.has_input && !scr.keyboard && !scr.popup)
+        build_widget(scr.obj, json{ { "type", "keyboard" }, { "align", "bottom_mid" }, { "w", "100%" }, { "h", "45%" } });
     first_layout(scr.obj);
 
     building = outer;
