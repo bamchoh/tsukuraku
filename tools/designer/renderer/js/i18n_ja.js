@@ -138,6 +138,7 @@ Object.assign(I18N.TEXT_JA, {
 
   // ---- deploy dialog
   'target (host)': 'ターゲット（ホスト）', 'user': 'ユーザー', 'private key': '秘密鍵', 'remote folder': '配置先フォルダー', 'send runtime': 'ランタイムも送る',
+  'Change the type (place, size, binds and events stay)': '種類を変える（位置・大きさ・連動・イベントはそのまま）', 'A widget with widgets in it can only become a panel': '中に部品がある部品は、パネルにしか変えられません', 'The new type has no: {0} (taken out; Undo puts it back)': '新しい種類にないので外しました: {0}（元に戻すで戻ります）',
   'run on target': 'ターゲットで表示', 'restart runtime': 'ランタイムを再起動', 'local settings': 'ローカル設定',
   'Operate': '操作', 'Operate: a click on the canvas presses buttons, flips switches, moves sliders with the values tried (nothing is edited)': '操作: キャンバスをクリックすると、試している値でボタンを押し、スイッチを切り替え、スライダーを動かします（編集はしません）',
   'Register…': '鍵を登録…',
@@ -159,6 +160,7 @@ Object.assign(I18N.TEXT_JA, {
   'A button that does this already (change it in "Events / actions")': '動作を設定済みのボタンです（「イベントと動作」で変えられます）',
   'what happens': '何をするか', 'remove this action': 'この動作を消す', 'earlier': '前へ（先に実行）',
   'method': '方法', 'SSH (ssh / scp)': 'SSH（ssh / scp）', 'Direct (to the runtime, no SSH)': '直接（ランタイムへ。SSH なし）',
+  'Click a widget to select it': 'クリックすると、その部品を選びます',
   'Sends the project to the runtime itself over an encrypted connection: no SSH server is needed on the target. logs/ and the settings made on the target are kept; the runtime restarts.':
     'プロジェクトを、暗号化した通信でランタイムへ直接送ります。ターゲットに SSH サーバーは要りません。ターゲットの logs/ と、ターゲットで変更した設定は残ります。ランタイムは再起動します。',
   'This designer': 'このデザイナー', 'The target': 'ターゲット',

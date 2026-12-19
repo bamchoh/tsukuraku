@@ -53,7 +53,16 @@ Object.assign(App, {
     const r = await host.preview(M.runPath(), scr.name, sets);
     body.innerHTML = '';
     if (r && r.ok && r.image) {
-      const img = U.el('img', { class: 'preview', src: r.image });
+      // a click on the picture selects the widget there (on the canvas, at the same point of the screen), and closes it
+      const img = U.el('img', { class: 'preview', src: r.image, title: I18N.t('Click a widget to select it'), onclick: e => {
+        const q = img.getBoundingClientRect(), d = M.display(), z = M.st.zoom, rr = Canvas.root.getBoundingClientRect();
+        const px = (e.clientX - q.left) / q.width * d.w, py = (e.clientY - q.top) / q.height * d.h;
+        close();
+        const t = document.elementFromPoint(rr.left + px * z, rr.top + py * z), path = t && Canvas.root.contains(t) ? Canvas.widgetAt(t) : null;
+        const hid = path ? Canvas.hiddenAt && Canvas.hiddenAt(rr.left + px * z, rr.top + py * z, path) : null;
+        if (path && path.length) this.select(hid || path);
+      } });
+      img.style.cursor = 'pointer';
       img.style.width = Math.round(M.display().w * Math.min(1, (window.innerWidth * 0.85) / M.display().w)) + 'px';
       body.append(img);
       if (r.log && /WARN|ERROR/.test(r.log)) body.append(U.el('pre', null, r.log.split('\n').filter(l => /WARN|ERROR/.test(l)).join('\n')));

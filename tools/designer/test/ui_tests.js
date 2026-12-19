@@ -676,6 +676,25 @@
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
+  await test('the type of a widget is changed in the head of its properties; place, binds and events stay', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, toast = App.toast;
+    let said = '';
+    App.toast = t => { said = I18N.t(t); };
+    M.addScreen('ui_change_type');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'label', x: 50, y: 60, w: 150, h: 30, text: 'Hi', long_mode: 'dots', bind: 'ui_t', on_click: { action: 'back' } }]; });
+      M.st.sel = [0]; App.doRefresh(); await frame();
+      const s = document.querySelector('#props .type-sel');
+      s.value = 'text_display'; s.dispatchEvent(new Event('change', { bubbles: true })); await frame();
+      const w = M.get([0]);
+      eq([w.type, w.x, w.y, w.w, w.text, w.bind, w.on_click.action, w.long_mode], ['text_display', 50, 60, 150, 'Hi', 'ui_t', 'back', undefined]);
+      ok(/long_mode/.test(said), 'says what was taken out: ' + said);
+      eq(document.querySelector('#props .type-sel').value, 'text_display');
+    } finally { App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('tree: a row dropped on a panel moves the widget into it', async () => {
     const row = p => document.querySelector('#tree .tr-row[data-path="' + p + '"]');
     const dt = new DataTransfer();
@@ -1176,16 +1195,33 @@
     M.mutate(() => { M.st.project.drivers.splice(i, 1); }); Panels.driverSel = 0; App.doRefresh();
   });
 
+  await test('a widget dragged out over the left edge of the screen does not move the screen in the view', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_no_shift');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'button', x: 40, y: 40, w: 80, h: 40 }]; });
+      M.st.sel = [0]; App.doRefresh(); await frame();
+      const r0 = Canvas.root.getBoundingClientRect();
+      M.mutate(() => { M.get([0]).x = -60; }); App.doRefresh(); await frame();
+      const r1 = Canvas.root.getBoundingClientRect();
+      ok(Math.abs(r1.left - r0.left) < 1 && Math.abs(r1.top - r0.top) < 1, 'the screen stays: ' + [r0.left, r1.left]);
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('a widget placed by a tried value follows the mouse while it is dragged, and says why it goes back', async () => {
     Panels.showView('screen');
     const cur = M.st.cur, trial = Canvas.trial, toast = App.toast;
     let said = '';
     App.toast = t => { said = String(t); };
     M.addScreen('ui_drag_tried');
-    const idx = M.st.cur, z = M.st.zoom;
+    const idx = M.st.cur;
+    let z = M.st.zoom;
     try {
       M.mutate(() => { M.screen().children = [{ type: 'button', x: 100, y: 100, w: 80, h: 40, bind: { x: 'ui_pos' } }]; });
       Canvas.trial = { ui_pos: 400 }; M.st.sel = [0]; App.doRefresh(); await frame();
+      z = M.st.zoom;                                            // (after the screen is drawn: a new screen may be fitted to the view)
       const r0 = el('0').getBoundingClientRect(), x = r0.left + 10, y = r0.top + 10;
       mouse(el('0'), 'mousedown', x, y); mouse(document, 'mousemove', x - 50 * z, y, { altKey: true }); await frame(); await frame();
       const r1 = el('0').getBoundingClientRect();
@@ -1440,6 +1476,23 @@
       eq([...el2.querySelectorAll('th')].map(t => t.textContent).join(','), want);
     }
     M.deleteWidget(p); App.doRefresh();
+  });
+
+  await test('Try values: a tag bound while the panel is open gets its row, the values tried stay', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_trial_refill');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'bar', x: 20, y: 20, w: 200, h: 20, bind: 'ui_a' }, { type: 'bar', x: 20, y: 60, w: 200, h: 20 }]; });
+      App.doRefresh(); await frame();
+      App.trialPanel(); await frame();
+      Canvas.trial.ui_a = 70;
+      M.mutate(() => { M.get([1]).bind = 'ui_b'; }); App.doRefresh(); await frame();
+      const rows = [...document.querySelectorAll('#trial .row > span')].map(e => e.textContent);
+      eq(rows, ['ui_a', 'ui_b'], 'the new tag has a row');
+      eq(Canvas.trial.ui_a, 70, 'the value tried stays');
+    } finally { if (document.getElementById('trial')) App.trialPanel(); M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
   await test('alarm summary: in the palette, the alarms of the project with counts, times and bars; order and texts', async () => {
@@ -4051,6 +4104,28 @@
       host.settings = keep.settings; host.capabilities = keep.capabilities; App.save = keep.save; M.st.path = keep.path;
       s.restore();
     }
+  });
+
+  await test('Preview: a click on the picture selects the widget there and closes it', async () => {
+    if (!M.runPath()) { ok(true, 'no saved project'); return; }
+    Panels.showView('screen');
+    M.st.sel = []; App.doRefresh(); await frame();
+    // (a widget of the screen that a click at its middle finds: not hidden, nothing over it)
+    const kids = M.screen().children || [], i = kids.findIndex((w, k) => { const e = el(String(k)); if (!e) return false; const q = e.getBoundingClientRect();
+      const t = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2), at = t && t.closest('[data-path]');
+      return q.width > 20 && q.height > 20 && !e.querySelector('[data-path]') && at === e; });
+    if (i < 0) { ok(true, 'no plain widget on this screen'); return; }
+    const rr = Canvas.root.getBoundingClientRect(), q = el(String(i)).getBoundingClientRect(), z = M.st.zoom, d = M.display();
+    const fx = (q.left + q.width / 2 - rr.left) / z / d.w, fy = (q.top + q.height / 2 - rr.top) / z / d.h;
+    await App.preview(); await frame();
+    const img = document.querySelector('#modal img.preview');
+    ok(img, 'the picture');
+    if (!img) return;
+    const r = img.getBoundingClientRect();
+    img.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.left + fx * r.width, clientY: r.top + fy * r.height }));
+    await frame();
+    eq(M.st.sel, [i], 'the widget clicked in the picture');
+    ok(document.getElementById('modal').hidden, 'the preview is closed');
   });
 
   await test('the usability check: the switch runs hml_runtime on the saved project, marks on the canvas, a group in the list that goes to the widget (#368)', async () => {
