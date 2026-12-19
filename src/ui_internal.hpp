@@ -386,6 +386,7 @@ struct Screen {
     int         level = 0;            // "level": minimum user level to see the screen
     lv_obj_t*   obj = nullptr;
     lv_obj_t*   keyboard = nullptr;   // optional on-screen keyboard
+    bool        has_input = false;    // a field to type into: without a keyboard of its own the screen is given one (ensure_built)
     // The band of the keyboard (ui_input.cpp): the field's name, a box with what is typed, a close button (row 1), the
     // range or an error (row 2). A child of the screen, placed against the keyboard; made when the keyboard first opens.
     struct KbBand {

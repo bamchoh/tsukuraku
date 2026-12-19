@@ -403,8 +403,11 @@ Object.assign(M, {
       const tags = this.st.project.tags = this.st.project.tags || [];
       for (const name of r.unknownTags) {
         if (!this.validTagName(name)) continue;
-        const dt = String((r.rows.find(x => x.tag === name) || {}).dtype || '').toLowerCase();
-        const type = dt === 'bool' ? 'bool' : /^(float|real|lreal|double)$/.test(dt) ? 'float' : dt === 'string' ? 'string' : 'int';
+        const row = r.rows.find(x => x.tag === name) || {}, dt = String(row.dtype || '').toLowerCase();
+        // a scale or an offset with a fraction (0.1) gives fractions: an int tag would cut them off
+        const frac = v => v !== undefined && v !== '' && Number.isFinite(Number(v)) && !Number.isInteger(Number(v));
+        const type = dt === 'bool' ? 'bool' : /^(float|real|lreal|double)$/.test(dt) || frac(row.scale) || frac(row.offset) ? 'float'
+          : dt === 'string' ? 'string' : 'int';
         tags.push({ name, type });
         r.made.push(name);
       }
