@@ -100,6 +100,12 @@ const Panels = {
         ondragstart: e => { Canvas.dragType = type; e.dataTransfer.setData('text/plain', type); e.dataTransfer.effectAllowed = 'copy'; },
         dataset: { find: (type + ' ' + t.label + ' ' + I18N.t(t.label)).toLowerCase() },
         ondragend: () => { Canvas.dragType = null; } }, U.el('span', { class: 'tr-icon' }, Tree.icon({ type })), U.el('span', { class: 'pal-name' }, I18N.t(t.label))));
+      // a ready-made one of this type that goes beside it (the vertical bar)
+      for (const [id, p] of Object.entries(SCHEMA.presets)) if (p.after === type)
+        grid.append(U.el('button', { class: 'pal', draggable: true, dataset: { preset: id, find: (p.base + ' ' + id + ' ' + p.label + ' ' + I18N.t(p.label)).toLowerCase() }, title: I18N.t(p.label),
+          onclick: () => App.addWidget(id), disabled: !M.screen(),
+          ondragstart: e => { Canvas.dragType = id; e.dataTransfer.setData('text/plain', id); e.dataTransfer.effectAllowed = 'copy'; },
+          ondragend: () => { Canvas.dragType = null; } }, U.el('span', { class: 'tr-icon' }, p.icon || Tree.icon({ type: p.base })), U.el('span', { class: 'pal-name' }, I18N.t(p.label))));
       if (type === 'shape')
         grid.append(U.el('button', { class: 'pal', dataset: { draw: 'polygon', find: 'polygon shape ' + I18N.t('Polygon').toLowerCase() }, title: I18N.t('Polygon: click on the canvas to put the corners'),
           onclick: () => Canvas.startDraw('polygon'), disabled: !M.screen() }, U.el('span', { class: 'tr-icon' }, '\u2B1F'), U.el('span', { class: 'pal-name' }, I18N.t('Polygon'))));
@@ -107,6 +113,7 @@ const Panels = {
     // buttons that already do something: what one would otherwise set up by hand every time
     const ready = U.el('div', { class: 'palette' });
     for (const [id, p] of Object.entries(SCHEMA.presets)) {
+      if (p.after) continue;                                       // (in the list of widgets, beside its type)
       ready.append(U.el('button', { class: 'pal', draggable: true, dataset: { preset: id }, onclick: () => App.addWidget(id), disabled: !M.screen(),
         title: I18N.t('A button that does this already (change it in "Events / actions")'),
         ondragstart: e => { Canvas.dragType = id; e.dataTransfer.setData('text/plain', id); e.dataTransfer.effectAllowed = 'copy'; },

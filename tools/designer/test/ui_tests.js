@@ -4561,6 +4561,22 @@
     } finally { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
+  await test('the palette has a vertical bar beside the bar', async () => {
+    Panels.showView('screen');
+    Panels.renderWidgets();
+    const b = document.querySelector('#tab-widgets button.pal[data-preset="bar_vertical"]');
+    ok(b, 'the button');
+    const cur = M.st.cur;
+    M.addScreen('ui_vbar');
+    const idx = M.st.cur;
+    try {
+      M.st.sel = []; App.doRefresh(); await frame();
+      document.querySelector('#tab-widgets button.pal[data-preset="bar_vertical"]').click(); await frame();
+      const w = M.selected();
+      eq([w.type, w.h > w.w], ['bar', true], 'a bar higher than wide');
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('Japanese: alarm severities and conditions, write_on, system tag notes, the bar named as in the palette', async () => {
     if (I18N.lang !== 'ja') { ok(true, 'not in Japanese'); return; }
     eq(I18N.value('warning'), '警告  (warning)', 'severity');
