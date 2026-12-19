@@ -1157,10 +1157,12 @@
     let said = '';
     App.toast = t => { said = String(t); };
     M.addScreen('ui_drag_tried');
-    const idx = M.st.cur, z = M.st.zoom;
+    const idx = M.st.cur;
+    let z = M.st.zoom;
     try {
       M.mutate(() => { M.screen().children = [{ type: 'button', x: 100, y: 100, w: 80, h: 40, bind: { x: 'ui_pos' } }]; });
       Canvas.trial = { ui_pos: 400 }; M.st.sel = [0]; App.doRefresh(); await frame();
+      z = M.st.zoom;                                            // (after the screen is drawn: a new screen may be fitted to the view)
       const r0 = el('0').getBoundingClientRect(), x = r0.left + 10, y = r0.top + 10;
       mouse(el('0'), 'mousedown', x, y); mouse(document, 'mousemove', x - 50 * z, y, { altKey: true }); await frame(); await frame();
       const r1 = el('0').getBoundingClientRect();
