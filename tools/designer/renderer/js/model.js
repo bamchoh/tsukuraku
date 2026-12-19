@@ -357,7 +357,30 @@ const M = {
   // off: how far the copies are put from the originals (the grid of the canvas when it is on; 10 px else)
   // Duplicate again the copy just made, moved: the new copy goes as far again (a row of 12 tank blocks: duplicate, move
   // it into place, then Ctrl+D, Ctrl+D ... - each copy came 10 px off and was moved by hand).
-  duplicateSelection(off) {
+  // The tag names a widget uses (its binds, its actions, its conditions; and those of the widgets in it)
+  tagsOf(w) {
+    const out = new Set();
+    this.walkTags(U.clone(w), t => { out.add(t); return t; });
+    return [...out];
+  },
+  // f(name) -> the name to put there, for each tag name the widget uses (the same places as tagsOf)
+  walkTags(w, f) {
+    const tagKey = o => { if (o && typeof o === 'object') for (const k of Object.keys(o)) {
+      const v = o[k];
+      if ((k === 'tag' || k === 'value_tag' || k === 'when_tag') && typeof v === 'string' && v) o[k] = f(v);
+      else if (v && typeof v === 'object') tagKey(v);
+    } };
+    if (!w || typeof w !== 'object') return;
+    if (typeof w.bind === 'string' && w.bind) w.bind = f(w.bind);
+    else if (w.bind && typeof w.bind === 'object') for (const k of Object.keys(w.bind)) { if (typeof w.bind[k] === 'string' && w.bind[k]) w.bind[k] = f(w.bind[k]); else tagKey(w.bind[k]); }
+    for (const k of Object.keys(w)) if (/^on_/.test(k) || k === 'animate') tagKey(w[k]);
+    (Array.isArray(w.children) ? w.children : []).forEach(c => this.walkTags(c, f));
+  },
+  // the last number in a tag name, one up (tank1_level -> tank2_level, lv09 -> lv10); a name with no number stays
+  nextTagName(t) {
+    return t.replace(/(\d+)(?!.*\d)/, d => String(Number(d) + 1).padStart(d.length, '0'));
+  },
+  duplicateSelection(off, nextTags) {
     const o = off > 0 ? off : 10;
     const sels = this.selection();
     if (!sels.length) return;
@@ -372,7 +395,8 @@ const M = {
       const cp = sels[0].slice(0, -1), parent = this.get(cp), idx = sels.map(p => p[p.length - 1]).sort((a, b) => a - b);
       const at = idx[idx.length - 1] + 1;
       first = parent.children[idx[0]];
-      const copies = idx.map(i => { const c = U.clone(parent.children[i]); if (!parent.flex) { c.x = U.num(c.x, 0) + dx; c.y = U.num(c.y, 0) + dy; } return c; });
+      const copies = idx.map(i => { const c = U.clone(parent.children[i]); if (!parent.flex) { c.x = U.num(c.x, 0) + dx; c.y = U.num(c.y, 0) + dy; }
+        if (nextTags) this.walkTags(c, t => /^sys\./.test(t) ? t : this.nextTagName(t)); return c; });
       parent.children.splice(at, 0, ...copies);
       this.st.sel = cp.concat(at); this.st.more = copies.slice(1).map((c, k) => cp.concat(at + 1 + k));
     });

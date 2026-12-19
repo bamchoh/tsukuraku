@@ -348,6 +348,7 @@ Object.assign(I18N.TEXT_JA, {
   'Show all / unlock all': 'すべて表示 / すべてロック解除', 'Locked on the canvas': 'キャンバスでロック中',
   'Hidden on the canvas (designer only)': 'キャンバスで非表示（デザイナー上だけ。装置では表示されます）',
   'Import / export …': '取り込み / 書き出し …', 'Tags: import / export': 'タグの取り込み / 書き出し', 'Import': '取り込む',
+  'Duplicate with tag numbers + 1': 'タグの番号を + 1 して複製', 'Duplicated with the next tags; not in the project yet: {0}': '次の番号のタグで複製しました。まだプロジェクトにないタグ: {0}', 'Duplicated with the next tags': '次の番号のタグで複製しました',
   'One tag per line: name, type, init, min, max. Copy this into a spreadsheet, or paste lines from one here (commas or tabs) and press Import. A tag that already exists is updated; nothing is deleted.':
     '1 行に 1 タグ: 名前, 型, 初期値, 最小値, 最大値。これを表計算ソフトへコピーするか、表計算ソフトの行をここへ貼り付けて（カンマ区切りでもタブ区切りでも可）「取り込む」を押してください。すでにあるタグは更新され、削除されるタグはありません。',
   'Nothing was imported:': '取り込みませんでした:',

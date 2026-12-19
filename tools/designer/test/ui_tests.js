@@ -2363,6 +2363,21 @@
     Panels.show('widgets');
   });
 
+  await test('Ctrl+Shift+D duplicates with the next tags and says which are not in the project yet', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, toast = App.toast; let said = '';
+    App.toast = m => { said = m; };
+    M.addScreen('ui_dup_next');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'bar', x: 20, y: 20, w: 100, h: 20, bind: 'ui_tank1_level' }]; });
+      M.st.sel = [0]; App.doRefresh(); await frame();
+      key('d', { ctrlKey: true, shiftKey: true }); await frame();
+      eq(M.get(M.st.sel).bind, 'ui_tank2_level', 'the next tag');
+      ok(/ui_tank2_level/.test(said), 'said: ' + said);
+    } finally { App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('animation: cards - add a ready one, change its kind, a condition, remove; a wrong one is a problem', async () => {
     App.addWidget('label'); await frame();
     const q = sel => document.querySelector('#props [data-fk$="' + sel + '"]');
