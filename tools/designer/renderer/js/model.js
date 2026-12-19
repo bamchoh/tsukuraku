@@ -386,7 +386,9 @@ const M = {
     if (!sels.length) return;
     const last = this._dup, key = JSON.stringify(sels);
     let dx = o, dy = o;
-    if (last && last.key === key && last.scr === this.st.cur) {
+    // (the copy made last, the very object: after Undo or another project the same path is someone else - it went
+    // as far from that one as the old copy had gone, off the screen)
+    if (last && last.key === key && last.scr === this.st.cur && this.get(sels[0]) === last.obj) {
       const w = this.get(sels[0]);
       if (w) { dx = U.num(w.x, 0) - last.x; dy = U.num(w.y, 0) - last.y; if (!dx && !dy) { dx = last.dx; dy = last.dy; } }
     }
@@ -401,7 +403,7 @@ const M = {
       this.st.sel = cp.concat(at); this.st.more = copies.slice(1).map((c, k) => cp.concat(at + 1 + k));
     });
     // (where the copies' first one came from: the next duplicate goes as far from it as the copy is when it is made)
-    this._dup = { key: JSON.stringify(this.selection()), scr: this.st.cur, x: U.num(first.x, 0), y: U.num(first.y, 0), dx, dy };
+    this._dup = { key: JSON.stringify(this.selection()), scr: this.st.cur, obj: this.get(this.st.sel), x: U.num(first.x, 0), y: U.num(first.y, 0), dx, dy };
   },
   nudgeSelection(dx, dy) {
     const sels = this.selection();
