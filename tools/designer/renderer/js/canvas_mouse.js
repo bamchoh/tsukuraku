@@ -150,6 +150,7 @@ Object.assign(Canvas, {
     }
     let path = this.widgetAt(e.target);
     if (!path) return;
+    path = this.underLine(path, e);
     // under the click a widget the device does not show now (drawn as a dotted box): that one (it could not be clicked)
     if (!e.target.classList.contains('hd-rs')) { const hid = this.hiddenAt(e.clientX, e.clientY, path); if (hid) path = hid; }
     // Ctrl + click on a side of the selected line / polygon: a point there (else Ctrl + click selects several)
@@ -255,6 +256,28 @@ Object.assign(Canvas, {
     if (!this.handleFor || !this.handleFor.points || !U.samePath(M.st.sel, path)) return [];
     const s = this.sideAt(e);
     return s ? [{ label: 'Add point', key: 'Ctrl+click', onclick: () => M.addPoint(path, s.n, s.pt) }] : [];
+  },
+  // A press on the wide band round a line that is beside the line as drawn: a widget under it that is not a panel
+  // (a valve lamp at the end of a pipe) is the one meant - the band took it. On the line itself: the line.
+  underLine(path, e) {
+    const w = M.get(path), el = path.length && this.root.querySelector('[data-path="' + U.pathStr(path) + '"]');
+    if (!w || w.type !== 'line' || !el) return path;
+    const r = el.getBoundingClientRect(), z = M.st.zoom || 1, x = (e.clientX - r.left) / z, y = (e.clientY - r.top) / z;
+    const pts = this.shapePoints(w);
+    let dist = Infinity;
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, ay] = pts[i - 1], [bx, by] = pts[i], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+      const t = l2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)) : 0;
+      dist = Math.min(dist, Math.hypot(x - ax - t * dx, y - ay - t * dy));
+    }
+    if (dist <= Math.max(0, U.num(w.stroke_width, 2)) / 2 + 1.5 / z) return path;
+    for (const t of document.elementsFromPoint(e.clientX, e.clientY)) {
+      const h = t.closest && t.closest('[data-path]');
+      if (!h || h === el || el.contains(h)) continue;
+      const p = U.pathArr(h.dataset.path), o = M.get(p);
+      if (o && o.type !== 'line' && !M.isContainer(o)) return p;
+    }
+    return path;
   },
   // where a widget is drawn, in screen pixels relative to its parent's content (for lining up)
   rect(path) {
