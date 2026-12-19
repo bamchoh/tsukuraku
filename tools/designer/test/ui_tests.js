@@ -2263,6 +2263,35 @@
     ok([...q('.animate.add').options].some(o => o.value === 'frames'), 'pictures one after the other: for an image');
   });
 
+  await test('a group: a click on a widget in it selects the group, a drag moves it whole; then a click selects the widget; Ungroup from a widget of it', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_group_whole');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'label', x: 50, y: 50, w: 60, h: 20, text: 'A' }, { type: 'label', x: 150, y: 50, w: 60, h: 20, text: 'B' }]; });
+      M.st.sel = [0]; M.st.more = [[1]]; App.doRefresh(); await frame();
+      App.group(); await frame();
+      ok(M.flag(M.get([0]), 'group'), 'the group is marked');
+      M.st.sel = []; M.st.more = []; App.doRefresh(); await frame();
+      const z = M.st.zoom, a = () => el('0.0').getBoundingClientRect();
+      let r = a(), x = r.left + 5, y = r.top + 5;
+      mouse(el('0.0'), 'mousedown', x, y); mouse(document, 'mouseup', x, y); await frame();
+      eq(M.st.sel, [0], 'the group selected');
+      M.st.sel = []; App.doRefresh(); await frame();
+      r = a(); x = r.left + 5; y = r.top + 5;
+      const gx = M.get([0]).x;
+      mouse(el('0.0'), 'mousedown', x, y); mouse(document, 'mousemove', x + 40 * z, y); mouse(document, 'mouseup', x + 40 * z, y); await frame();
+      ok(M.get([0]).x > gx + 20 && M.get([0]).children.length === 2, 'the group moved whole');
+      r = a(); x = r.left + 5; y = r.top + 5;
+      mouse(el('0.0'), 'mousedown', x, y); mouse(document, 'mouseup', x, y); await frame();
+      eq(M.st.sel, [0, 0], 'then the widget');
+      ok(App.canUngroup(), 'Ungroup with a widget of it selected');
+      App.ungroup(); await frame();
+      eq(M.screen().children.length, 2, 'ungrouped');
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('reader: switched on on the Project tab; its tag is picked from the tags; switched off leaves nothing', async () => {
     Panels.show('project'); App.doRefresh();
     const field = fk => document.querySelector('[data-fk="' + fk + '"]');

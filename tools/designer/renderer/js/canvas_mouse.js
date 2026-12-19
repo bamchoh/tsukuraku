@@ -153,6 +153,10 @@ Object.assign(Canvas, {
     path = this.underLine(path, e);
     // under the click a widget the device does not show now (drawn as a dotted box): that one (it could not be clicked)
     if (!e.target.classList.contains('hd-rs')) { const hid = this.hiddenAt(e.clientX, e.clientY, path); if (hid) path = hid; }
+    // a widget in a group (made by "Group into a panel"): the group, whole - a drag took one out of it; once the group
+    // is selected, a click in it selects the widget there (as in any panel selected), and so on inside it
+    let grouped = false;
+    if (!(e.ctrlKey || e.metaKey) && !e.altKey) { const g = this.groupOf(path); grouped = g !== path; path = g; }
     // Ctrl + click on a side of the selected line / polygon: a point there (else Ctrl + click selects several)
     if ((e.ctrlKey || e.metaKey) && this.handleFor && this.handleFor.points && U.samePath(M.st.sel, path)) {
       const s = this.sideAt(e);
@@ -186,7 +190,7 @@ Object.assign(Canvas, {
     // as on the screen's background (it moved the panel: a big background panel or a group went away under the
     // mouse, with all in it). A click selects the panel; a drag once it is selected moves it.
     { const pw = M.get(path);
-      if (!inner && path.length && M.isContainer(pw) && Array.isArray(pw.children) && pw.children.length && !sels.some(p => U.samePath(p, path))) {
+      if (!inner && !grouped && path.length && M.isContainer(pw) && Array.isArray(pw.children) && pw.children.length && !sels.some(p => U.samePath(p, path))) {
         this.drag = { mode: 'band', in: path, pick: path, sx: e.clientX, sy: e.clientY }; e.preventDefault(); return;
       } }
     if (!together) App.select(path);
@@ -276,6 +280,16 @@ Object.assign(Canvas, {
       if (!h || h === el || el.contains(h)) continue;
       const p = U.pathArr(h.dataset.path), o = M.get(p);
       if (o && o.type !== 'line' && !M.isContainer(o)) return p;
+    }
+    return path;
+  },
+  // the outermost group round `path` that the selection is not in (path itself when there is none)
+  groupOf(path) {
+    const sel = M.st.sel || [];
+    for (let k = 1; k < path.length; k++) {
+      const pre = path.slice(0, k);
+      if (!M.flag(M.get(pre), 'group')) continue;
+      if (!(sel.length >= k && U.samePath(sel.slice(0, k), pre))) return pre;
     }
     return path;
   },
