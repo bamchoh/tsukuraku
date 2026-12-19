@@ -289,13 +289,14 @@ const M = {
   snap(box, others, tol) {
     const best = (lines, cands) => {
       let r = null;
-      for (const l of lines) for (const c of cands) { const d = c - l; if (Math.abs(d) <= tol && (!r || Math.abs(d) < Math.abs(r.d))) r = { d, at: c }; }
+      for (const l of lines) for (const [c, i] of cands) { const d = c - l; if (Math.abs(d) <= tol && (!r || Math.abs(d) < Math.abs(r.d))) r = { d, at: c, i }; }
       return r;
     };
     const xs = [], ys = [];
-    for (const o of others) { xs.push(o.x, o.x + o.w / 2, o.x + o.w); ys.push(o.y, o.y + o.h / 2, o.y + o.h); }
+    others.forEach((o, i) => { xs.push([o.x, i], [o.x + o.w / 2, i], [o.x + o.w, i]); ys.push([o.y, i], [o.y + o.h / 2, i], [o.y + o.h, i]); });
     const bx = best([box.x, box.x + box.w / 2, box.x + box.w], xs), by = best([box.y, box.y + box.h / 2, box.y + box.h], ys);
-    return { dx: bx ? Math.round(bx.d) : 0, dy: by ? Math.round(by.d) : 0, gx: bx ? bx.at : null, gy: by ? by.at : null };
+    // (ix / iy: which of the others it snapped to - drawn outlined)
+    return { dx: bx ? Math.round(bx.d) : 0, dy: by ? Math.round(by.d) : 0, gx: bx ? bx.at : null, gy: by ? by.at : null, ix: bx ? bx.i : null, iy: by ? by.i : null };
   },
 
   // ---- several widgets selected at once ----------------------------------
@@ -327,6 +328,16 @@ const M = {
     all.splice(i, 1);
     st.sel = all[0]; st.more = all.slice(1);
   },
+  // Shift + click in the tree: the widgets from the one selected to this one (of one parent; else this one alone)
+  selectRange(path) {
+    const st = this.st;
+    if (!path || !path.length) return;
+    if (!st.sel || !st.sel.length || U.pathStr(path.slice(0, -1)) !== U.pathStr(st.sel.slice(0, -1))) { st.sel = path; st.more = []; return; }
+    const cp = path.slice(0, -1), a = st.sel[st.sel.length - 1], b = path[path.length - 1];
+    const lo = Math.min(a, b), hi = Math.max(a, b), more = [];
+    for (let i = lo; i <= hi; i++) if (i !== a) more.push(cp.concat(i));
+    st.more = more;                                              // (the one selected first stays first: the anchor)
+  },
   selectSiblings() {                                             // Ctrl+A: everything in the container of the selection
     const st = this.st, cp = st.sel && st.sel.length ? st.sel.slice(0, -1) : [], c = this.get(cp);
     const n = c && c.children ? c.children.length : 0;
@@ -344,17 +355,29 @@ const M = {
     });
   },
   // off: how far the copies are put from the originals (the grid of the canvas when it is on; 10 px else)
+  // Duplicate again the copy just made, moved: the new copy goes as far again (a row of 12 tank blocks: duplicate, move
+  // it into place, then Ctrl+D, Ctrl+D ... - each copy came 10 px off and was moved by hand).
   duplicateSelection(off) {
     const o = off > 0 ? off : 10;
     const sels = this.selection();
     if (!sels.length) return;
+    const last = this._dup, key = JSON.stringify(sels);
+    let dx = o, dy = o;
+    if (last && last.key === key && last.scr === this.st.cur) {
+      const w = this.get(sels[0]);
+      if (w) { dx = U.num(w.x, 0) - last.x; dy = U.num(w.y, 0) - last.y; if (!dx && !dy) { dx = last.dx; dy = last.dy; } }
+    }
+    let first = null;
     this.mutate(() => {
       const cp = sels[0].slice(0, -1), parent = this.get(cp), idx = sels.map(p => p[p.length - 1]).sort((a, b) => a - b);
       const at = idx[idx.length - 1] + 1;
-      const copies = idx.map(i => { const c = U.clone(parent.children[i]); if (!parent.flex) { c.x = U.num(c.x, 0) + o; c.y = U.num(c.y, 0) + o; } return c; });
+      first = parent.children[idx[0]];
+      const copies = idx.map(i => { const c = U.clone(parent.children[i]); if (!parent.flex) { c.x = U.num(c.x, 0) + dx; c.y = U.num(c.y, 0) + dy; } return c; });
       parent.children.splice(at, 0, ...copies);
       this.st.sel = cp.concat(at); this.st.more = copies.slice(1).map((c, k) => cp.concat(at + 1 + k));
     });
+    // (where the copies' first one came from: the next duplicate goes as far from it as the copy is when it is made)
+    this._dup = { key: JSON.stringify(this.selection()), scr: this.st.cur, x: U.num(first.x, 0), y: U.num(first.y, 0), dx, dy };
   },
   nudgeSelection(dx, dy) {
     const sels = this.selection();
@@ -803,7 +826,7 @@ const M = {
       const at = order[0].i;
       for (const o of order.slice().reverse()) parent.children.splice(o.i, 1);
       parent.children.splice(at, 0, { type: 'panel', x: Math.round(x0), y: Math.round(y0), w: Math.round(x1 - x0), h: Math.round(y1 - y0), scrollable: false,
-        style: { bg_opa: 0, border_width: 0, pad: 0, radius: 0 }, children: kids });
+        style: { bg_opa: 0, border_width: 0, pad: 0, radius: 0 }, children: kids, designer: { group: true } });   // (group: a click on what is in it takes it whole - Canvas.groupOf)
       this.st.sel = cp.concat(at); this.st.more = [];
     });
     return true;

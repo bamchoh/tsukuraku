@@ -27,7 +27,7 @@ Object.assign(I18N.TEXT_JA, {
 
   // ---- property panel
   'drag to resize': 'ドラッグでサイズ変更', 'px / 50% / content': 'px / 50% / content', '#rrggbb / red': '#rrggbb / red', 'value or {tag}': '値 または {タグ}',
-  '+ bind': '+ 連動を追加', '(system)': '（システム）', 'values are simulated': '値を模擬している', 's since the screen was touched': '画面に最後に触れてからの秒数', 'the screen shown': '表示中の画面', 'type a tag name, or choose one': 'タグ名を入力するか選ぶ', 'Drag to change the height (double-click: back to the default)': 'ドラッグで高さを変える（ダブルクリックで元に戻す）', 'Its place follows the tag "{0}" while values are tried: the drag moved its place for when the tag has no value': '値を試している間、この部品の位置はタグ「{0}」に従います。ドラッグで変えたのは、タグに値がないときの位置です', 'choose a tag': 'タグを選ぶ', '+ add event…': '+ イベントを追加…', '+ action': '+ 動作を追加', 'remove event': 'イベントを削除', '+ map entry': '+ 対応を追加',
+  '+ bind': '+ 連動を追加', 'Alt + drag: no snapping': 'Alt + ドラッグで吸着しない', 'type a tag name, or choose one': 'タグ名を入力するか選ぶ', 'Drag to change the height (double-click: back to the default)': 'ドラッグで高さを変える（ダブルクリックで元に戻す）', 'Its place follows the tag "{0}" while values are tried: the drag moved its place for when the tag has no value': '値を試している間、この部品の位置はタグ「{0}」に従います。ドラッグで変えたのは、タグに値がないときの位置です', 'choose a tag': 'タグを選ぶ', '+ add event…': '+ イベントを追加…', '+ action': '+ 動作を追加', 'remove event': 'イベントを削除', '+ map entry': '+ 対応を追加',
   'map value → color': '値 → 色の対応', '+ series': '+ 系列を追加', 'series (tag / color / scale)': '系列（タグ / 色 / 倍率）', 'x,y per line': '1 行に x,y',
   'choose a PNG (copied into the project)': 'PNG を選ぶ（プロジェクトにコピーされます）', 'tag': 'タグ', 'type here': 'ここに入力',
   'minimum user level to open this screen (0 / empty = everybody); the login screen is shown first. Needs users (Users tab)':
@@ -223,6 +223,8 @@ I18N.TEXT_JA['no user is defined: nobody can log in'] = 'ユーザーが定義�
 // ---- several widgets, copy and paste, problems
 Object.assign(I18N.TEXT_JA, {
   '{0} widgets selected': '{0} 個の部品を選択中', '{0} widget(s) copied': '{0} 個の部品をコピーしました', 'Align': '整列',
+  'Change the type of all of them (place, size, binds and events stay)': 'すべての種類を変える（位置、サイズ、連動、イベントはそのまま）', '(several types)': '（複数の種類）', '{0} with widgets in them stayed: only a panel holds widgets': '中に部品がある {0} 個はそのままです（部品を入れられるのはパネルだけ）', 'Bind (tags): all': '連動（タグ）: まとめて', 'the tag all of them show; empty: none': 'すべてが表示するタグ（空: なし）', 'Place and size: all': '位置と大きさ: まとめて',
+  'Settings of the alarms: acknowledge, shelve, flood, the database': 'アラームの設定（確認、一時停止、多発、データベース）',
   'Align left edges': '左端を揃える', 'Align centers horizontally': '左右の中央を揃える', 'Align right edges': '右端を揃える',
   'Align top edges': '上端を揃える', 'Align centers vertically': '上下の中央を揃える', 'Align bottom edges': '下端を揃える',
   'Space out horizontally (equal gaps)': '左右に等間隔で並べる', 'Space out vertically (equal gaps)': '上下に等間隔で並べる',
@@ -284,12 +286,13 @@ Object.assign(I18N.VALUES_JA, {
   on_change: '値が変わったとき', on_ready: '入力確定',
   left: '左', right: '右', hor: '横', ver: '縦',
 });
-I18N.ACTIONS_JA = { set: '値を書き込む', toggle: '反転する', inc: '増やす', dec: '減らす', goto: '画面を切り替える', back: '前の画面に戻る', script: 'スクリプトを実行',
+I18N.ACTIONS_JA = { set: '値を書き込む', toggle: 'タグのオン・オフを反転する', inc: '増やす', dec: '減らす', goto: '画面を切り替える', back: '前の画面に戻る', script: 'スクリプトを実行',
   call: '機能を呼び出す', restart: 'ランタイムを再起動', popup: 'ポップアップを開く', close: 'ポップアップを閉じる', language: '言語を切り替える',
   reload: '画面を読み込み直す', exit: 'ランタイムを終了', system: 'システム設定を開く', login: 'ログイン', logout: 'ログアウト', lua: 'Lua コードを実行' };
 I18N.action = function (k) { return this.lang === 'ja' && this.ACTIONS_JA[k] ? this.ACTIONS_JA[k] + '  (' + k + ')' : k; };
 Object.assign(I18N.TEXT_JA, {
   'Click to add to the selected panel (or the screen), or drag onto the canvas.': 'クリックすると選択中のパネル（または画面）に追加します。キャンバスへドラッグして置くこともできます。',
+  '(system)': '（システム）', 'values are simulated': '値を模擬している', 's since the screen was touched': '画面に最後に触れてからの秒数', 'the screen shown': '表示中の画面',
   'Recent projects': '最近使ったプロジェクト', 'No project was opened yet.': 'まだプロジェクトを開いていません。',
 });
 
