@@ -4642,6 +4642,11 @@
     finally { App.toast = toast; M.st.sel = sel; M.st.more = more; App.doRefresh(); await frame(); }
   });
 
+  await test('two_way default: a password field takes input unless input is false, as the runtime', async () => {
+    eq([Props.twoWayDefault({ type: 'password_display' }, 'text'), Props.twoWayDefault({ type: 'password_display', input: false }, 'text'),
+      Props.twoWayDefault({ type: 'text_display' }, 'text')], [true, false, false]);
+  });
+
   await test('the usability check: the switch runs hml_runtime on the saved project, marks on the canvas, a group in the list that goes to the widget (#368)', async () => {
     const b = document.getElementById('b-usability');
     const until = async (f, ms) => { const end = performance.now() + (ms || 3000); while (!f() && performance.now() < end) await new Promise(r => setTimeout(r, 50)); return f(); };
