@@ -1527,6 +1527,17 @@
     M.deleteWidget(p); App.doRefresh();
   });
 
+  await test('the border between the widget tree and the properties is dragged to another height', async () => {
+    Panels.showView('screen');
+    const tree = document.getElementById('tree'), sp = document.getElementById('split-tree');
+    const h0 = tree.getBoundingClientRect().height, r = sp.getBoundingClientRect(), y = r.top + 2;
+    try {
+      mouse(sp, 'mousedown', r.left + 20, y); mouse(document, 'mousemove', r.left + 20, y + 100); mouse(document, 'mouseup', r.left + 20, y + 100); await frame();
+      ok(Math.abs(tree.getBoundingClientRect().height - (h0 + 100)) <= 2, 'taller by 100: ' + [h0, tree.getBoundingClientRect().height]);
+    } finally { sp.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); await frame(); }
+    ok(Math.abs(tree.getBoundingClientRect().height - h0) <= 2, 'a double-click: back');
+  });
+
   await test('log view: in the palette, drawn as a table for each source, its properties', async () => {
     const pal = [...document.querySelectorAll('#tab-widgets button.pal')].map(b => b.textContent);
     ok(pal.some(t => /ログ表示/.test(t)), 'palette: ' + pal.join(','));
