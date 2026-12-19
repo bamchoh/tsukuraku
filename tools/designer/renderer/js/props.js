@@ -675,6 +675,14 @@ const Props = {
     for (const e of entries) o[e.kind] = simple(e) ? e.cfg.tag : e.cfg;
     w.bind = o;
   },
+  // Does a bind of this kind write the widget's changes back to the tag when two_way is not set (src/ui_binding.cpp)?
+  twoWayDefault(w, kind) {
+    const t = w.type, ta = t === 'textarea' || (['numeric_display', 'text_display', 'password_display'].includes(t) && w.input === true);
+    if (kind === 'value') return ['slider', 'arc', 'dropdown', 'roller'].includes(t) || ta;
+    if (kind === 'checked' || kind === 'on') return ['switch', 'checkbox', 'button'].includes(t);
+    if (kind === 'text') return ta;
+    return false;
+  },
   bindSection(w, fk) {
     const entries = this.bindEntries(w), blocks = [];
     const commit = () => M.mutate(() => this.writeBind(w, entries));
@@ -724,7 +732,11 @@ const Props = {
         if (e.kind === 'bg_color') details.push(opt('part', (() => { const s = U.el('select', { onchange: ev => { if (ev.target.value) cfg.part = ev.target.value; else delete cfg.part; commit(); } }); for (const p of ['', 'main', 'indicator', 'knob']) s.append(U.el('option', { value: p, selected: (cfg.part || '') === p }, p || '(main)')); return s; })()));
         details.push(U.el('div', { class: 'row sub' }, U.el('label', null, 'map value → color')), ...mrows, U.el('div', { class: 'row sub' }, U.el('label'), addMap));
       }
-      details.push(opt('two_way', chk('two_way')));
+      // two_way: shown as the runtime takes it (a slider writes unless told not to - it was shown off, and unticking it
+      // could not stop the writing); only where the widget can write (a bar, a lamp: it meant nothing)
+      const tw = this.twoWayDefault(w, e.kind);
+      if (tw || cfg.two_way !== undefined) details.push(opt('two_way', U.el('input', { type: 'checkbox', checked: cfg.two_way === undefined ? tw : !!cfg.two_way,
+        dataset: { fk: bfk + '.two_way' }, onchange: ev => { if (ev.target.checked === tw) delete cfg.two_way; else cfg.two_way = ev.target.checked; commit(); } })));
       blocks.push(U.el('div', { class: 'bind-block' }, head, ...details));
     });
     // "+ bind" opens a new entry that is written once its tag is chosen (it bound the first tag of the list, unasked)
@@ -733,7 +745,7 @@ const Props = {
     if (draft) {
       const dfk = fk + '.bind.new';
       const kind = kindSelect(draft.kind, k => { draft.kind = k; this.render(); });
-      const tag = U.el('input', { type: 'text', list: 'dl-tags', value: '', placeholder: I18N.t('choose a tag'), dataset: { fk: dfk + '.tag' },
+      const tag = U.el('input', { type: 'text', list: 'dl-tags', value: '', placeholder: I18N.t('type a tag name, or choose one'), dataset: { fk: dfk + '.tag' },
         onchange: ev => { const t = ev.target.value.trim(); if (!t) return; this.bindDraft = null; entries.push({ kind: draft.kind, cfg: { tag: t } }); commit(); } });
       const del = U.el('button', { class: 'mini danger', onclick: () => { this.bindDraft = null; this.render(); } }, '×');
       blocks.push(U.el('div', { class: 'bind-block' }, U.el('div', { class: 'row bind-head' }, kind, tag, del)));
@@ -742,7 +754,8 @@ const Props = {
     const nat = SCHEMA.naturalBind[w.type];
     const add = U.el('button', { class: 'mini', disabled: !!draft || !free.length,
       onclick: () => { this.bindDraft = { w, kind: free.includes(nat) ? nat : free[0] }; this.render(); } }, '+ bind');
-    return this.section('Bind (tags)', entries.length > 0 || !!draft, ...blocks, U.el('div', { class: 'row' }, U.el('label'), add));
+    // (open also on a widget that shows a tag and has none yet - a bar, a lamp: folded, binding was four hidden steps)
+    return this.section('Bind (tags)', entries.length > 0 || !!draft || (!!nat && free.includes(nat)), ...blocks, U.el('div', { class: 'row' }, U.el('label'), add));
   },
 
   // ---- events / actions --------------------------------------------------
