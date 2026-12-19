@@ -1267,6 +1267,28 @@
     } finally { Canvas.trial = trial; App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
+  await test('a drag from the background of a panel not selected selects widgets in it; once selected, a drag moves it', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_band_panel');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'panel', x: 20, y: 20, w: 400, h: 300, children: [
+        { type: 'label', x: 20, y: 20, w: 60, h: 20, text: 'A' }, { type: 'label', x: 200, y: 200, w: 60, h: 20, text: 'B' }] }]; });
+      M.st.sel = []; App.doRefresh(); await frame();
+      const p = el('0').getBoundingClientRect(), a = el('0.0').getBoundingClientRect(), z = M.st.zoom;
+      const x0 = a.left - 8 * z, y0 = a.top - 8 * z, x1 = a.right + 8 * z, y1 = a.bottom + 8 * z;
+      mouse(el('0'), 'mousedown', x0, y0); mouse(document, 'mousemove', x1, y1); mouse(document, 'mouseup', x1, y1); await frame();
+      eq(M.selection().map(String), ['0,0'], 'the label in the rectangle');
+      eq([M.get([0]).x, M.get([0]).y], [20, 20], 'the panel did not move');
+      const bx = p.left + 150 * z, by = p.top + 100 * z;
+      mouse(el('0'), 'mousedown', bx, by); mouse(document, 'mouseup', bx, by); await frame();
+      eq(M.st.sel, [0], 'a click selects the panel');
+      mouse(el('0'), 'mousedown', bx, by); mouse(document, 'mousemove', bx + 40 * z, by); mouse(document, 'mouseup', bx + 40 * z, by); await frame();
+      ok(M.get([0]).x > 40, 'selected, a drag moves it: ' + M.get([0]).x);
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('drivers: an OPC UA client is encrypted by default; switching security off is a problem', async () => {
     Panels.showView('drivers'); App.doRefresh();
     const sel = [...document.querySelectorAll('#view-drivers select')].find(s => [...s.options].some(o => o.value === 'opcua_client'));
