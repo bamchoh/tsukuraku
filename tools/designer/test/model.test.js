@@ -1054,10 +1054,10 @@ test('I18N: texts with values in them, and every problem text has a Japanese for
 test('M snap: edges and centres of the other widgets, within the tolerance', () => {
   const { M } = load();
   const others = [{ x: 0, y: 0, w: 800, h: 480 }, { x: 100, y: 50, w: 200, h: 40 }];
-  deq(M.snap({ x: 103, y: 200, w: 50, h: 30 }, others, 5), { dx: -3, dy: 0, gx: 100, gy: null });      // left edges
-  deq(M.snap({ x: 252, y: 91, w: 50, h: 30 }, others, 5), { dx: -2, dy: -1, gx: 300, gy: 90 });         // right edge to right edge, top to bottom
-  deq(M.snap({ x: 373, y: 223, w: 50, h: 30 }, others, 5), { dx: 2, dy: 2, gx: 400, gy: 240 });         // the middle of the screen
-  deq(M.snap({ x: 500, y: 300, w: 50, h: 30 }, others, 5), { dx: 0, dy: 0, gx: null, gy: null });
+  deq(M.snap({ x: 103, y: 200, w: 50, h: 30 }, others, 5), { dx: -3, dy: 0, gx: 100, gy: null, ix: 1, iy: null });      // left edges
+  deq(M.snap({ x: 252, y: 91, w: 50, h: 30 }, others, 5), { dx: -2, dy: -1, gx: 300, gy: 90, ix: 1, iy: 1 });         // right edge to right edge, top to bottom
+  deq(M.snap({ x: 373, y: 223, w: 50, h: 30 }, others, 5), { dx: 2, dy: 2, gx: 400, gy: 240, ix: 0, iy: 0 });         // the middle of the screen
+  deq(M.snap({ x: 500, y: 300, w: 50, h: 30 }, others, 5), { dx: 0, dy: 0, gx: null, gy: null, ix: null, iy: null });
 });
 
 test('M addWidget at a position (dropped from the palette); tag choices', () => {

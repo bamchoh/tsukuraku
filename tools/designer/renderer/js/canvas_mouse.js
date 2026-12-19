@@ -226,6 +226,10 @@ Object.assign(Canvas, {
     if (!host || !d.guide) return;
     if (d.guide.gx !== null) host.append(U.el('div', { class: 'hd-guide v', style: { left: d.guide.gx + 'px' } }));
     if (d.guide.gy !== null) host.append(U.el('div', { class: 'hd-guide h', style: { top: d.guide.gy + 'px' } }));
+    // the widget it snapped to, outlined (a line across the whole screen did not say which), and how not to snap
+    const others = (d.snap && d.snap.others) || [];
+    for (const i of new Set([d.guide.ix, d.guide.iy])) if (i) { const o = others[i]; if (o) host.append(U.el('div', { class: 'hd-snap-to', style: { left: o.x + 'px', top: o.y + 'px', width: o.w + 'px', height: o.h + 'px' } })); }
+    if (d.guide.gx !== null || d.guide.gy !== null) { const st = document.getElementById('status-text'); if (st) st.textContent += '  |  ' + I18N.t('Alt + drag: no snapping'); }
   },
   // a widget dragged from the palette is dropped where the mouse is
   dragType: null,
@@ -325,7 +329,8 @@ Object.assign(Canvas, {
     if (d.mode === 'move' && d.snap && !e.altKey) {            // Alt: move freely
       // to the grid first; an edge of another widget close by wins over it
       if (this.grid > 0) { dx = this.snapGrid(d.snap.box.x + dx) - d.snap.box.x; dy = this.snapGrid(d.snap.box.y + dy) - d.snap.box.y; }
-      const s = M.snap({ x: d.snap.box.x + dx, y: d.snap.box.y + dy, w: d.snap.box.w, h: d.snap.box.h }, d.snap.others, 5 / z);
+      // (5 screen px, at most 4 of the screen's own: at a fitted 45 % it was 11 px, and small moves could not be made)
+      const s = M.snap({ x: d.snap.box.x + dx, y: d.snap.box.y + dy, w: d.snap.box.w, h: d.snap.box.h }, d.snap.others, Math.min(5 / z, 4));
       dx += s.dx; dy += s.dy; d.guide = s;
     }
     if (!d.pushed) { M.pushUndo(); d.pushed = true; }
@@ -349,7 +354,7 @@ Object.assign(Canvas, {
       // (on a grid the moved edge goes to a line of it)
       // ... and then to an edge or the middle of a neighbour, or the edge of the parent, close by (as a move does; the
       // screen's edge was missed by 3 px: w 796). Alt: neither.
-      const sn = free && !e.altKey && d.snap ? d.snap : null, tol = 5 / z;
+      const sn = free && !e.altKey && d.snap ? d.snap : null, tol = Math.min(5 / z, 4);           // (as a move)
       const near = (v, axis) => {
         if (!sn) return 0;
         let r = null;
@@ -377,7 +382,7 @@ Object.assign(Canvas, {
     }
     M.st.dirty = true;
     if (!d.raf) d.raf = requestAnimationFrame(() => {
-      d.raf = 0; this.render(); if (this.drag === d) this.guides(d); App.status();
+      d.raf = 0; this.render(); App.status(); if (this.drag === d) this.guides(d);
       // the container it would go into, lit (after the drawing: the elements are new)
       if (d.mode === 'move' && this.drag === d) {
         d.drop = d.alt ? null : this.dropTarget(d);
