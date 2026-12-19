@@ -4620,3 +4620,11 @@ test('M.problems: the designer marks (a group, locked, hidden) are not an unknow
   M.groupSelection();
   deq(M.problems().filter(p => /unknown key/.test(p.text)).map(p => p.text), []);
 });
+test('M.clearFlag(): "Show all / unlock all" keeps the groups', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.mutate(() => { M.screen().children = [{ type: 'panel', x: 0, y: 0, w: 100, h: 50, designer: { group: true, locked: true }, children: [{ type: 'label', x: 0, y: 0, w: 20, h: 20, designer: { hidden: true } }] }]; });
+  M.clearFlag();
+  deq(M.screen().children[0].designer, { group: true });
+  assert.equal(M.screen().children[0].children[0].designer, undefined);
+});
