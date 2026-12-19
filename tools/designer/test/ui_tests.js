@@ -4822,6 +4822,8 @@
       const where = row.querySelector('.where').textContent;
       ok(!/\/children\//.test(where) && where.includes(it.screen), 'named, not a JSON path: ' + where);
       ok(b.title.includes(it.screen), 'the switch says on which screens: ' + b.title);
+      // a place of the last Save that is gone now (its panel deleted): named by its screen, the list still opens
+      eq(App.whereText({ screen: 0, path: [999, 0] }), I18N.t('Screen') + ' "' + M.st.screens[0].data.name + '"', 'a path that is gone');
       row.click(); await frame();
       eq(M.screen().name, it.screen, 'its screen is shown');
       eq(M.st.sel, it.path.split('/children/').filter(x => x !== '').map(Number), 'its widget is selected');

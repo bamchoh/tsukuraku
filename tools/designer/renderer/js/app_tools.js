@@ -26,7 +26,9 @@ Object.assign(App, {
     if (!scr) return I18N.t({ tags: 'Tags', drivers: 'Drivers', scripts: 'Scripts', logs: 'Logs', users: 'Users', recipes: 'Recipes', texts: 'Texts', project: 'Project' }[pr.view] || '')
       + (pr.view === 'drivers' && pr.index !== undefined ? ' › ' + ((M.st.project.drivers[pr.index] || {}).name || (M.st.project.drivers[pr.index] || {}).type || '')
         : pr.view === 'scripts' && pr.index !== undefined ? ' › ' + ((M.st.project.scripts[pr.index] || {}).name || '') : '');
-    let w = scr.data; for (const i of pr.path) w = (w.children || [])[i];
+    // (a path of the usability check is of the last Save: the widget may be gone since - no name then, no throw)
+    let w = scr.data; for (const i of pr.path || []) w = w && (w.children || [])[i];
+    if (!pr.path) return I18N.t('Screen') + ' "' + scr.data.name + '"';
     return I18N.t('Screen') + ' "' + scr.data.name + '"' + (pr.path.length && w ? ' › ' + Tree.label(w, false) : '');
   },
 
