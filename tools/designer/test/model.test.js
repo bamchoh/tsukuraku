@@ -4624,6 +4624,14 @@ test('M.duplicateSelection: after Undo the next duplicate is not placed by the u
   const c = M.get(M.st.sel);
   deq([c.type, c.x, c.y], ['label', 610, 410]);
 });
+test('M.problems: the designer marks (a group, locked, hidden) are not an unknown key', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.screen().children = [{ type: 'label', x: 10, y: 10, w: 40, h: 20, designer: { locked: true } }, { type: 'label', x: 100, y: 10, w: 40, h: 20 }];
+  M.st.sel = [0]; M.st.more = [[1]];
+  M.groupSelection();
+  deq(M.problems().filter(p => /unknown key/.test(p.text)).map(p => p.text), []);
+});
 test('M.clearFlag(): "Show all / unlock all" keeps the groups', () => {
   const { M } = load();
   M.newProject('T', 800, 480);
