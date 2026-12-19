@@ -159,7 +159,8 @@ Object.assign(Canvas, {
     // a widget in a group (made by "Group into a panel"): the group, whole - a drag took one out of it; once the group
     // is selected, a click in it selects the widget there (as in any panel selected), and so on inside it
     let grouped = false;
-    if (!(e.ctrlKey || e.metaKey) && !e.altKey) { const g = this.groupOf(path); grouped = g !== path; path = g; }
+    // (Alt + drag too: the group without snapping - it took the one widget out. Alt + click picks by the point: pickBelow)
+    if (!(e.ctrlKey || e.metaKey)) { const g = this.groupOf(path); grouped = g !== path; path = g; }
     // Ctrl + click on a side of the selected line / polygon: a point there (else Ctrl + click selects several)
     if ((e.ctrlKey || e.metaKey) && this.handleFor && this.handleFor.points && U.samePath(M.st.sel, path)) {
       const s = this.sideAt(e);
