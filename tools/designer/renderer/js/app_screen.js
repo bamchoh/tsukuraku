@@ -305,8 +305,17 @@ Object.assign(App, {
       { label: 'Ungroup', disabled: !this.canUngroup(), onclick: () => this.ungroup() },
       null,
       { label: 'Bring to front', disabled: none, onclick: () => M.orderSelection('front') },
+      { label: 'One step forward', disabled: none || M.selection().length > 1, onclick: () => M.moveWidget(M.st.sel, 1) },
+      { label: 'One step back', disabled: none || M.selection().length > 1, onclick: () => M.moveWidget(M.st.sel, -1) },
       { label: 'Send to back', disabled: none, onclick: () => M.orderSelection('back') },
       null,
+      // (several selected: lining them up from here too - it was only in the properties)
+      ...(M.selection().length > 1 && !(M.parent(M.selection()[0]) || {}).flex ? [
+        ['left', 'Align left edges'], ['hcenter', 'Align centers horizontally'], ['right', 'Align right edges'],
+        ['top', 'Align top edges'], ['vcenter', 'Align centers vertically'], ['bottom', 'Align bottom edges'],
+        ['hdist', 'Space out horizontally (equal gaps)'], ['vdist', 'Space out vertically (equal gaps)']]
+        .map(([k, label]) => ({ label, disabled: (k === 'hdist' || k === 'vdist') && M.selection().length < 3,
+          onclick: () => M.arrange(k, M.selection().map(p => Object.assign({ path: p }, Canvas.rect(p))).filter(r => r.w !== undefined)) })).concat([null]) : []),
       { label: 'Select all in this panel', key: 'Ctrl+A', onclick: () => { M.selectSiblings(); this.selectionChanged(); } },
     ]);
   },

@@ -2187,6 +2187,31 @@
     Panels.show('widgets');
   });
 
+  await test('right-click menu: one step forward / back; with several selected, align and space out', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_menu_align');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'label', x: 10, y: 10, w: 40, h: 20, text: 'A' }, { type: 'label', x: 30, y: 60, w: 40, h: 20, text: 'B' }]; });
+      M.st.sel = [0]; App.doRefresh(); await frame();
+      const r = el('0').getBoundingClientRect();
+      const menu = () => [...document.querySelectorAll('.mi')];
+      el('0').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 })); await frame();
+      let it = menu().find(b => /One step forward|1つ前へ/.test(b.textContent));
+      ok(it, 'one step forward');
+      it.click(); await frame();
+      eq(M.get([1]).text, 'A', 'A one step forward');
+      M.st.sel = [0]; M.st.more = [[1]]; App.doRefresh(); await frame();
+      const r2 = el('0').getBoundingClientRect();
+      el('0').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r2.left + 5, clientY: r2.top + 5 })); await frame();
+      it = menu().find(b => /Align left edges|左端を揃える/.test(b.textContent));
+      ok(it, 'align left in the menu');
+      it.click(); await frame();
+      eq(M.get([0]).x, M.get([1]).x, 'left edges lined up');
+    } finally { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('schedules: added and edited on the Project tab; a wrong time is a problem', async () => {
     Panels.show('project'); App.doRefresh();
     const field = fk => document.querySelector('[data-fk="' + fk + '"]');
