@@ -902,6 +902,26 @@
     eq([M.st.project.tags.length, (M.st.project.drivers || []).length], [nTags, nDrv], 'undone');
   });
 
+  await test('the canvas shows what the device starts with: the init of a bound tag, 0 unbound, a lamp off', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, tags = M.st.project.tags;
+    M.addScreen('ui_tag_values');
+    const idx = M.st.cur;
+    M.mutate(() => {
+      M.st.project.tags = (tags || []).concat([{ name: 'ui_lvl', type: 'float', init: 35 }, { name: 'ui_run', type: 'bool', init: true }]);
+      M.screen().children = [{ type: 'bar', x: 20, y: 20, w: 200, h: 20, bind: 'ui_lvl' }, { type: 'numeric_display', x: 20, y: 60, w: 120, h: 40, format: '%.1f', bind: 'ui_lvl' },
+        { type: 'bar', x: 20, y: 120, w: 200, h: 20 }, { type: 'led', x: 20, y: 160, w: 30, h: 30 }, { type: 'led', x: 80, y: 160, w: 30, h: 30, bind: 'ui_run' }];
+    });
+    M.st.sel = []; App.doRefresh(); await frame();
+    eq(el('0').querySelector('.lv-ind').style.width, '35%', 'bound bar: the init of its tag');
+    ok(/35\.0/.test(el('1').textContent), 'numeric display: ' + el('1').textContent);
+    eq(el('2').querySelector('.lv-ind').style.width, '0%', 'unbound bar: empty, as the device starts it');
+    eq(el('3').style.opacity, '0.35', 'unbound lamp: off');
+    eq(el('4').style.opacity, '', 'lamp bound to a tag that starts true: on');
+    M.mutate(() => { M.st.project.tags = tags; });
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
+  });
+
   await test('what changed: the menu opens it; a project outside Git says so; changes are drawn before / after with marks', async () => {
     const wait = async (fn, what) => { for (let i = 0; i < 600; i++) { const v = fn(); if (v) return v; await new Promise(r => setTimeout(r, 100)); } throw new Error('timeout: ' + what); };
     document.getElementById('b-compare').click();
