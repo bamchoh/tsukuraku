@@ -1729,3 +1729,7 @@ Object.assign(I18N.TEXT_JA, { 'On the screens: {0}': '見つかった画面: {0}
 Object.assign(I18N.TEXT_JA, { 'Locate hml_runtime': 'hml_runtime の場所', 'Choose the SSH private key': 'SSH の秘密鍵を選ぶ',
   'Choose the hml_runtime built for the target (Linux)': '転送先（Linux）用の hml_runtime を選ぶ', 'Open a project': 'プロジェクトを開く',
   'Save the project': 'プロジェクトを保存' });
+// (names of keys a Japanese designer still showed as they are: the colours of the alarm widgets, the drivers' wait, the
+// locale's decimal sign, the mail switch)
+Object.assign(I18N.KEYS_JA, { send_wait_ms: '応答後の待ち', decimal: '小数点', mail: 'メール', critical: '重大', warning: '警告', info: '情報',
+  cleared: '復旧', history: '履歴', history_text: '履歴の文字' });

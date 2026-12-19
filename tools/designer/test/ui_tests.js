@@ -4780,6 +4780,18 @@
     } finally { if (document.getElementById('trial')) App.trialPanel(); M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
+  await test('the colours of an alarm banner are named in Japanese, the key in the tooltip', async () => {
+    const lang = I18N.lang;
+    try {
+      I18N.set('ja');
+      M.screen().children.push({ type: 'alarm_banner' });
+      M.st.sel = [M.screen().children.length - 1]; App.doRefresh(); await frame();
+      const rows = [...document.querySelectorAll('.map-editor[data-map="colors"] .map-item label')];
+      ok(rows.length >= 4, 'the colour rows');
+      eq(rows[0].textContent, '重大', 'critical in Japanese');
+      eq(rows[0].title, 'critical', 'its key in the tooltip');
+    } finally { M.screen().children.pop(); M.st.sel = null; I18N.set(lang); App.doRefresh(); }
+  });
   await test('Ctrl + wheel zooms by the steps of + / -; small deltas add up to one step', async () => {
     Panels.showView('screen');
     const z0 = M.st.zoom, wrap = document.getElementById('canvas-wrap'), r = wrap.getBoundingClientRect();
