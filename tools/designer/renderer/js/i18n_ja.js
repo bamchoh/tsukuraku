@@ -116,6 +116,7 @@ Object.assign(I18N.TEXT_JA, {
   'A project should have a folder of its own: project.json, screens/ and assets/ are created in it, and its name is the name of the project on the target.':
     'プロジェクトには専用のフォルダーを使ってください。その中に project.json、screens/、assets/ が作られ、フォルダー名がターゲットでのプロジェクト名になります。',
   'Letters, digits, . _ - only (it is also used as the folder name on the target).': '英数字と . _ - だけが使えます（ターゲットでのフォルダー名にもなります）。',
+  'Drag to move': 'ドラッグで動かせます', 'Fold': 'たたむ',
   'folder name: letters, digits, . _ - (not starting with . or -)': 'フォルダー名には英数字と . _ - が使えます（先頭に . や - は使えません）',
   'save the project first (images are copied into its assets/ folder)': '先にプロジェクトを保存してください（画像は assets/ フォルダーにコピーされます）',
   'hml_runtime not found next to the designer: Preview / Run are unavailable': 'デザイナーと同じ場所に hml_runtime が見つかりません。プレビューと実行は使えません',
@@ -125,6 +126,7 @@ Object.assign(I18N.TEXT_JA, {
 
   // ---- serial ports dialog
   'Serial ports': 'シリアルポート', 'Looking for serial ports …': 'シリアルポートを探しています …', 'No serial port was found.': 'シリアルポートが見つかりませんでした。',
+  'Group into a panel': 'パネルにまとめる', 'Ungroup': 'まとめを解く', 'Only widgets of a panel without a layout (or of the screen) can be grouped': 'まとめられるのは、レイアウトのないパネル（または画面）の部品だけです',
   'On the target': 'ターゲット', 'On this PC': 'この PC',
   'Goes into the project ("device"): the name the port has where the project will run.': 'プロジェクト（シリアルポートの欄）に入ります。プロジェクトを動かす機械での名前です。',
   'The long name on the right stays the same when adapters are plugged in another order; /dev/ttyUSB0 may become /dev/ttyUSB1.':
