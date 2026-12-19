@@ -149,7 +149,9 @@ Object.assign(App, {
     return true;
   },
   cut() { if (this.copy()) M.deleteSelection(); },
-  paste() {
+  // (`at`: a point of the window - the right click of the menu's Paste: the widgets go there, their top left corner
+  // at the pointer; they went where they were copied from, far from the click)
+  paste(at) {
     if (!this.clip) return;
     // the box it goes into, as drawn (what would be outside it is moved in: model paste)
     const cp = M.containerPathFor(M.st.sel), z = M.st.zoom, scr = M.screen();
@@ -158,7 +160,10 @@ Object.assign(App, {
     let room = null;
     if (box && z > 0) { const q = box.getBoundingClientRect(); room = { w: q.width / z, h: q.height / z }; }
     else if (!cp.length) { const d = M.display(); room = { w: d.w, h: d.h }; }
-    M.paste(this.clip, room, this.clipSizes);
+    let point = null;
+    const pbox = box || (!cp.length && !(scr && scr.popup) ? Canvas.root : null);
+    if (at && pbox && z > 0) { const q = pbox.getBoundingClientRect(); point = { x: Math.round((at.x - q.left) / z), y: Math.round((at.y - q.top) / z) }; }
+    M.paste(this.clip, room, this.clipSizes, point);
   },
 
   // ---- screen tabs: the screens being worked on, above the canvas -----------
@@ -246,7 +251,8 @@ Object.assign(App, {
     if (this._menuOff) { document.removeEventListener('mousedown', this._menuOff); this._menuOff = null; }
   },
   // (`first`: items put before the others - the canvas gives "Add a point here" on a side of a line / polygon)
-  widgetMenu(e, path, first) {
+  // (`at`: the point of a right click on the canvas: Paste puts the widgets there)
+  widgetMenu(e, path, first, at) {
     // a right click on something that is not selected selects it first
     if (!M.selection().some(p => U.samePath(p, path)) && !(path.length === 0 && U.samePath(M.st.sel, []))) this.select(path);
     const n = M.selection().length, none = n === 0;
@@ -254,7 +260,7 @@ Object.assign(App, {
       ...(first && first.length ? first.concat([null]) : []),
       { label: 'Cut', key: 'Ctrl+X', disabled: none, onclick: () => this.cut() },
       { label: 'Copy', key: 'Ctrl+C', disabled: none, onclick: () => this.copy() },
-      { label: 'Paste', key: 'Ctrl+V', disabled: !this.clip, onclick: () => this.paste() },
+      { label: 'Paste', key: 'Ctrl+V', disabled: !this.clip, onclick: () => this.paste(at) },
       { label: 'Duplicate', key: 'Ctrl+D', disabled: none, onclick: () => M.duplicateSelection(Canvas.grid) },
       { label: 'Delete', key: 'Del', disabled: none, onclick: () => M.deleteSelection() },
       null,

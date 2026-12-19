@@ -496,22 +496,22 @@
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
-  await test('Try values: the panel is moved by its head and folded, and opens again where it was put', async () => {
+  await test('a widget the device does not show now has a dotted box and is selected by a click there', async () => {
     Panels.showView('screen');
-    App.trialPanel(); await frame();
-    try {
-      const box = document.getElementById('trial'), head = box.querySelector('.trial-head'), q = box.getBoundingClientRect();
-      mouse(head, 'mousedown', q.left + 20, q.top + 8); mouse(document, 'mousemove', q.left - 280, q.top + 208); mouse(document, 'mouseup', q.left - 280, q.top + 208);
-      const r = box.getBoundingClientRect();
-      ok(Math.abs(r.left - (q.left - 300)) < 2 && Math.abs(r.top - (q.top + 200)) < 2, 'moved: ' + q.left + ',' + q.top + ' -> ' + r.left + ',' + r.top);
-      const fold = [...head.querySelectorAll('button')].find(b => b.textContent === '▾');
-      fold.click();
-      ok(box.classList.contains('trial-min'), 'folded');
-      App.trialPanel(); App.trialPanel(); await frame();
-      const again = document.getElementById('trial').getBoundingClientRect();
-      ok(Math.abs(again.left - r.left) < 2 && Math.abs(again.top - r.top) < 2, 'opens where it was put');
-      document.querySelector('#trial .trial-head button').click();
-    } finally { if (document.getElementById('trial')) App.trialPanel(); App.trialPos = null; App.trialMin = false; await frame(); }
+    const cur = M.st.cur;
+    M.addScreen('ui_hidden_click');
+    const idx = M.st.cur;
+    M.mutate(() => { M.screen().children = [{ type: 'panel', x: 40, y: 40, w: 300, h: 200, children: [{ type: 'label', text: 'RUN', x: 20, y: 20, w: 100, h: 30, hidden: true }] }]; });
+    M.st.sel = []; M.st.more = []; App.doRefresh(); await frame();
+    eq(document.querySelectorAll('.hd-hidden-mark').length, 1, 'a dotted box where it is');
+    const r = el('0.0').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const t = document.elementFromPoint(x, y);
+    mouse(t, 'mousedown', x, y); mouse(document, 'mouseup', x, y); await frame();
+    eq(M.st.sel, [0, 0], 'the hidden label is selected');
+    const p = el('0').getBoundingClientRect();
+    mouse(el('0'), 'mousedown', p.right - 10, p.bottom - 10); mouse(document, 'mouseup', p.right - 10, p.bottom - 10); await frame();
+    eq(M.st.sel, [0], 'beside it: the panel');
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
   await test('a bar or slider taller than wide is filled from the bottom, as on the device', async () => {
@@ -1449,6 +1449,24 @@
     eq(M.st.project.screen_saver.after_s, undefined, 'emptied');
     ok(M.tagChoices().some(t => t.name === 'sys.screen.off'), 'sys.screen.off in the tag list');
     Panels.show('widgets');
+  });
+
+  await test('Try values: the panel is moved by its head and folded, and opens again where it was put', async () => {
+    Panels.showView('screen');
+    App.trialPanel(); await frame();
+    try {
+      const box = document.getElementById('trial'), head = box.querySelector('.trial-head'), q = box.getBoundingClientRect();
+      mouse(head, 'mousedown', q.left + 20, q.top + 8); mouse(document, 'mousemove', q.left - 280, q.top + 208); mouse(document, 'mouseup', q.left - 280, q.top + 208);
+      const r = box.getBoundingClientRect();
+      ok(Math.abs(r.left - (q.left - 300)) < 2 && Math.abs(r.top - (q.top + 200)) < 2, 'moved: ' + q.left + ',' + q.top + ' -> ' + r.left + ',' + r.top);
+      const fold = [...head.querySelectorAll('button')].find(b => b.textContent === '▾');
+      fold.click();
+      ok(box.classList.contains('trial-min'), 'folded');
+      App.trialPanel(); App.trialPanel(); await frame();
+      const again = document.getElementById('trial').getBoundingClientRect();
+      ok(Math.abs(again.left - r.left) < 2 && Math.abs(again.top - r.top) < 2, 'opens where it was put');
+      document.querySelector('#trial .trial-head button').click();
+    } finally { if (document.getElementById('trial')) App.trialPanel(); App.trialPos = null; App.trialMin = false; await frame(); }
   });
 
   await test('templates: a new screen on a template shows its widgets (not selectable); the title is given in the properties', async () => {
