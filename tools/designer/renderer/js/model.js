@@ -384,8 +384,8 @@ const M = {
       else if (kind === 'bottom') shift(r, 0, maxY - (r.y + r.h));
       else if (kind === 'hcenter') shift(r, Math.round((minX + maxX) / 2 - (r.x + r.w / 2)), 0);
       else if (kind === 'vcenter') shift(r, 0, Math.round((minY + maxY) / 2 - (r.y + r.h / 2)));
-      else if (kind === 'samew' && r.w !== rects[0].w) size.set(r, ['w', rects[0].w]);
-      else if (kind === 'sameh' && r.h !== rects[0].h) size.set(r, ['h', rects[0].h]);
+      else if (kind === 'samew' && r.w !== rects[0].w && r.ox === undefined) size.set(r, ['w', rects[0].w]);   // (not a line: its size is its points)
+      else if (kind === 'sameh' && r.h !== rects[0].h && r.ox === undefined) size.set(r, ['h', rects[0].h]);
     }
     if ((kind === 'hdist' || kind === 'vdist') && rects.length > 2) {
       const h = kind === 'hdist';
@@ -418,6 +418,16 @@ const M = {
   // pasted into a 200 px card was there, cut and not seen; only the tree had it)
   // sizes: [{ w, h }] as they were drawn when copied (for a size that is not a number), or nothing
   // (`point`: where the top left corner of the pasted widgets goes, in the parent's px - a Paste of the right-click menu)
+  // Where a line's points are, in its own px: { x, y, w, h } (at least 1 x 1), or null for any other widget. A line
+  // is often written at 0, 0 with the points where it is drawn: its box then goes from the corner of the screen to
+  // its points, and the box select, grouping, aligning, pasting at a point and snapping took that box for the line.
+  pointsBox(w) {
+    if (!w || w.type !== 'line' || !Array.isArray(w.points)) return null;
+    const pts = w.points.filter(p => Array.isArray(p) && p.length >= 2).map(p => [Number(p[0]), Number(p[1])]).filter(p => isFinite(p[0]) && isFinite(p[1]));
+    if (!pts.length) return null;
+    const x = Math.min(...pts.map(p => p[0])), y = Math.min(...pts.map(p => p[1]));
+    return { x, y, w: Math.max(1, Math.max(...pts.map(p => p[0])) - x), h: Math.max(1, Math.max(...pts.map(p => p[1])) - y) };
+  },
   // into: the container to paste into (else the one of the selection)
   paste(widgets, room, sizes, point, into) {
     if (!widgets || !widgets.length || !this.screen()) return;
@@ -430,9 +440,11 @@ const M = {
         const sz = (w, k, d) => { const m = sizes && sizes[widgets.indexOf(w)]; return typeof w[k] === 'number' ? w[k] : m && m[k] > 0 ? m[k] : d; };
         const placed = widgets.filter(w => w.align === undefined || w.align === 'top_left');
         if (placed.length) {
-          const x0 = Math.min(...placed.map(w => U.num(w.x, 0))), y0 = Math.min(...placed.map(w => U.num(w.y, 0)));
-          const x1 = Math.max(...placed.map(w => U.num(w.x, 0) + sz(w, 'w', 40)));
-          const y1 = Math.max(...placed.map(w => U.num(w.y, 0) + sz(w, 'h', 20)));
+          const bx = w => { const b = this.pointsBox(w), x = U.num(w.x, 0), y = U.num(w.y, 0);
+            return b ? { x: x + b.x, y: y + b.y, r: x + b.x + b.w, b: y + b.y + b.h } : { x, y, r: x + sz(w, 'w', 40), b: y + sz(w, 'h', 20) }; };
+          const boxes = placed.map(bx);
+          const x0 = Math.min(...boxes.map(b => b.x)), y0 = Math.min(...boxes.map(b => b.y));
+          const x1 = Math.max(...boxes.map(b => b.r)), y1 = Math.max(...boxes.map(b => b.b));
           if (point) { sx = point.x - x0; sy = point.y - y0; }
           if (x1 + sx > room.w || x0 + sx < 0) sx = Math.max(0, Math.min(x0 + sx, Math.round(room.w - (x1 - x0)))) - x0;
           if (y1 + sy > room.h || y0 + sy < 0) sy = Math.max(0, Math.min(y0 + sy, Math.round(room.h - (y1 - y0)))) - y0;
@@ -780,7 +792,7 @@ const M = {
       const kids = order.map(o => {
         const w = parent.children[o.i];
         delete w.align;
-        w.x = Math.round(o.r.x - x0); w.y = Math.round(o.r.y - y0);
+        w.x = Math.round(o.r.x - (o.r.ox || 0) - x0); w.y = Math.round(o.r.y - (o.r.oy || 0) - y0);   // (ox: a line's points start there)
         if (typeof w.w !== 'number' && w.w !== undefined) w.w = Math.round(o.r.w);
         if (typeof w.h !== 'number' && w.h !== undefined) w.h = Math.round(o.r.h);
         return w;
@@ -802,7 +814,7 @@ const M = {
     this.mutate(() => {
       const kids = p.children.map((w, k) => {
         delete w.align;
-        w.x = Math.round(rects[k].x); w.y = Math.round(rects[k].y);
+        w.x = Math.round(rects[k].x - (rects[k].ox || 0)); w.y = Math.round(rects[k].y - (rects[k].oy || 0));
         if (typeof w.w !== 'number' && w.w !== undefined) w.w = Math.round(rects[k].w);
         if (typeof w.h !== 'number' && w.h !== undefined) w.h = Math.round(rects[k].h);
         return w;

@@ -1142,6 +1142,36 @@
     M.mutate(() => { M.st.project.drivers.splice(i, 1); }); Panels.driverSel = 0; App.doRefresh();
   });
 
+  await test('a line written at 0, 0 with its points where it is drawn: box select, group and align take the points, not the box from the corner', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_line_box');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [
+        { type: 'label', x: 300, y: 200, w: 60, h: 20, text: 'A' },
+        { type: 'line', x: 0, y: 0, points: [[300, 240], [360, 240]] },
+        { type: 'line', x: 0, y: 0, points: [[600, 400], [700, 400]] }]; });
+      M.st.sel = []; App.doRefresh(); await frame();
+      // a band round the label and the first line only
+      const a = el('0').getBoundingClientRect(), z = M.st.zoom, bg = Canvas.root;
+      const x0 = a.left - 10, y0 = a.top - 10, x1 = a.right + 10, y1 = a.top + 60 * z;
+      mouse(bg, 'mousedown', x0, y0); mouse(document, 'mousemove', x1, y1); mouse(document, 'mouseup', x1, y1); await frame();
+      eq(M.selection().map(String).sort(), ['0', '1'], 'the label and its line, not the far line');
+      const r = Canvas.rect([1]);
+      eq([r.x, r.y, r.w], [300, 240, 60], 'the line\'s box is its points');
+      App.group(); await frame();
+      const g = M.screen().children.find(w => w.type === 'panel');
+      ok(g, 'grouped');
+      eq([g.x, g.y], [300, 200], 'the group panel round them, not from the corner');
+      const ln = g.children.find(w => w.type === 'line');
+      eq([U.num(ln.x, 0) + ln.points[0][0] + g.x, U.num(ln.y, 0) + ln.points[0][1] + g.y], [300, 240], 'the line drawn where it was');
+      M.undo(); M.st.sel = [0]; M.st.more = [[1]]; App.doRefresh(); await frame();
+      M.arrange('left', M.selection().map(p => Object.assign({ path: p }, Canvas.rect(p))));
+      eq(M.get([1]).x, 0, 'align left: the line was at the same left already');
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('drivers: an MQTT driver with TLS on, a publish and a subscribe table; no TLS is a problem', async () => {
     Panels.showView('drivers'); App.doRefresh();
     const sel = [...document.querySelectorAll('#view-drivers select')].find(s => [...s.options].some(o => o.value === 'mqtt'));
@@ -1255,6 +1285,28 @@
       eq(M.get([0]).x, 50, 'its place without a value');
       ok(/ui_pos/.test(said), 'says the place follows the tag: ' + said);
     } finally { Canvas.trial = trial; App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
+  await test('a drag from the background of a panel not selected selects widgets in it; once selected, a drag moves it', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_band_panel');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'panel', x: 20, y: 20, w: 400, h: 300, children: [
+        { type: 'label', x: 20, y: 20, w: 60, h: 20, text: 'A' }, { type: 'label', x: 200, y: 200, w: 60, h: 20, text: 'B' }] }]; });
+      M.st.sel = []; App.doRefresh(); await frame();
+      const p = el('0').getBoundingClientRect(), a = el('0.0').getBoundingClientRect(), z = M.st.zoom;
+      const x0 = a.left - 8 * z, y0 = a.top - 8 * z, x1 = a.right + 8 * z, y1 = a.bottom + 8 * z;
+      mouse(el('0'), 'mousedown', x0, y0); mouse(document, 'mousemove', x1, y1); mouse(document, 'mouseup', x1, y1); await frame();
+      eq(M.selection().map(String), ['0,0'], 'the label in the rectangle');
+      eq([M.get([0]).x, M.get([0]).y], [20, 20], 'the panel did not move');
+      const bx = p.left + 150 * z, by = p.top + 100 * z;
+      mouse(el('0'), 'mousedown', bx, by); mouse(document, 'mouseup', bx, by); await frame();
+      eq(M.st.sel, [0], 'a click selects the panel');
+      mouse(el('0'), 'mousedown', bx, by); mouse(document, 'mousemove', bx + 40 * z, by); mouse(document, 'mouseup', bx + 40 * z, by); await frame();
+      ok(M.get([0]).x > 40, 'selected, a drag moves it: ' + M.get([0]).x);
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
   await test('drivers: an OPC UA client is encrypted by default; switching security off is a problem', async () => {
@@ -1393,6 +1445,24 @@
     eq(M.get(p).labels, undefined, 'emptied: no key left');
     eq(M.get(p).widths, undefined);
     M.deleteWidget(p); App.doRefresh();
+  });
+
+  await test('a press beside a pipe, on a lamp at its end, selects the lamp; on the pipe, the pipe', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_line_yields');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'led', x: 190, y: 96, w: 20, h: 20 }, { type: 'line', x: 0, y: 0, points: [[100, 100], [200, 100]] }]; });
+      M.st.sel = []; App.doRefresh(); await frame();
+      const r = Canvas.root.getBoundingClientRect(), z = M.st.zoom, at = (x, y) => [r.left + x * z, r.top + y * z];
+      const press = (x, y) => { const [cx, cy] = at(x, y), t = document.elementFromPoint(cx, cy); mouse(t, 'mousedown', cx, cy); mouse(document, 'mouseup', cx, cy); return t; };
+      const t = press(195, 104); await frame();
+      ok(t && t.closest('[data-path]') && t.closest('[data-path]').dataset.path === '1', 'the pipe\'s band is on top there');
+      eq(M.st.sel, [0], 'the lamp');
+      press(150, 100); await frame();
+      eq(M.st.sel, [1], 'on the pipe: the pipe');
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
   await test('XY chart: in the palette, the numbers at the ends of the axes, a curve per series', async () => {
