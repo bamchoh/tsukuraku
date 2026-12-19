@@ -1702,6 +1702,19 @@
     Panels.show('widgets'); App.doRefresh();
   });
 
+  await test('a bind with a tag the project does not have yet: the tag field stays wide enough to read', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_bind_width');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'bar', x: 20, y: 20, w: 200, h: 20, bind: { value: 'ui_tank_level_new' } }]; });
+      M.st.sel = [0]; App.doRefresh(); await frame();
+      const f = document.querySelector('#props [data-fk$=".bind.0.tag"]');
+      ok(f && f.getBoundingClientRect().width >= 100, 'the tag field: ' + (f && f.getBoundingClientRect().width));
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('screen saver: set on the Project tab; nothing is written while it is empty', async () => {
     Panels.show('project'); App.doRefresh();
     const f = document.querySelector('[data-fk="proj.ss.after_s"]');
