@@ -2191,6 +2191,23 @@
     } finally { b.classList.toggle('unsaved', was); }
   });
 
+  await test('a group copied and pasted with it selected: the copy goes beside it, not into it', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, toast = App.toast;
+    App.toast = () => {};
+    M.addScreen('ui_group_paste');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'label', x: 50, y: 50, w: 60, h: 20, text: 'A' }, { type: 'label', x: 150, y: 50, w: 60, h: 20, text: 'B' }]; });
+      M.st.sel = [0]; M.st.more = [[1]]; App.doRefresh(); await frame();
+      App.group(); await frame();
+      M.st.sel = [0]; M.st.more = []; App.doRefresh(); await frame();
+      App.copy(); App.paste(); await frame();
+      eq([M.screen().children.length, M.get([0]).children.length], [2, 2], 'two groups on the screen, the first one as it was');
+      ok(M.flag(M.get([1]), 'group'), 'the copy is a group');
+    } finally { App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('transfers: added and edited on the Project tab; the tags are picked from the list; a ring is a problem', async () => {
     Panels.show('project'); App.doRefresh();
     const field = fk => document.querySelector('[data-fk="' + fk + '"]');
