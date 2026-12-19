@@ -387,6 +387,7 @@ I18N.PATTERNS_JA.push(
 Object.assign(I18N.KEYS_JA, { dest_network: '相手先ネットワークアドレス', dest_node: '相手先ノードアドレス', dest_unit: '相手先号機アドレス', node: '自分のノードアドレス' });
 Object.assign(I18N.TEXT_JA, {
   'OMRON FINS (FINS/TCP, FINS/UDP)': 'オムロン FINS (FINS/TCP、FINS/UDP)',
+  '(system)': '（システム）', 'values are simulated': '値を模擬している', 's since the screen was touched': '画面に最後に触れてからの秒数',
   'OMRON FINS (FINS/TCP) (fins)': 'オムロン FINS (FINS/TCP) (fins)',
   'the FINS port of the CPU or of the Ethernet unit': 'CPU または Ethernet ユニットの FINS のポート番号',
   'FINS/TCP, or FINS/UDP (node addresses: the last byte of the IP addresses unless node / dest_node say them)': 'FINS/TCP か FINS/UDP（UDP のノードアドレスは、node / dest_node で決めなければ IP アドレスの最後のバイト）',
@@ -469,6 +470,8 @@ Object.assign(I18N.KEYS_JA, { endpoint: 'エンドポイント', security: 'セ�
   application_uri: 'アプリケーション URI', publish_ms: '更新の間隔 (ms)', node: 'ノード' });
 Object.assign(I18N.VALUES_JA, { sign_encrypt: '署名と暗号化', sign: '署名のみ' });
 // conditions (bind, alarms): the sign and the words; the key stays in parentheses
+// (the alarms' severities and conditions, a slider's write_on: shown in English in the Japanese designer)
+Object.assign(I18N.VALUES_JA, { warning: '警告', critical: '重大', info: '情報', true: 'オン（0 以外）', false: 'オフ（0）', release: '指を離したとき', change: '変化したとき' });
 Object.assign(I18N.VALUES_JA, { eq: '＝ 等しい', ne: '≠ 等しくない', gt: '＞ より大きい', lt: '＜ より小さい', ge: '≧ 以上', le: '≦ 以下' });
 Object.assign(I18N.TEXT_JA, { '(truthy)': '(オンのとき)' });
 Object.assign(I18N.TEXT_JA, {
