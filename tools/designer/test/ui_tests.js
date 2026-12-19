@@ -4792,6 +4792,19 @@
       eq(rows[0].title, 'critical', 'its key in the tooltip');
     } finally { M.screen().children.pop(); M.st.sel = null; I18N.set(lang); App.doRefresh(); }
   });
+  await test('the Tags tab says where each tag is connected; a click opens its driver', async () => {
+    const drivers = M.st.project.drivers, tags = M.st.project.tags;
+    try {
+      M.st.project.tags = [ { name: 'speed', type: 'int' }, { name: 'memo', type: 'int' } ];
+      M.st.project.drivers = [ { type: 'modbus_tcp', name: 'plc1', host: '127.0.0.1', map: [ { tag: 'speed', area: 'holding', addr: 100 } ] } ];
+      Panels.showView('tags'); await frame();
+      const cells = [...document.querySelectorAll('#view-tags td.addr')].map(c => c.textContent);
+      eq(cells, ['plc1: holding:100', '—'], 'the address, and none for a tag of the HMI only');
+      document.querySelector('#view-tags td.addr button').click(); await frame();
+      eq(Panels.driverSel, 0, 'the driver is opened');
+      ok(!document.getElementById('view-drivers').hidden, 'the Drivers tab is shown');
+    } finally { M.st.project.drivers = drivers; M.st.project.tags = tags; Panels.showView('screen'); }
+  });
   await test('Ctrl + wheel zooms by the steps of + / -; small deltas add up to one step', async () => {
     Panels.showView('screen');
     const z0 = M.st.zoom, wrap = document.getElementById('canvas-wrap'), r = wrap.getBoundingClientRect();

@@ -155,6 +155,22 @@ Object.assign(M, {
     });
   },
   // name -> [{ loc, what }]
+  // Where each tag is connected: tag name -> [{ driver: its index, text: "plc1: holding:100" }], from the rows of the
+  // drivers' tables (a map, the items of a simulation, the tags an OPC UA server gives). For the Tags tab.
+  tagAddresses() {
+    const out = new Map();
+    ((this.st.project && this.st.project.drivers) || []).forEach((d, di) => {
+      if (!d || typeof d !== 'object') return;
+      const spec = SCHEMA.drivers[d.type], key = spec && spec.table && spec.table.key, rows = key && Array.isArray(d[key]) ? d[key] : [];
+      for (const r of rows) {
+        if (!r || typeof r !== 'object' || typeof r.tag !== 'string' || !r.tag) continue;
+        const where = [r.area, r.addr !== undefined ? r.addr : r.node !== undefined ? r.node : r.mode].filter(v => v !== undefined && v !== '').join(':');
+        if (!out.has(r.tag)) out.set(r.tag, []);
+        out.get(r.tag).push({ driver: di, text: (d.name || d.type) + (where ? ': ' + where : '') });
+      }
+    });
+    return out;
+  },
   tagUses() {
     const m = new Map();
     this.eachTagRef((name, set, loc, what) => { if (!m.has(name)) m.set(name, []); m.get(name).push({ loc, what }); });
