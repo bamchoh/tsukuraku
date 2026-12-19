@@ -357,7 +357,13 @@ const M = {
     if (!sels.length) return;
     const parent = this.parent(sels[0]);
     if (parent && parent.flex) return;                          // placed by the layout
-    this.mutate(() => { for (const p of sels) { const w = this.get(p); if (this.flag(w, 'locked')) continue; w.x = U.num(w.x, 0) + dx; w.y = U.num(w.y, 0) + dy; } });   // (locked: stays)
+    const move = () => { for (const p of sels) { const w = this.get(p); if (this.flag(w, 'locked')) continue; w.x = U.num(w.x, 0) + dx; w.y = U.num(w.y, 0) + dy; } };   // (locked: stays)
+    // Presses of an arrow key one after another (under a second apart, the same widgets, nothing else done between) are
+    // one step of Undo: five presses needed five Undo.
+    const st = this.st, key = JSON.stringify(sels), n = this._nudge, now = Date.now();
+    if (n && n.key === key && n.top === st.undo[st.undo.length - 1] && now - n.t < 1000) { move(); st.redo = []; st.dirty = true; App.refresh(); }
+    else this.mutate(move);
+    this._nudge = { key, top: st.undo[st.undo.length - 1], t: now };
   },
 
   // Line up or space out the selected widgets. rects: [{ path, x, y, w, h }] as they are drawn
