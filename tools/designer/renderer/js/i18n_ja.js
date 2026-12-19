@@ -1733,3 +1733,4 @@ Object.assign(I18N.TEXT_JA, { 'Locate hml_runtime': 'hml_runtime の場所', 'Ch
 // locale's decimal sign, the mail switch)
 Object.assign(I18N.KEYS_JA, { send_wait_ms: '応答後の待ち', decimal: '小数点', mail: 'メール', critical: '重大', warning: '警告', info: '情報',
   cleared: '復旧', history: '履歴', history_text: '履歴の文字' });
+Object.assign(I18N.TEXT_JA, { 'The last project could not be opened: {0}': '前回のプロジェクトを開けませんでした: {0}' });
