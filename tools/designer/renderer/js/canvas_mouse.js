@@ -162,7 +162,7 @@ Object.assign(Canvas, {
     // (Alt + drag too: the group without snapping - it took the one widget out. Alt + click picks by the point: pickBelow.
     // Ctrl + click too, as Shift + click: the group added to the selection - Ctrl took the one widget, and the
     // selection started again)
-    { const g = this.groupOf(path); grouped = g !== path; path = g; }
+    { const g = this.groupOf(path, e.ctrlKey || e.shiftKey || e.metaKey); grouped = g !== path; path = g; }
     // Ctrl + click on a side of the selected line / polygon: a point there (else Ctrl + click selects several)
     if ((e.ctrlKey || e.metaKey) && this.handleFor && this.handleFor.points && U.samePath(M.st.sel, path)) {
       const s = this.sideAt(e);
@@ -310,11 +310,14 @@ Object.assign(Canvas, {
     return path;
   },
   // the outermost group round `path` that the selection is not in (path itself when there is none)
-  groupOf(path) {
-    const sel = M.st.sel || [];
+  // (mod: Ctrl / Shift - a group that is one of the widgets selected is the one meant: taken out of the selection again;
+  // it went into it, and the selection started again with the widget there)
+  groupOf(path, mod) {
+    const sel = M.st.sel || [], sels = mod ? M.selection() : [];
     for (let k = 1; k < path.length; k++) {
       const pre = path.slice(0, k);
       if (!M.flag(M.get(pre), 'group')) continue;
+      if (sels.some(s => U.samePath(s, pre))) return pre;
       if (!(sel.length >= k && U.samePath(sel.slice(0, k), pre))) return pre;
     }
     return path;
