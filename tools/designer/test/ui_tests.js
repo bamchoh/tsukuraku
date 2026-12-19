@@ -4510,6 +4510,17 @@
     } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
+  await test('Try values follows a change of the language', async () => {
+    Panels.showView('screen');
+    const sel = document.getElementById('sel-lang'), was = I18N.lang;
+    App.trialPanel(); await frame();
+    try {
+      sel.value = 'en'; sel.dispatchEvent(new Event('change')); await frame();
+      eq(document.querySelector('#trial .trial-head b').textContent, 'Try values', 'in English');
+    } finally { sel.value = was; sel.dispatchEvent(new Event('change')); App.doRefresh(); await frame(); await frame(); App.trialPanel(); await frame(); }
+    eq(I18N.lang, was, 'the language back');
+  });
+
   await test('the usability check: the switch runs hml_runtime on the saved project, marks on the canvas, a group in the list that goes to the widget (#368)', async () => {
     const b = document.getElementById('b-usability');
     const until = async (f, ms) => { const end = performance.now() + (ms || 3000); while (!f() && performance.now() < end) await new Promise(r => setTimeout(r, 50)); return f(); };

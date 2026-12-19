@@ -231,7 +231,7 @@ const App = {
     this.library = M.libraryImport(JSON.stringify(Array.isArray(saved.library) ? saved.library : []), []).parts;
     const langSel = q('sel-lang');
     for (const [code, name] of Object.entries(I18N.LANGS)) langSel.append(U.el('option', { value: code, selected: code === I18N.lang }, name));
-    langSel.onchange = () => { I18N.set(langSel.value); host.settings({ lang: I18N.lang }); this.staticTexts(); this.doRefresh(); };
+    langSel.onchange = () => { I18N.set(langSel.value); host.settings({ lang: I18N.lang }); this.staticTexts(); this.doRefresh(); if (this.trialRefill && document.getElementById('trial')) this.trialRefill(); };   // (Try values too: it stayed in the old language)
     this.staticTexts();
     await this.startProject(this.info.argvProject);
     this.refresh();
