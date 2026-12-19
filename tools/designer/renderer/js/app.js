@@ -238,15 +238,24 @@ const App = {
     if (!this.info.runtime) this.toast('hml_runtime not found next to the designer: Preview / Run are unavailable');
   },
 
-  // The project the designer starts with: the one it was started with, else an empty one. A project that cannot be
+  // The project the designer starts with: the one it was started with, else the one used last (Recent projects), else
+  // an empty one. (The last one that is gone or cannot be read: a short note, and the empty project - no box. The last
+  // one open in another designer window: the empty project, as a second window is mostly for another project.) A project that cannot be
   // opened is said in a box that stays, with an empty project behind it (there was a toast of 3.5 s and a designer
   // without a project, where a click on the palette threw; review 5, D-U9).
   async startProject(path) {
     if (path && (await this.open(path))) return;
+    let last = !path && this.recent[0];
+    if (last) {                                  // (open in another designer window: not opened a second time, no note)
+      const lock = await host.projectLock(this.recKey(last));
+      if (lock && lock.ok && lock.other) { await host.projectLock(''); last = null; }
+    }
+    if (last && (await this.open(last))) return;
     M.newProject('New HMI', 800, 480); M.markClean(); this.base = ''; this.second = false; this.stamp = null; this.declined = null; this.halfSaved = null;
     this.doRefresh();
     setTimeout(() => this.zoomFit(), 50);          // (the whole screen in view, as after New and Open: at 100 % its right side was cut)
     if (path) await this.notice('The project cannot be opened', path + '\n\n' + I18N.t(this.openError));
+    else if (last) this.toast(I18N.f('The last project could not be opened: {0}', last), 5000);
     await this.offerRecovery();
   },
 
