@@ -1734,6 +1734,22 @@
     } finally { if (document.getElementById('trial')) App.trialPanel(); App.trialPos = null; App.trialMin = false; await frame(); }
   });
 
+  await test('a new bar has its Bind section open (it shows a tag and has none yet)', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_bind_open');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'bar', x: 20, y: 20, w: 200, h: 20 }]; });
+      M.st.sel = [0]; App.doRefresh(); await frame();
+      const add = [...document.querySelectorAll('#props button')].find(b => /\+ bind|連動を追加/.test(b.textContent));
+      ok(add && add.closest('details').open, 'the section is open');
+      add.click(); await frame();
+      const f = document.querySelector('#props [data-fk$=".bind.new.tag"]');
+      ok(f && /タグ名|tag name/.test(f.placeholder), 'it says a name can be typed: ' + (f && f.placeholder));
+    } finally { Props.bindDraft = null; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('templates: a new screen on a template shows its widgets (not selectable); the title is given in the properties', async () => {
     const $ = id => document.getElementById(id);
     const later = () => new Promise(r => setTimeout(r, 60));
