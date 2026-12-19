@@ -150,6 +150,7 @@ Object.assign(Canvas, {
     }
     let path = this.widgetAt(e.target);
     if (!path) return;
+    path = this.underLine(path, e);
     // Alt + click (no drag): the widget under the one selected at that point, round again from the top (a widget
     // behind another could be reached only in the tree). Alt + drag still moves without snapping.
     this.altPick = e.altKey && !(e.ctrlKey || e.shiftKey || e.metaKey) ? { x: e.clientX, y: e.clientY, prev: M.st.sel ? M.st.sel.slice() : null } : null;
@@ -184,6 +185,13 @@ Object.assign(Canvas, {
       if (one && sp && sp.length && path.length > sp.length && U.samePath(path.slice(0, sp.length), sp) && M.isContainer(M.get(sp))) { inner = path; path = sp; } }
     // a click on one of several selected widgets keeps them selected, so that they can be dragged together
     const sels = M.selection(), together = sels.length > 1 && sels.some(p => U.samePath(p, path));
+    // A drag from the background of a panel with widgets in it, not selected: a rectangle that selects widgets in it,
+    // as on the screen's background (it moved the panel: a big background panel or a group went away under the
+    // mouse, with all in it). A click selects the panel; a drag once it is selected moves it.
+    { const pw = M.get(path);
+      if (!inner && path.length && M.isContainer(pw) && Array.isArray(pw.children) && pw.children.length && !sels.some(p => U.samePath(p, path))) {
+        this.drag = { mode: 'band', in: path, pick: path, sx: e.clientX, sy: e.clientY }; e.preventDefault(); return;
+      } }
     if (!together) App.select(path);
     // on the screen's background: drag a rectangle around the widgets to select
     if (!path.length) { this.drag = { mode: 'band', sx: e.clientX, sy: e.clientY }; e.preventDefault(); return; }
@@ -269,6 +277,28 @@ Object.assign(Canvas, {
     App.select(next);
     if (st.length > 1) App.toast(I18N.f('{0} of {1} widgets here (Alt + click: the next one below)', (i + 1) % st.length + 1, st.length), 1800);
   },
+  // A press on the wide band round a line that is beside the line as drawn: a widget under it that is not a panel
+  // (a valve lamp at the end of a pipe) is the one meant - the band took it. On the line itself: the line.
+  underLine(path, e) {
+    const w = M.get(path), el = path.length && this.root.querySelector('[data-path="' + U.pathStr(path) + '"]');
+    if (!w || w.type !== 'line' || !el) return path;
+    const r = el.getBoundingClientRect(), z = M.st.zoom || 1, x = (e.clientX - r.left) / z, y = (e.clientY - r.top) / z;
+    const pts = this.shapePoints(w);
+    let dist = Infinity;
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, ay] = pts[i - 1], [bx, by] = pts[i], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+      const t = l2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)) : 0;
+      dist = Math.min(dist, Math.hypot(x - ax - t * dx, y - ay - t * dy));
+    }
+    if (dist <= Math.max(0, U.num(w.stroke_width, 2)) / 2 + 1.5 / z) return path;
+    for (const t of document.elementsFromPoint(e.clientX, e.clientY)) {
+      const h = t.closest && t.closest('[data-path]');
+      if (!h || h === el || el.contains(h)) continue;
+      const p = U.pathArr(h.dataset.path), o = M.get(p);
+      if (o && o.type !== 'line' && !M.isContainer(o)) return p;
+    }
+    return path;
+  },
   // where a widget is drawn, in screen pixels relative to its parent's content (for lining up)
   rect(path) {
     const el = this.root.querySelector('[data-path="' + U.pathStr(path) + '"]');
@@ -277,7 +307,18 @@ Object.assign(Canvas, {
     if (!op) return { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight };
     // (from the drawn boxes: a widget placed by "align" is drawn with a translate, which offsetLeft does not see)
     const r = el.getBoundingClientRect(), o = op.getBoundingClientRect();
-    return { x: Math.round((r.left - o.left) / z - op.clientLeft), y: Math.round((r.top - o.top) / z - op.clientTop), w: el.offsetWidth, h: el.offsetHeight };
+    const x = Math.round((r.left - o.left) / z - op.clientLeft), y = Math.round((r.top - o.top) / z - op.clientTop);
+    // a line: the box of its points (ox, oy: where they start in it; a group, an ungroup put the line back by them)
+    const pb = M.pointsBox(M.get(path));
+    if (pb) return { x: x + pb.x, y: y + pb.y, w: pb.w, h: pb.h, ox: pb.x, oy: pb.y };
+    return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+  },
+  // where a widget is drawn on the page (a line: its points), for the box select
+  clientBox(el, w) {
+    const r = el.getBoundingClientRect(), pb = M.pointsBox(w), z = M.st.zoom || 1;
+    if (!pb) return r;
+    const left = r.left + pb.x * z, top = r.top + pb.y * z;
+    return { left, top, right: left + pb.w * z, bottom: top + pb.h * z, width: pb.w * z, height: pb.h * z };
   },
   onMove(e) {
     if (this.drawing && !this.drag) {
@@ -379,13 +420,13 @@ Object.assign(Canvas, {
     const ap = this.altPick; this.altPick = null;
     if (ap && !d.box && !d.moved && (d.mode === 'band' || d.mode === 'move' || d.mode === 'reorder')) { this.pickBelow(ap); return; }
     if (d.mode === 'band') {
-      if (!d.box) { if (d.click) { M.toggleSelect(d.click); App.selectionChanged(); } return; }
+      if (!d.box) { if (d.pick) App.select(d.pick); else if (d.click) { M.toggleSelect(d.click); App.selectionChanged(); } return; }
       d.box.remove();
       // the widgets of the screen (or of the panel it started on) that the rectangle touches
       const hit = [], cp = d.in || [], par = cp.length ? M.get(cp) : M.screen();
       ((par && par.children) || []).forEach((c, i) => {
         const el = this.root.querySelector('[data-path="' + U.pathStr(cp.concat(i)) + '"]'); if (!el) return;
-        const r = el.getBoundingClientRect();
+        const r = this.clientBox(el, c);
         if (M.flag(c, 'locked')) return;
         if (r.width && r.height && r.left < d.x + d.w && r.right > d.x && r.top < d.y + d.h && r.bottom > d.y) hit.push(cp.concat(i));
       });

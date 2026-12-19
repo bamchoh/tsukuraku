@@ -85,6 +85,26 @@ const App = {
       });
       sp.addEventListener('dblclick', () => { delete saved[side]; apply(); try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (_) {} this.refit(); });
     }
+    // the height of the widget tree (the properties get the rest)
+    const tree = document.getElementById('tree'), st = document.getElementById('split-tree');
+    const setTree = () => { tree.style.flexBasis = typeof saved.tree === 'number' ? saved.tree + 'px' : ''; };
+    setTree();
+    if (st) {
+      st.addEventListener('mousedown', e => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        const y0 = e.clientY, h0 = tree.getBoundingClientRect().height, side = tree.parentElement.getBoundingClientRect().height;
+        st.classList.add('dragging');
+        const move = ev => { saved.tree = Math.round(Math.max(60, Math.min(side - 120, h0 + ev.clientY - y0))); setTree(); };
+        const up = () => {
+          document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up);
+          st.classList.remove('dragging');
+          try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (_) {}
+        };
+        document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+      });
+      st.addEventListener('dblclick', () => { delete saved.tree; setTree(); try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (_) {} });
+    }
   },
 
   // a text (no file) dragged into a field that takes text
