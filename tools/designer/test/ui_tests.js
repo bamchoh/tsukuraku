@@ -4561,6 +4561,22 @@
     } finally { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
+  await test('the palette has a vertical bar beside the bar', async () => {
+    Panels.showView('screen');
+    Panels.renderWidgets();
+    const b = document.querySelector('#tab-widgets button.pal[data-preset="bar_vertical"]');
+    ok(b, 'the button');
+    const cur = M.st.cur;
+    M.addScreen('ui_vbar');
+    const idx = M.st.cur;
+    try {
+      M.st.sel = []; App.doRefresh(); await frame();
+      document.querySelector('#tab-widgets button.pal[data-preset="bar_vertical"]').click(); await frame();
+      const w = M.selected();
+      eq([w.type, w.h > w.w], ['bar', true], 'a bar higher than wide');
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('the usability check: the switch runs hml_runtime on the saved project, marks on the canvas, a group in the list that goes to the widget (#368)', async () => {
     const b = document.getElementById('b-usability');
     const until = async (f, ms) => { const end = performance.now() + (ms || 3000); while (!f() && performance.now() < end) await new Promise(r => setTimeout(r, 50)); return f(); };
