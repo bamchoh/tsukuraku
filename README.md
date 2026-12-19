@@ -1329,7 +1329,7 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
   listed. **Save record …** writes both into one HTML page with the date, the target and an "approved by" line: a record of
   what was sent.
 - **Into a panel and out**: drop a widget with its middle over a panel and it goes into the panel; drag it out and it goes back to the
-  screen - it stays where it is seen, and one undo takes it all back. The panel it would go into is lit while dragging; Alt + drag only moves.
+  screen - it stays where it is seen, and one undo takes it all back. The panel it would go into is lit while dragging; Alt + drag only moves. Alt + click selects the widget under the selected one there.
 - **Texts on the canvas**: a double-click on a label, button or check box opens its text right there. Enter keeps it (Shift+Enter: a new
   line), Esc leaves it, a click elsewhere keeps it; one undo step.
 - **The side panels** are as wide as you drag their borders (kept on this PC; a double-click on a border gives the default back). While the

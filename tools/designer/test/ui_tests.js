@@ -1509,6 +1509,28 @@
     M.deleteWidget(p); App.doRefresh();
   });
 
+  await test('Alt + click selects the widget under the selected one at that point, round again', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, toast = App.toast;
+    App.toast = () => {};
+    M.addScreen('ui_alt_below');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'label', x: 50, y: 50, w: 100, h: 30, text: 'under' },
+        { type: 'panel', x: 0, y: 0, w: 400, h: 300, children: [] }]; });
+      M.st.sel = []; App.doRefresh(); await frame();
+      const r = Canvas.root.getBoundingClientRect(), z = M.st.zoom, x = r.left + 100 * z, y = r.top + 60 * z;
+      const alt = () => { const t = document.elementFromPoint(x, y); mouse(t, 'mousedown', x, y, { altKey: true }); mouse(document, 'mouseup', x, y, { altKey: true }); };
+      alt(); await frame();
+      eq(M.st.sel, [1], 'first the panel on top');
+      alt(); await frame();
+      eq(M.st.sel, [0], 'then the label under it');
+      alt(); await frame();
+      eq(M.st.sel, [1], 'round again');
+      eq(M.get([1]).x, 0, 'nothing moved');
+    } finally { App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('date and time input: in the palette, the rollers of each mode', async () => {
     const pal = [...document.querySelectorAll('#tab-widgets button.pal')].map(b => b.textContent);
     ok(pal.some(t => /日付と時刻の入力/.test(t)), 'palette: ' + pal.join(','));
