@@ -1137,6 +1137,36 @@
     M.mutate(() => { M.st.project.drivers.splice(i, 1); }); Panels.driverSel = 0; App.doRefresh();
   });
 
+  await test('a line written at 0, 0 with its points where it is drawn: box select, group and align take the points, not the box from the corner', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_line_box');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [
+        { type: 'label', x: 300, y: 200, w: 60, h: 20, text: 'A' },
+        { type: 'line', x: 0, y: 0, points: [[300, 240], [360, 240]] },
+        { type: 'line', x: 0, y: 0, points: [[600, 400], [700, 400]] }]; });
+      M.st.sel = []; App.doRefresh(); await frame();
+      // a band round the label and the first line only
+      const a = el('0').getBoundingClientRect(), z = M.st.zoom, bg = Canvas.root;
+      const x0 = a.left - 10, y0 = a.top - 10, x1 = a.right + 10, y1 = a.top + 60 * z;
+      mouse(bg, 'mousedown', x0, y0); mouse(document, 'mousemove', x1, y1); mouse(document, 'mouseup', x1, y1); await frame();
+      eq(M.selection().map(String).sort(), ['0', '1'], 'the label and its line, not the far line');
+      const r = Canvas.rect([1]);
+      eq([r.x, r.y, r.w], [300, 240, 60], 'the line\'s box is its points');
+      App.group(); await frame();
+      const g = M.screen().children.find(w => w.type === 'panel');
+      ok(g, 'grouped');
+      eq([g.x, g.y], [300, 200], 'the group panel round them, not from the corner');
+      const ln = g.children.find(w => w.type === 'line');
+      eq([U.num(ln.x, 0) + ln.points[0][0] + g.x, U.num(ln.y, 0) + ln.points[0][1] + g.y], [300, 240], 'the line drawn where it was');
+      M.undo(); M.st.sel = [0]; M.st.more = [[1]]; App.doRefresh(); await frame();
+      M.arrange('left', M.selection().map(p => Object.assign({ path: p }, Canvas.rect(p))));
+      eq(M.get([1]).x, 0, 'align left: the line was at the same left already');
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('drivers: an MQTT driver with TLS on, a publish and a subscribe table; no TLS is a problem', async () => {
     Panels.showView('drivers'); App.doRefresh();
     const sel = [...document.querySelectorAll('#view-drivers select')].find(s => [...s.options].some(o => o.value === 'mqtt'));
