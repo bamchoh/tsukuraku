@@ -27,7 +27,7 @@ Object.assign(I18N.TEXT_JA, {
 
   // ---- property panel
   'drag to resize': 'ドラッグでサイズ変更', 'px / 50% / content': 'px / 50% / content', '#rrggbb / red': '#rrggbb / red', 'value or {tag}': '値 または {タグ}',
-  '+ bind': '+ 連動を追加', 'Group into a panel': 'パネルにまとめる', 'Ungroup': 'まとめを解く', 'Only widgets of a panel without a layout (or of the screen) can be grouped': 'まとめられるのは、レイアウトのないパネル（または画面）の部品だけです', 'choose a tag': 'タグを選ぶ', '+ add event…': '+ イベントを追加…', '+ action': '+ 動作を追加', 'remove event': 'イベントを削除', '+ map entry': '+ 対応を追加',
+  '+ bind': '+ 連動を追加', 'Its place follows the tag "{0}" while values are tried: the drag moved its place for when the tag has no value': '値を試している間、この部品の位置はタグ「{0}」に従います。ドラッグで変えたのは、タグに値がないときの位置です', 'choose a tag': 'タグを選ぶ', '+ add event…': '+ イベントを追加…', '+ action': '+ 動作を追加', 'remove event': 'イベントを削除', '+ map entry': '+ 対応を追加',
   'map value → color': '値 → 色の対応', '+ series': '+ 系列を追加', 'series (tag / color / scale)': '系列（タグ / 色 / 倍率）', 'x,y per line': '1 行に x,y',
   'choose a PNG (copied into the project)': 'PNG を選ぶ（プロジェクトにコピーされます）', 'tag': 'タグ', 'type here': 'ここに入力',
   'minimum user level to open this screen (0 / empty = everybody); the login screen is shown first. Needs users (Users tab)':
@@ -125,6 +125,7 @@ Object.assign(I18N.TEXT_JA, {
 
   // ---- serial ports dialog
   'Serial ports': 'シリアルポート', 'Looking for serial ports …': 'シリアルポートを探しています …', 'No serial port was found.': 'シリアルポートが見つかりませんでした。',
+  'Group into a panel': 'パネルにまとめる', 'Ungroup': 'まとめを解く', 'Only widgets of a panel without a layout (or of the screen) can be grouped': 'まとめられるのは、レイアウトのないパネル（または画面）の部品だけです',
   'On the target': 'ターゲット', 'On this PC': 'この PC',
   'Goes into the project ("device"): the name the port has where the project will run.': 'プロジェクト（シリアルポートの欄）に入ります。プロジェクトを動かす機械での名前です。',
   'The long name on the right stays the same when adapters are plugged in another order; /dev/ttyUSB0 may become /dev/ttyUSB1.':
@@ -299,7 +300,7 @@ Object.assign(I18N.TEXT_JA, {
 });
 
 // ---- screen tabs, context menu, tag uses
-Object.assign(I18N.KEYS_JA, { used: '使用箇所', lua: 'Lua コード', bind: '連動', data_log: '変数ロギング', alarms: 'アラーム', items: '項目' });
+Object.assign(I18N.KEYS_JA, { visible: '表示', used: '使用箇所', lua: 'Lua コード', bind: '連動', data_log: '変数ロギング', alarms: 'アラーム', items: '項目' });
 Object.assign(I18N.TEXT_JA, {
   'Close the tab (the screen stays in the project)': 'タブを閉じる（画面はプロジェクトに残ります）', 'Open another screen in a tab': '別の画面をタブで開く',
   'Cut': '切り取り', 'Copy': 'コピー', 'Paste': '貼り付け', 'Bring to front': '最前面へ', 'Send to back': '最背面へ', 'Select all in this panel': 'このパネル内をすべて選択', 'Add point': '頂点の追加', 'Delete point': '頂点の削除', 'Ctrl+click': 'Ctrl+クリック',
@@ -779,7 +780,7 @@ Object.assign(I18N.TEXT_JA, {
   'No widget goes to another screen yet ("Go to a screen" in the palette).': 'まだ画面を移る部品がありません（部品一覧の「画面へ移動」で置けます）。',
   'No button goes to: {0}': 'どのボタンからも行けない画面: {0}',
   'Click a screen to open it, a line to select its button. Dashed arrow: popup. Orange: the start screen. The buttons of a template count for every screen built on it (not drawn).': '画面を押すとその画面を開き、下の行を押すとそのボタンを選びます。点線の矢印はポップアップ、オレンジの枠は開始画面です。テンプレートのボタンは、それを使う全画面のボタンとして数えます（矢印は描きません）。',
-  'template · {0} link(s)': 'テンプレート · 移動 {0} 件', 'Try values': '値を試す', 'Reset': '元に戻す', 'Back to the initial values': '初期値に戻す',
+  'template · {0} link(s)': 'テンプレート · 移動 {0} 件', 'Try values': '値を試す', 'Reset': '初期値に戻す', 'Back to the initial values': '初期値に戻す',
   'No widget of this screen is bound to a tag.': 'この画面にはタグと連動する部品がありません。',
   'Try values: give the tags of this screen values and see the canvas follow (what shows, colours, texts). Not saved': '値を試す: この画面のタグに仮の値を入れ、キャンバスの表示（出るか消えるか、色、文字）がどう変わるかを見ます。保存はされません', '(several values)': '（部品ごとに違う）', 'Widget: all {0}': '部品の設定: {0} 個まとめて',
   'Size: all': '大きさ: まとめて', 'Style: all': 'スタイル: まとめて', 'Grid {0}': 'グリッド {0}', 'No grid': 'グリッドなし',

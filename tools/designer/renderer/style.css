@@ -394,12 +394,14 @@ td.missing input { background: rgba(255,152,0,.15); }
    ("Idle" and "Running": "Idleunning"). The tree lists them; a click there shows one. */
 .lv-hidden:not(.hd-selected):not(:has(.hd-selected)),
 .lv-cond-hidden:not(.hd-selected):not(:has(.hd-selected)) { opacity: 0; pointer-events: none; }
-.lv-hidden.hd-selected, .lv-cond-hidden.hd-selected { opacity: .6; }
+.lv-hidden.hd-selected, .lv-cond-hidden.hd-selected { opacity: .6; z-index: 5; }
 .lv-disabled { opacity: .4; }
 .hd-hidden-mark { position: absolute; pointer-events: none; z-index: 44; box-sizing: border-box; outline: calc(1px * var(--iz, 1)) dotted rgba(160, 170, 185, .8); }
 .lv-grow { flex: 1; }
 
-.lv.hd-selected { outline: 2px solid var(--sel) !important; outline-offset: 0; z-index: 5; }
+/* (the selected widget stays in its place of the order: raised, it hid the widgets over it and took their clicks, and
+   "Send to back" showed nothing; the handles show where it is) */
+.lv.hd-selected { outline: 2px solid var(--sel) !important; outline-offset: 0; }
 .lv.hd-selected.hd-also { outline-style: dashed !important; }
 .hd-guide { position: absolute; background: #ff4081; z-index: 50; pointer-events: none; }
 .hd-guide.v { top: 0; bottom: 0; width: 1px; }

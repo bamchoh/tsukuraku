@@ -514,6 +514,25 @@
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
+  await test('a selected panel is dragged from inside it; a click there without a drag selects the widget', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_drag_panel');
+    const idx = M.st.cur, z = M.st.zoom;
+    M.mutate(() => { M.screen().children = [{ type: 'panel', x: 40, y: 40, w: 300, h: 200, children: [{ type: 'label', text: 'BIG', align: 'center', w: 200, h: 120 }] }]; });
+    M.st.sel = [0]; M.st.more = []; App.doRefresh(); await frame();
+    let r = el('0.0').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    mouse(el('0.0'), 'mousedown', x, y); mouse(document, 'mousemove', x + 30 * z, y + 20 * z, { altKey: true }); await frame();
+    mouse(document, 'mouseup', x + 30 * z, y + 20 * z, { altKey: true }); await frame();
+    eq([M.get([0]).x, M.get([0]).y], [70, 60], 'the panel moved');
+    eq(M.get([0, 0]).x, undefined, 'the label stays centred');
+    eq(M.st.sel, [0], 'the panel stays selected');
+    r = el('0.0').getBoundingClientRect(); x = r.left + r.width / 2; y = r.top + r.height / 2;
+    mouse(el('0.0'), 'mousedown', x, y); mouse(document, 'mouseup', x, y); await frame();
+    eq(M.st.sel, [0, 0], 'a click: the label');
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
+  });
+
   await test('a bar or slider taller than wide is filled from the bottom, as on the device', async () => {
     Panels.showView('screen');
     const cur = M.st.cur;
@@ -905,6 +924,26 @@
     eq([M.st.project.tags.length, (M.st.project.drivers || []).length], [nTags, nDrv], 'undone');
   });
 
+  await test('the canvas shows what the device starts with: the init of a bound tag, 0 unbound, a lamp off', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, tags = M.st.project.tags;
+    M.addScreen('ui_tag_values');
+    const idx = M.st.cur;
+    M.mutate(() => {
+      M.st.project.tags = (tags || []).concat([{ name: 'ui_lvl', type: 'float', init: 35 }, { name: 'ui_run', type: 'bool', init: true }]);
+      M.screen().children = [{ type: 'bar', x: 20, y: 20, w: 200, h: 20, bind: 'ui_lvl' }, { type: 'numeric_display', x: 20, y: 60, w: 120, h: 40, format: '%.1f', bind: 'ui_lvl' },
+        { type: 'bar', x: 20, y: 120, w: 200, h: 20 }, { type: 'led', x: 20, y: 160, w: 30, h: 30 }, { type: 'led', x: 80, y: 160, w: 30, h: 30, bind: 'ui_run' }];
+    });
+    M.st.sel = []; App.doRefresh(); await frame();
+    eq(el('0').querySelector('.lv-ind').style.width, '35%', 'bound bar: the init of its tag');
+    ok(/35\.0/.test(el('1').textContent), 'numeric display: ' + el('1').textContent);
+    eq(el('2').querySelector('.lv-ind').style.width, '0%', 'unbound bar: empty, as the device starts it');
+    eq(el('3').style.opacity, '0.35', 'unbound lamp: off');
+    eq(el('4').style.opacity, '', 'lamp bound to a tag that starts true: on');
+    M.mutate(() => { M.st.project.tags = tags; });
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
+  });
+
   await test('what changed: the menu opens it; a project outside Git says so; changes are drawn before / after with marks', async () => {
     const wait = async (fn, what) => { for (let i = 0; i < 600; i++) { const v = fn(); if (v) return v; await new Promise(r => setTimeout(r, 100)); } throw new Error('timeout: ' + what); };
     document.getElementById('b-compare').click();
@@ -1090,6 +1129,26 @@
     const back = M.st.project.drivers[i].publish[0];
     ok(back.fields === undefined && back.const === undefined && back.ts === undefined && back.tag, 'one tag again');
     M.mutate(() => { M.st.project.drivers.splice(i, 1); }); Panels.driverSel = 0; App.doRefresh();
+  });
+
+  await test('a widget placed by a tried value follows the mouse while it is dragged, and says why it goes back', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, trial = Canvas.trial, toast = App.toast;
+    let said = '';
+    App.toast = t => { said = String(t); };
+    M.addScreen('ui_drag_tried');
+    const idx = M.st.cur, z = M.st.zoom;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'button', x: 100, y: 100, w: 80, h: 40, bind: { x: 'ui_pos' } }]; });
+      Canvas.trial = { ui_pos: 400 }; M.st.sel = [0]; App.doRefresh(); await frame();
+      const r0 = el('0').getBoundingClientRect(), x = r0.left + 10, y = r0.top + 10;
+      mouse(el('0'), 'mousedown', x, y); mouse(document, 'mousemove', x - 50 * z, y, { altKey: true }); await frame(); await frame();
+      const r1 = el('0').getBoundingClientRect();
+      ok(Math.abs(r1.left - (r0.left - 50 * z - 300 * z)) < 3, 'drawn where the mouse puts it: ' + r0.left + ' -> ' + r1.left);
+      mouse(document, 'mouseup', x - 50 * z, y, { altKey: true }); await frame();
+      eq(M.get([0]).x, 50, 'its place without a value');
+      ok(/ui_pos/.test(said), 'says the place follows the tag: ' + said);
+    } finally { Canvas.trial = trial; App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
   await test('drivers: an OPC UA client is encrypted by default; switching security off is a problem', async () => {
@@ -2153,6 +2212,18 @@
     await host.writeFiles(M.st.dir, [{ rel: file, text: original }]);
     await until(() => !has('from outside 3'));
     ok(!has('from outside 3'), 'back to the original');
+  });
+
+  await test('a selected widget stays in its place of the order: the widget over it keeps its clicks', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_sel_order');
+    const idx = M.st.cur;
+    M.mutate(() => { M.screen().children = [{ type: 'panel', x: 40, y: 40, w: 300, h: 200 }, { type: 'bar', x: 100, y: 100, w: 120, h: 30 }]; });
+    M.st.sel = [0]; App.doRefresh(); await frame();
+    const r = el('1').getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    eq(hit && hit.closest('[data-path]') && hit.closest('[data-path]').dataset.path, '1', 'the bar over the selected panel');
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
   await test('Run: the log of the runtime is shown in the designer, Stop ends the runtime', async () => {
