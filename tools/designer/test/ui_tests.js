@@ -4810,6 +4810,24 @@
     } finally { Canvas._wheel = null; App.zoom(z0); await frame(); }
   });
 
+  await test('Recent projects show the title of a project, else its folder', async () => {
+    const recent = App.recent.slice(), titles = Object.assign({}, App.recentTitles), title = M.st.project.title;
+    try {
+      App.recent = ['C:/x/plain/project.json'];
+      App.recentTitles = {};
+      M.st.project.title = 'ポンプ場';
+      App.remember('C:/x/pump/project.json');
+      App.recentDialog(); await frame();
+      const names = [...document.querySelectorAll('#modal .recent .item')].map(r => r.firstChild.textContent);
+      eq(names, ['ポンプ場', 'plain'], 'the title of the one remembered with it, the folder of the other');
+      const saved = await host.settings();
+      eq(saved.recentTitles && saved.recentTitles['C:/x/pump/project.json'], 'ポンプ場', 'kept in the settings');
+      await realKey('Escape');
+    } finally {
+      M.st.project.title = title; App.recent = recent; App.recentTitles = titles;
+      await host.settings({ recent, recentTitles: titles });
+    }
+  });
   await test('the usability check: the switch runs hml_runtime on the saved project, marks on the canvas, a group in the list that goes to the widget (#368)', async () => {
     const b = document.getElementById('b-usability');
     const until = async (f, ms) => { const end = performance.now() + (ms || 3000); while (!f() && performance.now() < end) await new Promise(r => setTimeout(r, 50)); return f(); };

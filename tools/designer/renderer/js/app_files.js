@@ -294,11 +294,15 @@ Object.assign(App, {
 
   // ---- recently used projects (kept in the designer's settings on this PC)
   recent: [],
+  recentTitles: {},               // path -> the project's title when it was opened or saved (the list showed the folder)
   remember(path) {
     if (!path) return;
     const same = p => p.replace(/\\/g, '/').toLowerCase() === path.replace(/\\/g, '/').toLowerCase();
     this.recent = [path].concat(this.recent.filter(p => !same(p))).slice(0, 10);
-    host.settings({ recent: this.recent });
+    const titles = {}, title = M.st.project && typeof M.st.project.title === 'string' ? M.st.project.title.trim() : '';
+    for (const p of this.recent) if (same(p) ? title : this.recentTitles[p]) titles[p] = same(p) ? title : this.recentTitles[p];
+    this.recentTitles = titles;
+    host.settings({ recent: this.recent, recentTitles: titles });
   },
   recentDialog() {
     const body = U.el('div', { class: 'recent' });
@@ -306,7 +310,7 @@ Object.assign(App, {
     if (!this.recent.length) body.append(U.el('div', { class: 'hint' }, 'No project was opened yet.'));
     for (const p of this.recent) {
       body.append(U.el('div', { class: 'item', onclick: async () => { if (!(await this.confirmDiscard())) return; if (await this.openOrSay(p)) close(); } },
-        U.el('div', null, U.basename(/project\.json$/i.test(p) ? U.dirname(p) : p)), U.el('div', { class: 'where' }, p)));
+        U.el('div', null, this.recentTitles[p] || U.basename(/project\.json$/i.test(p) ? U.dirname(p) : p)), U.el('div', { class: 'where' }, p)));
     }
     close = this.modal({ title: 'Recent projects', body, buttons: [{ label: 'Close' }] });
   },
