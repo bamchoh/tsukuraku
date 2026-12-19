@@ -2191,6 +2191,23 @@
     } finally { b.classList.toggle('unsaved', was); }
   });
 
+  await test('Alt + drag on a widget of a group moves the group whole (without snapping)', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_group_alt');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'label', x: 50, y: 50, w: 60, h: 20, text: 'A' }, { type: 'label', x: 150, y: 50, w: 60, h: 20, text: 'B' }]; });
+      M.st.sel = [0]; M.st.more = [[1]]; App.doRefresh(); await frame();
+      App.group(); await frame();
+      M.st.sel = []; M.st.more = []; App.doRefresh(); await frame();
+      const z = M.st.zoom, r = el('0.0').getBoundingClientRect(), x = r.left + 5, y = r.top + 5, gx = M.get([0]).x, ax = M.get([0, 0]).x;
+      mouse(el('0.0'), 'mousedown', x, y, { altKey: true }); mouse(document, 'mousemove', x + 40 * z, y, { altKey: true }); mouse(document, 'mouseup', x + 40 * z, y, { altKey: true }); await frame();
+      ok(M.get([0]).x > gx + 20, 'the group moved: ' + gx + ' -> ' + M.get([0]).x);
+      eq(M.get([0, 0]).x, ax, 'the widget in it stayed where it is in the group');
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('transfers: added and edited on the Project tab; the tags are picked from the list; a ring is a problem', async () => {
     Panels.show('project'); App.doRefresh();
     const field = fk => document.querySelector('[data-fk="' + fk + '"]');
