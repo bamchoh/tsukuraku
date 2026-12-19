@@ -479,10 +479,11 @@ const M = {
     const x = Math.min(...pts.map(p => p[0])), y = Math.min(...pts.map(p => p[1]));
     return { x, y, w: Math.max(1, Math.max(...pts.map(p => p[0])) - x), h: Math.max(1, Math.max(...pts.map(p => p[1])) - y) };
   },
-  paste(widgets, room, sizes, point) {
+  // into: the container to paste into (else the one of the selection)
+  paste(widgets, room, sizes, point, into) {
     if (!widgets || !widgets.length || !this.screen()) return;
     this.mutate(() => {
-      const cp = this.containerPathFor(this.st.sel), parent = this.get(cp);
+      const cp = Array.isArray(into) ? into : this.containerPathFor(this.st.sel), parent = this.get(cp);
       parent.children = parent.children || [];
       const first = parent.children.length;
       let sx = 0, sy = 0;
