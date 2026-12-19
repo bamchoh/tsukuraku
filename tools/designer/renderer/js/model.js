@@ -809,7 +809,11 @@ const M = {
     for (const f of sch.props || []) keep.add(f.k);
     const kinds = SCHEMA.bindKindsFor(type), nat = SCHEMA.naturalBind[type];
     const dropped = [];
+    // (a line made another widget: where its points were, of their size - it went to its x / y, the top left of a box
+    // the points were far inside)
+    const pb = w.type === 'line' && type !== 'line' ? this.pointsBox(w) : null;
     this.mutate(() => {
+      if (pb) { w.x = U.num(w.x, 0) + pb.x; w.y = U.num(w.y, 0) + pb.y; w.w = pb.w; w.h = pb.h; }
       for (const k of Object.keys(w)) {
         if (k === 'type' || keep.has(k) || /^style/.test(k) || /^on_/.test(k)) continue;
         if (k === 'bind') {

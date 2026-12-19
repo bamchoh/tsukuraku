@@ -4640,3 +4640,12 @@ test('M.clearFlag(): "Show all / unlock all" keeps the groups', () => {
   deq(M.screen().children[0].designer, { group: true });
   assert.equal(M.screen().children[0].children[0].designer, undefined);
 });
+
+test('M.changeType: a line made another widget stays where its points were, of their size', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.mutate(() => { M.screen().children = [{ type: 'line', x: 10, y: 20, w: 400, h: 200, points: [[50, 30], [200, 80]] }]; });
+  M.changeType([0], 'label');
+  const w = M.get([0]);
+  deq([w.type, w.x, w.y, w.w, w.h, w.points], ['label', 60, 50, 150, 50, undefined]);
+});
