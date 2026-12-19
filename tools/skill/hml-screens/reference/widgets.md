@@ -23,7 +23,7 @@ How to use bindings, actions, popups and the special widgets (alarm list, trend,
 | `dropdown` | Dropdown | `options` (array of texts), `selected` (number) | `{"w":160,"options":["Option 1","Option 2","Option 3"]}` |
 | `roller` | Roller | `options` (array of texts), `selected` (number — default 0), `visible_rows` (number — default 3), `infinite` (true / false) | `{"w":120,"options":["One","Two","Three"],"visible_rows":3}` |
 | `textarea` | Text area | `text` (text), `placeholder` (text), `one_line` (true / false), `password` (true / false), `max_length` (number), `accepted_chars` (text) | `{"w":200,"one_line":true,"placeholder":"type here"}` |
-| `numeric_display` | Numeric display | `input` (true / false), `decimals` (number), `format` (text), `unit` (text), `min` (number), `max` (number), `placeholder` (text), `accepted_chars` (text) | `{"w":120,"decimals":1}` |
+| `numeric_display` | Numeric display | `input` (true / false), `decimals` (number), `format` (text), `unit` (text), `min` (number), `max` (number), `placeholder` (text), `accepted_chars` (text) | `{"w":120}` |
 | `text_display` | Text display | `input` (true / false), `text` (text), `placeholder` (text), `max_length` (number), `accepted_chars` (text), `one_line` (true / false) | `{"w":160}` |
 | `password_display` | Password input | `input` (true / false), `placeholder` (text), `max_length` (number), `accepted_chars` (text) | `{"w":160,"max_length":8}` |
 | `image` | Image | `src` (image path), `fit` (`contain` / `stretch` / `tile` / `center`), `zoom` (number — default 1), `rotation` (number — default 0) | - |

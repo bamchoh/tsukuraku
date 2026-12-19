@@ -99,7 +99,7 @@ const SCHEMA = {
     textarea: { label: 'Text area', def: { w: 200, one_line: true, placeholder: 'type here' },
                 props: [{ k: 'text', t: 'text' }, { k: 'placeholder', t: 'text' }, { k: 'one_line', t: 'bool' }, { k: 'password', t: 'bool' },
                         { k: 'max_length', t: 'number' }, { k: 'accepted_chars', t: 'text' }] },
-    numeric_display: { label: 'Numeric display', def: { w: 120, decimals: 1 },
+    numeric_display: { label: 'Numeric display', def: { w: 120 },
                 props: [{ k: 'input', t: 'bool' }, { k: 'decimals', t: 'number' }, { k: 'format', t: 'text' }, { k: 'unit', t: 'text' },
                         { k: 'min', t: 'number' }, { k: 'max', t: 'number' }, { k: 'placeholder', t: 'text' }, { k: 'accepted_chars', t: 'text' }] },
     text_display: { label: 'Text display', def: { w: 160 },
