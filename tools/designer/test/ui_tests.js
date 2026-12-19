@@ -1039,8 +1039,13 @@
       eq(Canvas.trial.ui_sw, true, 'the switch flipped');
       ok(Math.abs(Canvas.trial.ui_sp - 75) <= 1, 'the slider at 75: ' + Canvas.trial.ui_sp);
       eq(Canvas.trial.ui_cnt, 10, '+ twice by 5');
+      { const r = el('2').getBoundingClientRect(), y = r.top + r.height / 2;            // a drag, not only a click
+        mouse(el('2'), 'mousedown', r.left + r.width * 0.75, y); mouse(document, 'mousemove', r.left + r.width * 0.4, y); mouse(document, 'mouseup', r.left + r.width * 0.4, y); }
+      ok(Math.abs(Canvas.trial.ui_sp - 40) <= 1, 'the slider dragged to 40: ' + Canvas.trial.ui_sp);
+      M.st.sel = [2]; App.doRefresh(); await frame();
+      const hs = document.querySelector('.hd-handles');
+      ok(!hs || getComputedStyle(hs).display === 'none', 'no handles over the widgets while operating');
       eq(M.get([0]).x, x0, 'nothing moved');
-      eq(M.st.sel, [], 'nothing selected');
     } finally { if (document.getElementById('trial')) App.trialPanel(); M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
