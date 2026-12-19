@@ -292,7 +292,7 @@ I18N.ACTIONS_JA = { set: '値を書き込む', toggle: 'タグのオン・オフ
 I18N.action = function (k) { return this.lang === 'ja' && this.ACTIONS_JA[k] ? this.ACTIONS_JA[k] + '  (' + k + ')' : k; };
 Object.assign(I18N.TEXT_JA, {
   'Click to add to the selected panel (or the screen), or drag onto the canvas.': 'クリックすると選択中のパネル（または画面）に追加します。キャンバスへドラッグして置くこともできます。',
-  '(system)': '（システム）', 'values are simulated': '値を模擬している', 's since the screen was touched': '画面に最後に触れてからの秒数', 'the screen shown': '表示中の画面',
+  'Click: 100 %': 'クリックで 100 %',
   'Recent projects': '最近使ったプロジェクト', 'No project was opened yet.': 'まだプロジェクトを開いていません。',
 });
 
@@ -384,6 +384,7 @@ I18N.PATTERNS_JA.push(
 Object.assign(I18N.KEYS_JA, { dest_network: '相手先ネットワークアドレス', dest_node: '相手先ノードアドレス', dest_unit: '相手先号機アドレス', node: '自分のノードアドレス' });
 Object.assign(I18N.TEXT_JA, {
   'OMRON FINS (FINS/TCP, FINS/UDP)': 'オムロン FINS (FINS/TCP、FINS/UDP)',
+  '(system)': '（システム）', 'values are simulated': '値を模擬している', 's since the screen was touched': '画面に最後に触れてからの秒数',
   'OMRON FINS (FINS/TCP) (fins)': 'オムロン FINS (FINS/TCP) (fins)',
   'the FINS port of the CPU or of the Ethernet unit': 'CPU または Ethernet ユニットの FINS のポート番号',
   'FINS/TCP, or FINS/UDP (node addresses: the last byte of the IP addresses unless node / dest_node say them)': 'FINS/TCP か FINS/UDP（UDP のノードアドレスは、node / dest_node で決めなければ IP アドレスの最後のバイト）',
