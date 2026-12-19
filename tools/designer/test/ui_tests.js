@@ -2071,6 +2071,18 @@
     Panels.show('widgets');
   });
 
+  await test('screen list: duplicate / rename / delete only on the open screen\'s row (a click to open another hit them)', async () => {
+    Panels.showView('screen');
+    document.querySelector('[data-tab="screens"], #tabs [data-t="screens"]') && document.querySelector('[data-tab="screens"], #tabs [data-t="screens"]').click();
+    Panels.renderScreens(); await frame();
+    const rows = [...document.querySelectorAll('#tab-screens .list .item')];
+    ok(rows.length > 1, 'screens');
+    for (const r of rows) {
+      const shown = [...r.querySelectorAll(':scope > button')].some(b => getComputedStyle(b).display !== 'none');
+      eq(shown, r.classList.contains('sel'), 'buttons only on the open one');
+    }
+  });
+
   await test('uploads: added and edited on the Project tab; what is not secured is said; no field for the password', async () => {
     Panels.show('project'); App.doRefresh();
     const field = fk => document.querySelector('[data-fk="' + fk + '"]');
@@ -2122,6 +2134,18 @@
     eq(M.st.project.mail, undefined, 'off: no key left');
     if (had) M.mutate(() => { M.st.project.mail = had; });
     Panels.show('widgets');
+  });
+
+  await test('the toolbar does not move when the project becomes "not saved"', async () => {
+    const b = document.getElementById('b-save'), run = document.getElementById('b-run');
+    const was = b.classList.contains('unsaved');
+    try {
+      b.classList.remove('unsaved'); await frame();
+      const w0 = b.getBoundingClientRect().width, r0 = run.getBoundingClientRect();
+      b.classList.add('unsaved'); await frame();
+      eq(b.getBoundingClientRect().width, w0, 'Save keeps its width');
+      eq([run.getBoundingClientRect().left, run.getBoundingClientRect().top], [r0.left, r0.top], 'Run stays');
+    } finally { b.classList.toggle('unsaved', was); }
   });
 
   await test('transfers: added and edited on the Project tab; the tags are picked from the list; a ring is a problem', async () => {
@@ -4313,6 +4337,31 @@
     await frame();
     eq(M.st.sel, [i], 'the widget clicked in the picture');
     ok(document.getElementById('modal').hidden, 'the preview is closed');
+  });
+
+  await test('alarms: the table first; a new row has a name, "greater than", is in view with its name to type; an on / off tag makes it "true"', async () => {
+    const al = M.st.project.alarms, keep = JSON.stringify(al || null);
+    try {
+      Panels.showView('logs'); App.doRefresh(); await frame();
+      const sec = document.getElementById('logsec-alarms');
+      ok(sec && sec.querySelector('.alarm-items'), 'the alarm table');
+      const more = sec.querySelector('details.log-more');
+      ok(more && !more.open, 'the settings folded');
+      ok(more.compareDocumentPosition(sec.querySelector('.alarm-items')) & Node.DOCUMENT_POSITION_PRECEDING, 'the table before the settings');
+      const n = M.st.project.alarms.items.length;
+      [...sec.querySelectorAll('.alarm-items button')].find(b => /row|行/.test(b.textContent)).click();
+      for (let k = 0; k < 10 && !(document.activeElement && /\.name$/.test(document.activeElement.dataset.fk || '')); k++) await frame();
+      const it = M.st.project.alarms.items[n];
+      ok(/^alarm\d+$/.test(it.name), 'named: ' + it.name);
+      eq([it.tag, it.condition], ['', 'gt'], 'no tag yet, greater than');
+      eq(document.activeElement && document.activeElement.dataset.fk, 'log.alarms.items.' + n + '.name', 'its name has the cursor');
+      const b = (M.st.project.tags || []).find(t => t.type === 'bool');
+      if (b) {
+        const tf = document.querySelector('[data-fk="log.alarms.items.' + n + '.tag"]');
+        tf.value = b.name; tf.dispatchEvent(new Event('change', { bubbles: true })); await frame();
+        eq(M.st.project.alarms.items[n].condition, 'true', 'an on / off tag: "true"');
+      }
+    } finally { M.mutate(() => { if (keep === 'null') delete M.st.project.alarms; else M.st.project.alarms = JSON.parse(keep); }); Panels.showView('screen'); App.doRefresh(); await frame(); }
   });
 
   await test('the usability check: the switch runs hml_runtime on the saved project, marks on the canvas, a group in the list that goes to the widget (#368)', async () => {

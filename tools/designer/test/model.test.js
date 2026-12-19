@@ -4566,6 +4566,20 @@ test('paste at a point: a line at 0, 0 is placed by its points', () => {
   deq(M.pointsBox(w), { x: 300, y: 240, w: 60, h: 1 });
 });
 
+test('duplicate again after the copy was moved: the next copy goes as far again', () => {
+  const { M } = threeButtons();
+  M.st.sel = [0]; M.st.more = [];
+  const x0 = M.get([0]).x, y0 = M.get([0]).y;
+  M.duplicateSelection();
+  const a = M.st.sel.slice();
+  deq([M.get(a).x, M.get(a).y], [x0 + 10, y0 + 10]);
+  M.mutate(() => { M.get(a).x = x0 + 120; M.get(a).y = y0; });   // moved into place beside the first
+  M.duplicateSelection();
+  deq([M.get(M.st.sel).x, M.get(M.st.sel).y], [x0 + 240, y0]);
+  M.duplicateSelection();
+  deq([M.get(M.st.sel).x, M.get(M.st.sel).y], [x0 + 360, y0]);
+});
+
 test('a set value is kept as its tag takes it; what the tag cannot hold is a problem', () => {
   const { M } = load();
   M.newProject('T');
