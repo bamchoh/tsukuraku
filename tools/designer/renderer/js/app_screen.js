@@ -183,7 +183,10 @@ Object.assign(App, {
     // a panel the widgets do not fit in (a right click on a footer bar): into the panel round it, or the screen - they
     // went into it, cut off, and nothing said so
     const ext = this.clipExtent();
-    let cp = M.containerPathFor(M.st.sel), { box, room } = roomOf(cp), out = false;
+    let cp = M.containerPathFor(M.st.sel);
+    // a group selected (one thing, as a widget is): beside it - Ctrl+C, Ctrl+V of a group put the copy inside it
+    if (cp.length && U.samePath(cp, M.st.sel) && M.flag(M.get(cp), 'group')) cp = M.containerPathFor(cp.slice(0, -1));
+    let { box, room } = roomOf(cp), out = false;
     while (cp.length && ext && room && (ext.w > room.w + 0.5 || ext.h > room.h + 0.5)) { cp = M.containerPathFor(cp.slice(0, -1)); ({ box, room } = roomOf(cp)); out = true; }
     let point = null;
     const pbox = box || (!cp.length && !(scr && scr.popup) ? Canvas.root : null);

@@ -4647,6 +4647,23 @@
       Props.twoWayDefault({ type: 'text_display' }, 'text')], [true, false, false]);
   });
 
+  await test('a group copied and pasted with it selected: the copy goes beside it, not into it', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, toast = App.toast;
+    App.toast = () => {};
+    M.addScreen('ui_group_paste');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'label', x: 50, y: 50, w: 60, h: 20, text: 'A' }, { type: 'label', x: 150, y: 50, w: 60, h: 20, text: 'B' }]; });
+      M.st.sel = [0]; M.st.more = [[1]]; App.doRefresh(); await frame();
+      App.group(); await frame();
+      M.st.sel = [0]; M.st.more = []; App.doRefresh(); await frame();
+      App.copy(); App.paste(); await frame();
+      eq([M.screen().children.length, M.get([0]).children.length], [2, 2], 'two groups on the screen, the first one as it was');
+      ok(M.flag(M.get([1]), 'group'), 'the copy is a group');
+    } finally { App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('the usability check: the switch runs hml_runtime on the saved project, marks on the canvas, a group in the list that goes to the widget (#368)', async () => {
     const b = document.getElementById('b-usability');
     const until = async (f, ms) => { const end = performance.now() + (ms || 3000); while (!f() && performance.now() < end) await new Promise(r => setTimeout(r, 50)); return f(); };
