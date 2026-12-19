@@ -1721,3 +1721,7 @@ Object.assign(I18N.TEXT_JA, {
   'UDP: this side\'s port, fixed (empty = any). For a PLC whose connection names the HMI\'s port; use frame 4e with it': 'UDP: こちら側のポートを固定する（空 = 任意）。接続設定で HMI のポートを指定する PLC 向け。フレーム 4e と組み合わせて使う',
   'FINS/UDP: this side\'s port, fixed (empty = any). For a PLC that answers one port only': 'FINS/UDP: こちら側のポートを固定する（空 = 任意）。決まったポートにしか応答しない PLC 向け',
 });
+// (names of keys a Japanese designer still showed as they are: the colours of the alarm widgets, the drivers' wait, the
+// locale's decimal sign, the mail switch)
+Object.assign(I18N.KEYS_JA, { send_wait_ms: '応答後の待ち', decimal: '小数点', mail: 'メール', critical: '重大', warning: '警告', info: '情報',
+  cleared: '復旧', history: '履歴', history_text: '履歴の文字' });
