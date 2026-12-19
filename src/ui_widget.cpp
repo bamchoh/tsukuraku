@@ -144,6 +144,7 @@ lv_obj_t* Ui::Impl::build_widget(lv_obj_t* parent, const json& w)
     lv_obj_t* text_obj = nullptr;
     Widget wk = Widget::Panel;
     bind_opts = BindOpts{};
+    bool data_display = false, numeric_display = false;
 
     if(iequals(type, "panel") || iequals(type, "container") || iequals(type, "obj")) {
         obj = lv_obj_create(parent);
@@ -269,6 +270,8 @@ lv_obj_t* Ui::Impl::build_widget(lv_obj_t* parent, const json& w)
         wk = Widget::Textarea;
         const bool numeric = iequals(type, "numeric_display");
         const bool password = iequals(type, "password_display");
+        data_display = true;
+        numeric_display = numeric;
         const bool input = jbool(w, "input", password);       // a password field is for entering one
         obj = lv_textarea_create(parent);
         lv_textarea_set_one_line(obj, jbool(w, "one_line", true));
@@ -446,6 +449,30 @@ lv_obj_t* Ui::Impl::build_widget(lv_obj_t* parent, const json& w)
 
     lv_obj_add_style(obj, &style_disabled, LV_STATE_DISABLED);
     apply_common(obj, w);
+    if(data_display && jbool(w, "one_line", true)) {
+        // the line in the middle of the box, as the designer draws it (LVGL puts it at the top: in a box
+        // 30 px high the number sat low and lost its lower edge, in a tall one it sat high)
+        lv_obj_align(lv_textarea_get_label(obj), LV_ALIGN_LEFT_MID, 0, 0);
+        // ... and in a box too low for the line and the padding, less padding above and below: the line taller
+        // than the inside made LVGL scroll it up to show the cursor, the number lost its top (h 30, a 16 px
+        // Japanese font). The designer draws it over the padding, in the middle.
+        lv_obj_add_event_cb(obj, [](lv_event_t* e) {
+            lv_obj_t* ta = static_cast<lv_obj_t*>(lv_event_get_current_target(e));
+            const int32_t line = lv_font_get_line_height(lv_obj_get_style_text_font(ta, LV_PART_MAIN));
+            const int32_t inner = lv_obj_get_height(ta) - 2 * lv_obj_get_style_border_width(ta, LV_PART_MAIN);
+            const int32_t top = lv_obj_get_style_pad_top(ta, LV_PART_MAIN), bottom = lv_obj_get_style_pad_bottom(ta, LV_PART_MAIN);
+            if(inner - top - bottom >= line) return;
+            const int32_t pad = std::max<int32_t>(0, (inner - line) / 2);
+            lv_obj_set_style_pad_top(ta, pad, LV_PART_MAIN);
+            lv_obj_set_style_pad_bottom(ta, pad, LV_PART_MAIN);
+            lv_obj_scroll_to_y(ta, 0, LV_ANIM_OFF);
+        }, LV_EVENT_SIZE_CHANGED, nullptr);
+    }
+    if(numeric_display) {
+        // digits of one width: a number that counts did shift its digits sideways at each change (a "1" is
+        // narrower than an "8"), and a right-aligned field showed it as a jitter (the designer: tabular-nums)
+        lv_obj_set_style_text_font(obj, tabular_font(lv_obj_get_style_text_font(obj, LV_PART_MAIN)), LV_PART_MAIN);
+    }
     parse_bindings(obj, text_obj, wk, w);
     parse_animate(obj, wk, w);
     parse_actions(obj, w);
