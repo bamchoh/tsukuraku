@@ -126,6 +126,9 @@ struct Labels {
     std::set<std::string> given;                         // the keys the project wrote
     void load(const json& w)
     {
+        // the words of the widget in the language of the system screens ("No alarms" stayed English on a Japanese
+        // device); the project's own "labels" over them
+        for(auto& [k, v] : m) v = sys_text(v);
         const json* l = jget(w, "labels");
         if(!l || !l->is_object()) return;
         for(auto it = l->begin(); it != l->end(); ++it)

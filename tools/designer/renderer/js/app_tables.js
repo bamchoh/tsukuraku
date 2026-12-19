@@ -154,7 +154,7 @@ Object.assign(App, {
     const make = U.el('input', { type: 'checkbox', checked: true });
     const body = U.el('div', null,
       U.el('div', { class: 'hint' }, I18N.f('One row per line: {0}. Copy this into a spreadsheet, or paste lines from one here (commas or tabs) and press Import: the lines replace the rows of the table. The first line may name the columns in another order.', tdef.columns.map(c => c.k).join(', '))),
-      ta, hasTag ? U.el('label', { class: 'row' }, make, I18N.t('Also make the tags that are not in the project yet (their type from dtype)')) : null, out);
+      ta, hasTag ? U.el('label', { class: 'row' }, make, I18N.t('Also make the tags that are not in the project yet (their type from dtype; float for a scale or offset with a fraction)')) : null, out);
     this.modal({ title: I18N.f('{0}: import / export', I18N.t(tdef.label)), body, buttons: [
       { label: 'Copy', onclick: () => { ta.select(); try { document.execCommand('copy'); } catch (_) {} return false; } },
       { label: 'Close' },

@@ -14,6 +14,7 @@
 #include "locale_fmt.hpp"
 #include "shown.hpp"
 #include "recipe.hpp"
+#include "system_i18n.hpp"
 #include "ui.hpp"
 #include <algorithm>
 #include <functional>
@@ -81,7 +82,7 @@ struct Dialog {
 void dialog(const std::string& question, const std::string* input, bool number, const std::map<std::string, std::string>& labels,
             std::function<void(const std::string&)> on_ok)
 {
-    auto lab = [&](const char* k, const char* d) { auto it = labels.find(k); return it == labels.end() ? std::string(d) : it->second; };
+    auto lab = [&](const char* k, const char* d) { auto it = labels.find(k); return it == labels.end() ? sys_text(d) : it->second; };   // (the default: in the language of the system screens)
     auto* d = new Dialog();
     d->on_ok = std::move(on_ok);
     d->back = lv_obj_create(lv_layer_top());
@@ -156,7 +157,7 @@ struct TableCtx {
     std::string current_sig;                   // the current values drawn
     std::vector<std::string> list_names, row_items;
 
-    std::string lab(const char* k, const char* d) const { auto it = labels.find(k); return it == labels.end() ? std::string(d) : it->second; }
+    std::string lab(const char* k, const char* d) const { auto it = labels.find(k); return it == labels.end() ? sys_text(d) : it->second; }   // (the default: in the language of the system screens)
 
     std::string current_signature(const RecipeBook& b) const
     {

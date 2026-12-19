@@ -801,7 +801,7 @@ Object.assign(I18N.TEXT_JA, {
   'Grid: drawn on the canvas, widgets snap to it (Alt: not)': 'グリッド: キャンバスに方眼を描き、部品を吸着させる（Alt を押すと吸着しない）',
   'The rows as lines of text: copy them into a spreadsheet, or paste lines from one': '行をテキストにして、表計算ソフトにコピーしたり、表計算ソフトから貼り付けたりする',
   'There is no row to import.': '取り込む行がありません。',
-  'Also make the tags that are not in the project yet (their type from dtype)': 'プロジェクトにまだ無いタグも作る（種類はデータ型から）', '{0} row(s) imported': '{0} 行を取り込みました',
+  'Also make the tags that are not in the project yet (their type from dtype; float for a scale or offset with a fraction)': 'プロジェクトにまだ無いタグも作る（種類はデータ型から。倍率やオフセットに小数があれば float）', '{0} row(s) imported': '{0} 行を取り込みました',
   '{0} tag(s) are not in the project yet: {1}': 'プロジェクトにまだ無いタグが {0} 個あります: {1}',
   '{0}: import / export': '{0}: 取り込み / 書き出し',
   'One row per line: {0}. Copy this into a spreadsheet, or paste lines from one here (commas or tabs) and press Import: the lines replace the rows of the table. The first line may name the columns in another order.':
