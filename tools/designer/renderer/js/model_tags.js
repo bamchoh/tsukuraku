@@ -154,23 +154,35 @@ Object.assign(M, {
       }
     });
   },
-  // name -> [{ loc, what }]
   // Where each tag is connected: tag name -> [{ driver: its index, text: "plc1: holding:100" }], from the rows of the
-  // drivers' tables (a map, the items of a simulation, the tags an OPC UA server gives). For the Tags tab.
+  // drivers' tables (a map, the items of a simulation, MQTT's publish / subscribe, the tags an OPC UA server gives:
+  // all of them when its list is empty) and from a driver's status tag. For the Tags tab.
   tagAddresses() {
-    const out = new Map();
+    const out = new Map(), add = (tag, di, text) => {
+      if (typeof tag !== 'string' || !tag) return;
+      if (!out.has(tag)) out.set(tag, []);
+      out.get(tag).push({ driver: di, text });
+    };
     ((this.st.project && this.st.project.drivers) || []).forEach((d, di) => {
       if (!d || typeof d !== 'object') return;
-      const spec = SCHEMA.drivers[d.type], key = spec && spec.table && spec.table.key, rows = key && Array.isArray(d[key]) ? d[key] : [];
-      for (const r of rows) {
-        if (!r || typeof r !== 'object' || typeof r.tag !== 'string' || !r.tag) continue;
-        const where = [r.area, r.addr !== undefined ? r.addr : r.node !== undefined ? r.node : r.mode].filter(v => v !== undefined && v !== '').join(':');
-        if (!out.has(r.tag)) out.set(r.tag, []);
-        out.get(r.tag).push({ driver: di, text: (d.name || d.type) + (where ? ': ' + where : '') });
+      const spec = SCHEMA.drivers[d.type] || {}, name = d.name || d.type;
+      const tables = spec.tables || (spec.table ? [spec.table] : []);
+      for (const tb of tables) {
+        const rows = Array.isArray(d[tb.key]) ? d[tb.key] : [];
+        if (!rows.length && tb.emptyMeansAll) { for (const t of this.st.project.tags || []) if (t) add(t.name, di, name); continue; }
+        for (const r of rows) {
+          if (typeof r === 'string') { add(r, di, name); continue; }
+          if (!r || typeof r !== 'object') continue;
+          const where = [r.area, r.addr !== undefined ? r.addr : r.node !== undefined ? r.node : r.topic !== undefined ? r.topic : r.mode]
+            .filter(v => v !== undefined && v !== '').join(':');
+          add(r.tag, di, name + (where ? ': ' + where : ''));
+        }
       }
+      add(d.status_tag, di, name + ': status');
     });
     return out;
   },
+  // name -> [{ loc, what }]
   tagUses() {
     const m = new Map();
     this.eachTagRef((name, set, loc, what) => { if (!m.has(name)) m.set(name, []); m.get(name).push({ loc, what }); });

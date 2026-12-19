@@ -211,7 +211,7 @@ const Panels = {
         U.el('td', { style: { width: '110px' } }, U.el('select', { dataset: { fk: fk + '.type' }, onchange: e => M.setTagType(t, e.target.value) },
           ...SCHEMA.tagTypes.map(ty => U.el('option', { value: ty, selected: (t.type || 'float') === ty }, ty)))),
         // where it is connected (a driver's row): a click opens that driver; none: a value of the HMI only
-        U.el('td', { class: 'addr' }, ...((addrs.get(t.name) || []).length ? addrs.get(t.name).map(a => U.el('button', { class: 'mini', title: I18N.t('Open the driver'),
+        U.el('td', { class: 'addr' }, ...((addrs.get(t.name) || []).length ? addrs.get(t.name).map(a => U.el('button', { class: 'mini', title: a.text + ' - ' + I18N.t('Open the driver'),
           onclick: () => { Panels.driverSel = a.driver; Panels.showView('drivers'); } }, a.text))
           : [U.el('span', { class: 'dim', title: I18N.t('Not connected to a device: a value of the HMI only') }, '—')])),
         U.el('td', null, U.el('input', { type: 'text', value: t.init === undefined ? '' : String(t.init), dataset: { fk: fk + '.init' }, onchange: e => {
