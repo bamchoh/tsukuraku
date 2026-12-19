@@ -289,13 +289,14 @@ const M = {
   snap(box, others, tol) {
     const best = (lines, cands) => {
       let r = null;
-      for (const l of lines) for (const c of cands) { const d = c - l; if (Math.abs(d) <= tol && (!r || Math.abs(d) < Math.abs(r.d))) r = { d, at: c }; }
+      for (const l of lines) for (const [c, i] of cands) { const d = c - l; if (Math.abs(d) <= tol && (!r || Math.abs(d) < Math.abs(r.d))) r = { d, at: c, i }; }
       return r;
     };
     const xs = [], ys = [];
-    for (const o of others) { xs.push(o.x, o.x + o.w / 2, o.x + o.w); ys.push(o.y, o.y + o.h / 2, o.y + o.h); }
+    others.forEach((o, i) => { xs.push([o.x, i], [o.x + o.w / 2, i], [o.x + o.w, i]); ys.push([o.y, i], [o.y + o.h / 2, i], [o.y + o.h, i]); });
     const bx = best([box.x, box.x + box.w / 2, box.x + box.w], xs), by = best([box.y, box.y + box.h / 2, box.y + box.h], ys);
-    return { dx: bx ? Math.round(bx.d) : 0, dy: by ? Math.round(by.d) : 0, gx: bx ? bx.at : null, gy: by ? by.at : null };
+    // (ix / iy: which of the others it snapped to - drawn outlined)
+    return { dx: bx ? Math.round(bx.d) : 0, dy: by ? Math.round(by.d) : 0, gx: bx ? bx.at : null, gy: by ? by.at : null, ix: bx ? bx.i : null, iy: by ? by.i : null };
   },
 
   // ---- several widgets selected at once ----------------------------------

@@ -2168,6 +2168,27 @@
     Panels.show('widgets');
   });
 
+  await test('snapping at a small zoom: at most 4 px of the screen; the widget snapped to is outlined; the status says Alt', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, z0 = M.st.zoom;
+    M.addScreen('ui_snap_gentle');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'panel', x: 100, y: 100, w: 60, h: 60 }, { type: 'panel', x: 300, y: 300, w: 60, h: 60 }]; });   // (same height: only top to top, middle to middle ... are close)
+      App.zoom(0.45); M.st.sel = [1]; App.doRefresh(); await frame();
+      const r = el('1').getBoundingClientRect(), z = M.st.zoom, x = r.left + 10, y = r.top + 10;
+      // B's top to y 100 + 8 (A's top): 8 px away, more than 4 - it stays at 108
+      mouse(el('1'), 'mousedown', x, y); mouse(document, 'mousemove', x, y - 192 * z);
+      for (let k = 0; k < 3; k++) await frame();
+      ok(Math.abs(M.get([1]).y - 108) <= 2, 'no snap 8 px away (mouse px are whole): ' + M.get([1]).y);
+      mouse(document, 'mousemove', x, y - 197 * z); for (let k = 0; k < 3; k++) await frame();
+      eq(M.get([1]).y, 100, 'snapped 3 px away');
+      ok(document.querySelector('.hd-snap-to'), 'the widget snapped to is outlined');
+      ok(/Alt/.test(document.getElementById('status-text').textContent), 'the status says Alt');
+      mouse(document, 'mouseup', x, y - 197 * z); await frame();
+    } finally { App.zoom(z0); M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('Preview: the runtime draws the screen with the values tried (--check --render --set)', async () => {
     if (!M.runPath()) { ok(true, 'no saved project'); return; }
     const tag = ((M.st.project && M.st.project.tags) || []).find(t => (t.type === 'float' || t.type === 'int') && App.screenTags().includes(t.name));
