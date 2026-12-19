@@ -432,7 +432,8 @@ const Panels = {
       const used = tdef.uses ? tdef.uses(it) : null;
       const cells = tdef.columns.map(c => {
         // a table whose rows are named by others (data log groups): renaming one renames them too
-        const target = c.k === 'name' && tdef.onRename ? new Proxy(it, { set: (o, k, v) => { const old = o[k]; o[k] = v; if (k === 'name' && old && v && old !== v) tdef.onRename(old, v); return true; } }) : it;
+        const target = c.k === 'name' && tdef.onRename ? new Proxy(it, { set: (o, k, v) => { const old = o[k]; o[k] = v; if (k === 'name' && old && v && old !== v) tdef.onRename(old, v); return true; } })
+          : c.k === 'tag' && tdef.onTag ? new Proxy(it, { set: (o, k, v) => { o[k] = v; if (k === 'tag') tdef.onTag(o, v); return true; } }) : it;
         const td = U.el('td', null, Props.editor(target, c.k, c, fk + '.' + tdef.key + '.' + i));
         if (used && !used.includes(c.k) && !(tdef.always || []).includes(c.k)) {
           const filled = it[c.k] !== undefined && it[c.k] !== '' && !(Array.isArray(it[c.k]) && !it[c.k].length);
@@ -452,16 +453,21 @@ const Panels = {
       return U.el('tr', null, ...cells, U.el('td', { class: 'act' }, more, U.el('button', { class: 'mini danger', title: I18N.t('Remove this row (Ctrl+Z brings it back)'),
         onclick: () => { M.mutate(() => { items.splice(i, 1); if (!items.length && tdef.emptyMeansAll) delete obj[tdef.key]; }); App.toast(I18N.t('Removed (Ctrl+Z brings it back)'), 2500); } }, '×')));
     }) };
-    const add = U.el('button', { class: 'mini', onclick: () => M.mutate(() => {
-      const it = {};
+    const add = U.el('button', { class: 'mini', onclick: () => { M.mutate(() => {
+      let it = {};
       for (const c of tdef.columns) if (c.opt) continue; else if (c.t === 'tag') it[c.k] = M.tagNames()[0] || ''; else if (c.t === 'select' && c.o && c.o[0]) it[c.k] = c.o[0];
+      if (tdef.newItem) it = tdef.newItem(items);
       if (!Array.isArray(obj[tdef.key])) obj[tdef.key] = items;
       items.push(it);
-    }) }, '+ row');
+    });
+    // the new row in view, its first field to type in (it came below the fold, nothing scrolled)
+    if (tdef.focusNew) { const want = fk + '.' + tdef.key + '.' + (items.length - 1) + '.' + tdef.focusNew; let n = 0;
+      const look = () => { const e = document.querySelector('[data-fk="' + want + '"]'); if (e) { e.scrollIntoView({ block: 'center' }); e.focus(); } else if (n++ < 30) requestAnimationFrame(look); };
+      requestAnimationFrame(look); } } }, '+ row');
     // the whole table to and from a spreadsheet (a register map of a few hundred rows is kept in one)
     const io = U.el('button', { class: 'mini', title: 'The rows as lines of text: copy them into a spreadsheet, or paste lines from one',
       onclick: () => App.rowsCsvDialog(obj, tdef) }, 'Import / export …');
-    return U.el('div', null, U.el('h4', null, tdef.label), tbl, U.el('div', { class: 'row' }, add, io));
+    return U.el('div', { class: tdef.cls || null }, U.el('h4', null, tdef.label), tbl, U.el('div', { class: 'row' }, add, io));
   },
 
   // ---- the rows of a long table, in a window ------------------------------
@@ -767,6 +773,20 @@ const Panels = {
       + 'the Deploy dialog shows this and can remove the device\'s list.'));
   },
 
+  // A new alarm: a name (none was a problem at once), no tag yet, "greater than" (the usual alarm: a level too high;
+  // "true" alarmed whenever the tag of the row was not 0)
+  newAlarm(items) {
+    const names = new Set(items.map(x => x && x.name));
+    let n = items.length + 1; while (names.has('alarm' + n)) n++;
+    return { name: 'alarm' + n, tag: '', condition: 'gt', severity: SCHEMA.alarmSeverities[0] };
+  },
+  // a tag chosen for an alarm with no value yet: "true" for an on / off tag, "greater than" for a number
+  alarmTagSet(it, name) {
+    if (it.value !== undefined && it.value !== '') return;
+    const t = ((M.st.project && M.st.project.tags) || []).find(x => x.name === name); if (!t) return;
+    if ((t.type || '') === 'bool' && ['gt', 'ge', 'lt', 'le'].includes(it.condition)) it.condition = 'true';
+    else if ((t.type || '') !== 'bool' && (t.type || '') !== 'string' && ['true', 'false'].includes(it.condition)) it.condition = 'gt';
+  },
   // ---- logs: data log (tag values), alarms, operation log, system log. Each is recorded in its
   // own SQLite database on the device, only while its section exists in project.json.
   // (their defaults - the file, the rows, commit_s: 1 for the alarms and the operation log, 5 for the data log - are the
@@ -802,14 +822,8 @@ const Panels = {
         this.tableEditor(o, { key: 'groups', label: 'Groups', onRename: (a, b) => M.renameDataLogGroupRefs(a, b), columns: Props.withSpecs('data_log.groups', [{ k: 'name', t: 'text' }, { k: 'trigger', t: 'select', o: SCHEMA.dataLogTriggers },
           { k: 'interval_ms', t: 'number', opt: true }, { k: 'tags', t: 'csv', opt: true }, { k: 'trigger_tag', t: 'tag', opt: true }]) }, fk)]);
     section('alarms', 'Alarms', 'A condition on a tag: while it holds, the alarm is raised; every raise and clear is recorded. "true" means the tag is on; the others compare the tag with a value, or with another tag. To take the records out as a CSV file, put the action call alarm_log.export on a button.',
-      (o, fk) => [U.el('div', { class: 'drv-fields' }, ...Props.fields(o, Props.withSpecs('alarms', [{ k: 'ack_level', t: 'number', hint: 'user level needed to acknowledge an alarm on the device (0 / empty = everybody; needs user management)' },
-          { k: 'shelve_level', t: 'number', hint: 'user level needed to shelve an alarm (empty = as ack_level)' },
-          { k: 'shelve_minutes', t: 'csv', placeholder: '30, 60, 480', hint: 'the times an operator can shelve an alarm for, in minutes (1 to 1440)' },
-          { k: 'shelve_reasons', t: 'csv', hint: 'reasons to choose from when shelving (empty = no reason asked)' },
-          { k: 'flood_count', t: 'number', hint: 'this many alarms within flood_minutes is an alarm flood (0 = off)' },
-          { k: 'flood_minutes', t: 'number', hint: 'the window of flood_count, in minutes' }])
-          .concat(this.LOG_DB_FIELDS('alarms')), fk)),
-        this.tableEditor(o, { key: 'items', label: 'Alarms', by: 'condition', detail: 'alarm_procedure', always: ['name', 'tag', 'condition', 'severity', 'message', 'equipment', 'ack', 'delay_ms', 'clear_delay_ms', 'shelvable', 'suppress_tag', 'suppress_condition', 'suppress_value', 'first_out'],
+      // (the table first: the settings of acknowledging, shelving, floods and the database came before it, eleven fields)
+      (o, fk) => [this.tableEditor(o, { key: 'items', label: 'Alarms', cls: 'alarm-items', focusNew: 'name', newItem: items => this.newAlarm(items), onTag: (it, t) => this.alarmTagSet(it, t), by: 'condition', detail: 'alarm_procedure', always: ['name', 'tag', 'condition', 'severity', 'message', 'equipment', 'ack', 'delay_ms', 'clear_delay_ms', 'shelvable', 'suppress_tag', 'suppress_condition', 'suppress_value', 'first_out'],
           // "true" / "false" compare with nothing; with a tag to compare with, the value is not read; the deadband is for
           // the comparisons of size (gt lt ge le)
           uses: it => ['true', 'false', undefined, ''].includes(it.condition) ? [] : (it.value_tag ? ['value_tag'] : ['value', 'value_tag'])
@@ -819,10 +833,18 @@ const Panels = {
           { k: 'delay_ms', t: 'number', opt: true }, { k: 'clear_delay_ms', t: 'number', opt: true }, { k: 'deadband', t: 'number', opt: true },
           { k: 'shelvable', t: 'bool', opt: true }, { k: 'suppress_tag', t: 'tag', opt: true }, { k: 'suppress_condition', t: 'select', o: SCHEMA.alarmConditions, opt: true },
           { k: 'suppress_value', t: 'text', opt: true }, { k: 'first_out', t: 'text', opt: true }]) }, fk),
+        U.el('details', { class: 'log-more' }, U.el('summary', null, I18N.t('Settings of the alarms: acknowledge, shelve, flood, the database')),
+  U.el('div', { class: 'drv-fields' }, ...Props.fields(o, Props.withSpecs('alarms', [{ k: 'ack_level', t: 'number', hint: 'user level needed to acknowledge an alarm on the device (0 / empty = everybody; needs user management)' },
+          { k: 'shelve_level', t: 'number', hint: 'user level needed to shelve an alarm (empty = as ack_level)' },
+          { k: 'shelve_minutes', t: 'csv', placeholder: '30, 60, 480', hint: 'the times an operator can shelve an alarm for, in minutes (1 to 1440)' },
+          { k: 'shelve_reasons', t: 'csv', hint: 'reasons to choose from when shelving (empty = no reason asked)' },
+          { k: 'flood_count', t: 'number', hint: 'this many alarms within flood_minutes is an alarm flood (0 = off)' },
+          { k: 'flood_minutes', t: 'number', hint: 'the window of flood_count, in minutes' }])
+          .concat(this.LOG_DB_FIELDS('alarms')), fk)),
         U.el('div', { class: 'hint' }, 'Alarm flood: when flood_count alarms or more come within flood_minutes, the lists show the most severe and the oldest first under a red line, and mail is sent once for the flood instead of for every alarm (tag sys.alarm.flood). first_out: a group name - of the alarms of a group, the first one raised is marked "1ST" (the cause; the others followed it).'),
         U.el('div', { class: 'hint' }, 'Suppression: while suppress_tag meets suppress_condition (with suppress_value; e.g. the machine is stopped), the alarm is not raised - only recorded as "suppressed". Shelving: an operator holds a row of the alarm list to keep an alarm away for a time; it comes back by itself (shelvable: off forbids it). Tag sys.alarm.shelved; action call "alarm.shelve".'),
         U.el('div', { class: 'hint' }, 'Against a value that wavers around its limit: delay_ms - raised only when the condition has held this long (ms); clear_delay_ms - cleared only when it has been gone this long; deadband - once raised, a comparison (gt lt ge le) clears only this far back over the value (gt 80 with 2: cleared at 78).'),
-        U.el('div', { class: 'hint' }, 'ack: the alarm stays in the alarm list until it is acknowledged (default). Show alarms on the screens with the "Alarm list" and "Alarm banner" widgets; tags sys.alarm.active, sys.alarm.unacked, sys.alarm.latest; actions call "alarm.ack" / "alarm.ack_all".')]);
+        U.el('div', { class: 'hint' }, 'ack: the alarm stays in the alarm list until it is acknowledged (default). Show alarms on the screens with the "Alarm list" and "Alarm banner" widgets; tags sys.alarm.active, sys.alarm.unacked, sys.alarm.latest; actions call "alarm.ack" / "alarm.ack_all".'))]);
     section('operation_log', 'Operation log', 'What the operator did on the screens: values written (old and new), screen changes, scripts and functions started from buttons. What is typed into a password field is never stored. To take the records out as a CSV file, put the action call operation_log.export on a button.',
       (o, fk) => [U.el('div', { class: 'drv-fields' }, Props.row('user_tag', Props.editor(o, 'user_tag', { t: 'tag' }, fk), 'string tag holding the current operator; its value is stored with every row'),
         ...Props.fields(o, this.LOG_DB_FIELDS('operation_log'), fk))]);
@@ -1071,7 +1093,7 @@ const Panels = {
                  { k: 'days', t: 'csv', label: 'weekdays', placeholder: 'empty = every day', hint: 'mon, tue, wed, thu, fri, sat, sun (empty = every day)' }, { k: 'enabled', t: 'bool', hint: 'off: kept, not run' },
                  { k: 'catch_up', t: 'bool', hint: 'a time that passed while the device was off runs once when it starts again (within 1 day)' },
                  { k: 'do', t: 'actions', hint: 'what it does: the actions a button can run' }],
-        item: () => ({ name: 'schedule' + ((p.schedules || []).length + 1), at: '08:00', do: [M.firstSetAction()] }) }, fk + '.sched'),
+        item: () => ({ name: 'schedule' + ((p.schedules || []).length + 1), at: '08:00', do: [M.firstSetAction(true)] }) }, fk + '.sched'),
       U.el('div', { class: 'hint' }, 'A schedule runs the actions a button can run, at a time of day on the days named (or once, at a date). On the device the time, the days and on / off can be changed under System > Schedule; what it does cannot.')));
     // "font" exists only while it names a file
     const fontHolder = new Proxy({}, {
