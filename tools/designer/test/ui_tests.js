@@ -2114,6 +2114,18 @@
     Panels.show('widgets');
   });
 
+  await test('the toolbar does not move when the project becomes "not saved"', async () => {
+    const b = document.getElementById('b-save'), run = document.getElementById('b-run');
+    const was = b.classList.contains('unsaved');
+    try {
+      b.classList.remove('unsaved'); await frame();
+      const w0 = b.getBoundingClientRect().width, r0 = run.getBoundingClientRect();
+      b.classList.add('unsaved'); await frame();
+      eq(b.getBoundingClientRect().width, w0, 'Save keeps its width');
+      eq([run.getBoundingClientRect().left, run.getBoundingClientRect().top], [r0.left, r0.top], 'Run stays');
+    } finally { b.classList.toggle('unsaved', was); }
+  });
+
   await test('transfers: added and edited on the Project tab; the tags are picked from the list; a ring is a problem', async () => {
     Panels.show('project'); App.doRefresh();
     const field = fk => document.querySelector('[data-fk="' + fk + '"]');

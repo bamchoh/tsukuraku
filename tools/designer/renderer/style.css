@@ -273,7 +273,10 @@ select.add-event { flex: 1; }
 #modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 50; }
 #modal[hidden] { display: none; }
 #modal-box { background: var(--bg2); border: 1px solid var(--line); border-radius: 8px; min-width: 360px; max-width: 92vw; max-height: 92vh; display: flex; flex-direction: column; box-shadow: 0 10px 40px #000; }
-#b-save.unsaved::after { content: ' ●'; color: var(--sel); }
+/* (the room of the mark is always there: it made the button wider when something changed, the toolbar wrapped and Run
+   jumped to the next line - a click meant for Deploy hit it) */
+#b-save::after { content: ' ●'; visibility: hidden; }
+#b-save.unsaved::after { visibility: visible; color: var(--sel); }
 #modal-box:focus { outline: none; }
 #modal-buttons button:focus { outline: 2px solid var(--fg, #fff); outline-offset: 2px; }   /* (the button Enter presses) */
 #modal-title { padding: 10px 14px; font-weight: 600; border-bottom: 1px solid var(--line); }
