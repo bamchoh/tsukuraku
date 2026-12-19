@@ -4810,7 +4810,10 @@
       try { App.recent = [was]; await App.startProject(undefined); } finally { host.projectLock = lockWas; }
       ok(M.st.project && !M.st.path && !App.second, 'open in another window: the empty project, not a second window on it');
       ok(document.getElementById('modal').hidden, 'and no box');
-    } finally { App.recent = recent; closeModal(); if (M.st.path !== was) { M.st.dirty = false; await App.open(was); closeModal(); } }
+    } finally {
+      App.recent = recent; closeModal(); if (M.st.path !== was) { M.st.dirty = false; await App.open(was); closeModal(); }
+      await pause(150);                          // (an opened project fits its zoom 50 ms later: not in the next test)
+    }
   });
   await test('Ctrl + wheel zooms by the steps of + / -; small deltas add up to one step', async () => {
     Panels.showView('screen');
