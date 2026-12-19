@@ -299,7 +299,7 @@ Object.assign(I18N.TEXT_JA, {
 });
 
 // ---- screen tabs, context menu, tag uses
-Object.assign(I18N.KEYS_JA, { used: '使用箇所', lua: 'Lua コード', bind: '連動', data_log: '変数ロギング', alarms: 'アラーム', items: '項目' });
+Object.assign(I18N.KEYS_JA, { visible: '表示', used: '使用箇所', lua: 'Lua コード', bind: '連動', data_log: '変数ロギング', alarms: 'アラーム', items: '項目' });
 Object.assign(I18N.TEXT_JA, {
   'Close the tab (the screen stays in the project)': 'タブを閉じる（画面はプロジェクトに残ります）', 'Open another screen in a tab': '別の画面をタブで開く',
   'Cut': '切り取り', 'Copy': 'コピー', 'Paste': '貼り付け', 'Bring to front': '最前面へ', 'Send to back': '最背面へ', 'Select all in this panel': 'このパネル内をすべて選択', 'Add point': '頂点の追加', 'Delete point': '頂点の削除', 'Ctrl+click': 'Ctrl+クリック',
@@ -779,7 +779,7 @@ Object.assign(I18N.TEXT_JA, {
   'No widget goes to another screen yet ("Go to a screen" in the palette).': 'まだ画面を移る部品がありません（部品一覧の「画面へ移動」で置けます）。',
   'No button goes to: {0}': 'どのボタンからも行けない画面: {0}',
   'Click a screen to open it, a line to select its button. Dashed arrow: popup. Orange: the start screen. The buttons of a template count for every screen built on it (not drawn).': '画面を押すとその画面を開き、下の行を押すとそのボタンを選びます。点線の矢印はポップアップ、オレンジの枠は開始画面です。テンプレートのボタンは、それを使う全画面のボタンとして数えます（矢印は描きません）。',
-  'template · {0} link(s)': 'テンプレート · 移動 {0} 件', 'Try values': '値を試す', 'Reset': '元に戻す', 'Back to the initial values': '初期値に戻す',
+  'template · {0} link(s)': 'テンプレート · 移動 {0} 件', 'Try values': '値を試す', 'Reset': '初期値に戻す', 'Back to the initial values': '初期値に戻す',
   'No widget of this screen is bound to a tag.': 'この画面にはタグと連動する部品がありません。',
   'Try values: give the tags of this screen values and see the canvas follow (what shows, colours, texts). Not saved': '値を試す: この画面のタグに仮の値を入れ、キャンバスの表示（出るか消えるか、色、文字）がどう変わるかを見ます。保存はされません', '(several values)': '（部品ごとに違う）', 'Widget: all {0}': '部品の設定: {0} 個まとめて',
   'Size: all': '大きさ: まとめて', 'Style: all': 'スタイル: まとめて', 'Grid {0}': 'グリッド {0}', 'No grid': 'グリッドなし',
