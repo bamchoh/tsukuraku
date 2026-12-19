@@ -710,7 +710,7 @@ const Props = {
     if (draft) {
       const dfk = fk + '.bind.new';
       const kind = kindSelect(draft.kind, k => { draft.kind = k; this.render(); });
-      const tag = U.el('input', { type: 'text', list: 'dl-tags', value: '', placeholder: I18N.t('choose a tag'), dataset: { fk: dfk + '.tag' },
+      const tag = U.el('input', { type: 'text', list: 'dl-tags', value: '', placeholder: I18N.t('type a tag name, or choose one'), dataset: { fk: dfk + '.tag' },
         onchange: ev => { const t = ev.target.value.trim(); if (!t) return; this.bindDraft = null; entries.push({ kind: draft.kind, cfg: { tag: t } }); commit(); } });
       const del = U.el('button', { class: 'mini danger', onclick: () => { this.bindDraft = null; this.render(); } }, '×');
       blocks.push(U.el('div', { class: 'bind-block' }, U.el('div', { class: 'row bind-head' }, kind, tag, del)));
@@ -719,7 +719,8 @@ const Props = {
     const nat = SCHEMA.naturalBind[w.type];
     const add = U.el('button', { class: 'mini', disabled: !!draft || !free.length,
       onclick: () => { this.bindDraft = { w, kind: free.includes(nat) ? nat : free[0] }; this.render(); } }, '+ bind');
-    return this.section('Bind (tags)', entries.length > 0 || !!draft, ...blocks, U.el('div', { class: 'row' }, U.el('label'), add));
+    // (open also on a widget that shows a tag and has none yet - a bar, a lamp: folded, binding was four hidden steps)
+    return this.section('Bind (tags)', entries.length > 0 || !!draft || (!!nat && free.includes(nat)), ...blocks, U.el('div', { class: 'row' }, U.el('label'), add));
   },
 
   // ---- events / actions --------------------------------------------------
