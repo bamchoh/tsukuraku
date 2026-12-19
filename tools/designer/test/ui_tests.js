@@ -2192,6 +2192,18 @@
     ok(!has('from outside 3'), 'back to the original');
   });
 
+  await test('a selected widget stays in its place of the order: the widget over it keeps its clicks', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_sel_order');
+    const idx = M.st.cur;
+    M.mutate(() => { M.screen().children = [{ type: 'panel', x: 40, y: 40, w: 300, h: 200 }, { type: 'bar', x: 100, y: 100, w: 120, h: 30 }]; });
+    M.st.sel = [0]; App.doRefresh(); await frame();
+    const r = el('1').getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    eq(hit && hit.closest('[data-path]') && hit.closest('[data-path]').dataset.path, '1', 'the bar over the selected panel');
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
+  });
+
   await test('Run: the log of the runtime is shown in the designer, Stop ends the runtime', async () => {
     const wait = async (fn, what) => { for (let i = 0; i < 200; i++) { if (fn()) return; await new Promise(r => setTimeout(r, 100)); } throw new Error('timeout: ' + what); };
     const box = document.getElementById('runlog-text'), panel = document.getElementById('runlog');
