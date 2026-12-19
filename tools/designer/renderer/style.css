@@ -613,3 +613,9 @@ table.cells td input { width: 100%; min-width: 90px; box-sizing: border-box; }
 #canvas-wrap.hd-operate .hd-handles { display: none; }   /* (the handles covered a knob, a small lamp) */
 #trial .trial-head button.on { background: var(--sel); color: #000; }
 .props-head .type-sel { font-weight: bold; max-width: 60%; }
+/* the alarms: the table first, the settings folded under it; fields wide enough to read */
+.log-more { margin: 10px 0; }
+.log-more > summary { cursor: pointer; color: var(--dim); margin-bottom: 6px; }
+.alarm-items input[data-fk$=".name"] { min-width: 110px; }
+.alarm-items input[data-fk$=".value"] { min-width: 60px; }
+.alarm-items input[data-fk$=".message"] { min-width: 180px; }
