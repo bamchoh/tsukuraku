@@ -496,14 +496,22 @@
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
-  await test('Preview: the runtime draws the screen with the values tried (--check --render --set)', async () => {
-    if (!M.runPath()) { ok(true, 'no saved project'); return; }
-    const tag = ((M.st.project && M.st.project.tags) || []).find(t => (t.type === 'float' || t.type === 'int') && App.screenTags().includes(t.name));
-    if (!tag) { ok(true, 'no number tag on this screen'); return; }
-    const a = await host.preview(M.runPath(), M.screen().name, []);
-    ok(a && a.ok && /^data:image\/png;base64,/.test(a.image), 'a picture: ' + JSON.stringify(a && (a.error || a.log || '')).slice(0, 200));
-    const b = await host.preview(M.runPath(), M.screen().name, [tag.name + '=' + (Number(tag.init || 0) + 37)]);
-    ok(b && b.ok && b.image !== a.image, 'with ' + tag.name + ' tried it is another picture');
+  await test('a widget the device does not show now has a dotted box and is selected by a click there', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_hidden_click');
+    const idx = M.st.cur;
+    M.mutate(() => { M.screen().children = [{ type: 'panel', x: 40, y: 40, w: 300, h: 200, children: [{ type: 'label', text: 'RUN', x: 20, y: 20, w: 100, h: 30, hidden: true }] }]; });
+    M.st.sel = []; M.st.more = []; App.doRefresh(); await frame();
+    eq(document.querySelectorAll('.hd-hidden-mark').length, 1, 'a dotted box where it is');
+    const r = el('0.0').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const t = document.elementFromPoint(x, y);
+    mouse(t, 'mousedown', x, y); mouse(document, 'mouseup', x, y); await frame();
+    eq(M.st.sel, [0, 0], 'the hidden label is selected');
+    const p = el('0').getBoundingClientRect();
+    mouse(el('0'), 'mousedown', p.right - 10, p.bottom - 10); mouse(document, 'mouseup', p.right - 10, p.bottom - 10); await frame();
+    eq(M.st.sel, [0], 'beside it: the panel');
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
   await test('a bar or slider taller than wide is filled from the bottom, as on the device', async () => {
@@ -1772,6 +1780,16 @@
     eq(M.st.project.transfers, undefined, 'the last one removed: no key left');
     if (had) M.mutate(() => { M.st.project.transfers = had; });
     Panels.show('widgets');
+  });
+
+  await test('Preview: the runtime draws the screen with the values tried (--check --render --set)', async () => {
+    if (!M.runPath()) { ok(true, 'no saved project'); return; }
+    const tag = ((M.st.project && M.st.project.tags) || []).find(t => (t.type === 'float' || t.type === 'int') && App.screenTags().includes(t.name));
+    if (!tag) { ok(true, 'no number tag on this screen'); return; }
+    const a = await host.preview(M.runPath(), M.screen().name, []);
+    ok(a && a.ok && /^data:image\/png;base64,/.test(a.image), 'a picture: ' + JSON.stringify(a && (a.error || a.log || '')).slice(0, 200));
+    const b = await host.preview(M.runPath(), M.screen().name, [tag.name + '=' + (Number(tag.init || 0) + 37)]);
+    ok(b && b.ok && b.image !== a.image, 'with ' + tag.name + ' tried it is another picture');
   });
 
   await test('sound: switched on and set on the Project tab; "off" is false; switched off leaves nothing', async () => {
