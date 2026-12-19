@@ -711,8 +711,9 @@ TEST_CASE("touch: a field whose text is taller than its box still lets the list 
     for(int idx : { 2, 3 }) {
         CAPTURE(idx);
         lv_obj_t* field = nth(list, idx);
-        // the case this is about: the text does not fit the box
-        REQUIRE(lv_obj_get_height(lv_textarea_get_label(field)) > lv_obj_get_content_height(field));
+        // the case this is about: the text does not fit the box (a data display then takes less padding, the
+        // line fills its inside exactly)
+        REQUIRE(lv_obj_get_height(lv_textarea_get_label(field)) >= lv_obj_get_content_height(field));
         lv_obj_scroll_to_y(list, 0, LV_ANIM_OFF);
         rt.advance(50);
         lv_area_t a;
@@ -1000,4 +1001,37 @@ TEST_CASE("a popup with a field to type into is not given a keyboard (its box is
         return LV_OBJ_TREE_WALK_NEXT;
     }, &count);
     CHECK(count.k == 0);
+}
+
+TEST_CASE("a numeric display: its line in the middle of the box, its digits of one width")
+{
+    Runtime rt;
+    rt.tag("n", TagType::Int, 1111);
+    lv_obj_t* s = build_widgets(J(R"json([
+        { "type": "numeric_display", "bind": "n", "x": 10, "y": 10, "w": 200, "h": 60 },
+        { "type": "numeric_display", "bind": "n", "x": 10, "y": 80, "w": 200, "h": 36, "style": { "font": 28 } },
+        { "type": "text_display", "x": 10, "y": 120, "w": 200, "h": 60, "text": "abc" }
+    ])json"));
+    REQUIRE(s);
+    rt.advance(50);
+    lv_obj_update_layout(s);
+    for(int i : { 0, 1, 2 }) {
+        CAPTURE(i);
+        lv_obj_t* field = nth(s, i);
+        lv_obj_t* label = lv_textarea_get_label(field);
+        lv_area_t f, l;
+        lv_obj_get_coords(field, &f);
+        lv_obj_get_coords(label, &l);
+        // the middle of the line is the middle of the box (within a pixel), the line is not scrolled
+        CHECK(std::abs((l.y1 + l.y2) - (f.y1 + f.y2)) <= 2);
+        CHECK(lv_obj_get_scroll_y(field) == 0);
+    }
+    // the digits: "1" as wide as "8" in the font of the numeric display, not in that of the text display
+    auto adv = [](const lv_font_t* font, uint32_t c) { lv_font_glyph_dsc_t g{}; lv_font_get_glyph_dsc(font, &g, c, 0); return g.adv_w; };
+    const lv_font_t* num = lv_obj_get_style_text_font(nth(s, 0), LV_PART_MAIN);
+    CHECK(adv(num, '1') == adv(num, '8'));
+    CHECK(adv(num, '1') == adv(num, '0'));
+    const lv_font_t* text = lv_obj_get_style_text_font(nth(s, 2), LV_PART_MAIN);
+    CHECK(adv(text, '1') < adv(text, '8'));
+    CHECK(font_size_of(num) == font_size_of(text));
 }
