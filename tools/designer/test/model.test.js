@@ -4649,3 +4649,18 @@ test('M.changeType: a line made another widget stays where its points were, of t
   const w = M.get([0]);
   deq([w.type, w.x, w.y, w.w, w.h, w.points], ['label', 60, 50, 150, 50, undefined]);
 });
+
+test('M.changeType: a straight line gets no 1 px side; a line by align or in a flex panel is not moved', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.mutate(() => { M.screen().children = [{ type: 'line', x: 0, y: 0, w: 400, h: 200, points: [[20, 40], [170, 40]] },
+    { type: 'line', align: 'center', x: 0, y: 0, w: 300, h: 100, points: [[50, 30], [200, 80]] },
+    { type: 'panel', flex: 'row', children: [{ type: 'line', w: 100, h: 50, points: [[10, 10], [90, 40]] }] }]; });
+  M.changeType([0], 'label');
+  const a = M.get([0]);
+  deq([a.x, a.y, a.w, a.h], [20, 40, 150, undefined], 'a straight line: its length, the height of a label');
+  M.changeType([1], 'label');
+  deq([M.get([1]).x, M.get([1]).y], [0, 0], 'by align: as it was');
+  M.changeType([2, 0], 'bar');
+  deq([M.get([2, 0]).x, M.get([2, 0]).y], [undefined, undefined], 'in a flex panel: no x / y written');
+});

@@ -811,9 +811,16 @@ const M = {
     const dropped = [];
     // (a line made another widget: where its points were, of their size - it went to its x / y, the top left of a box
     // the points were far inside)
-    const pb = w.type === 'line' && type !== 'line' ? this.pointsBox(w) : null;
+    // (placed by px only - by align or %, or in a flex panel, as before. A side of a straight line, 1 px: the size of
+    // the new type there, not 1 px)
+    const par = path.length > 1 ? this.get(path.slice(0, -1)) : null;
+    const pb = w.type === 'line' && type !== 'line' && (w.align === undefined || w.align === 'top_left') && !(par && par.flex)
+      && ['x', 'y'].every(k => w[k] === undefined || typeof w[k] === 'number') ? this.pointsBox(w) : null;
     this.mutate(() => {
-      if (pb) { w.x = U.num(w.x, 0) + pb.x; w.y = U.num(w.y, 0) + pb.y; w.w = pb.w; w.h = pb.h; }
+      if (pb) {
+        w.x = U.num(w.x, 0) + pb.x; w.y = U.num(w.y, 0) + pb.y;
+        for (const k of ['w', 'h']) { if (pb[k] >= 10) w[k] = pb[k]; else delete w[k]; }
+      }
       for (const k of Object.keys(w)) {
         if (k === 'type' || keep.has(k) || /^style/.test(k) || /^on_/.test(k)) continue;
         if (k === 'bind') {
