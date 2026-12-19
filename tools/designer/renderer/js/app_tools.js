@@ -246,8 +246,9 @@ Object.assign(App, {
       body.append(U.el('div', { class: 'usab-head' }, I18N.f('Usability ({0})', usab.length)));
       for (const pr of usab)
         body.append(U.el('div', { class: 'item advice usab', onclick: () => { close(); this.gotoProblem(pr); } },
-          // (where: the screen and the widget as the tree names it - its JSON path "/children/2" said little)
-          U.el('div', null, I18N.t(pr.text)), U.el('div', { class: 'where' }, pr.screen !== undefined && pr.path ? this.whereText(pr)
+          // (where: the screen and the widget as the tree names it - its JSON path "/children/2" said little. Not while
+          // there are changes the check has not seen: its paths are of the last Save, another widget may be there now)
+          U.el('div', null, I18N.t(pr.text)), U.el('div', { class: 'where' }, pr.screen !== undefined && pr.path && !M.st.dirty ? this.whereText(pr)
             : (pr.screen !== undefined ? M.st.screens[pr.screen].data.name + ': ' : '') + I18N.t(pr.widget))));
     }
     // (advice: it works on the device, and may not be what was meant - after the problems)

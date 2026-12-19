@@ -4824,6 +4824,11 @@
       ok(b.title.includes(it.screen), 'the switch says on which screens: ' + b.title);
       // a place of the last Save that is gone now (its panel deleted): named by its screen, the list still opens
       eq(App.whereText({ screen: 0, path: [999, 0] }), I18N.t('Screen') + ' "' + M.st.screens[0].data.name + '"', 'a path that is gone');
+      // with changes not saved: not named (the path is of the last Save: another widget may be at it now)
+      M.st.dirty = true; App.problemsDialog(); await frame();
+      const row2 = [...document.querySelectorAll('#modal .item.usab')].find(r => r.textContent.includes(I18N.t(it.text)));
+      ok(row2 && !row2.querySelector('.where').textContent.includes('›'), 'not named while not saved: ' + (row2 && row2.querySelector('.where').textContent));
+      await realKey('Escape'); M.st.dirty = false; App.problemsDialog(); await frame();
       row.click(); await frame();
       eq(M.screen().name, it.screen, 'its screen is shown');
       eq(M.st.sel, it.path.split('/children/').filter(x => x !== '').map(Number), 'its widget is selected');
