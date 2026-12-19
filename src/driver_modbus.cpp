@@ -6,6 +6,7 @@
 //   "poll_ms": 200, "timeout_ms": 1000,
 //   "reconnect_ms": 500,                   // the first wait before connecting again (doubles up to 5 s)
 //   "status_tag": "plc_online",            // optional bool tag: connection state
+//   "read_max": 1,                         // the most registers one read asks for (1 .. 125; 1 = one item a request)
 //   "map": [
 //     { "tag": "speed", "area": "holding", "addr": 0, "dtype": "u16", "scale": 1, "offset": 0 },
 //     { "tag": "temp",  "area": "input",   "addr": 10, "dtype": "s16", "scale": 0.1 },
@@ -35,7 +36,21 @@
 //         with slmp / fins / s7 / enip: a list that is there and names no valid range lets nothing be written)
 //
 // The connection, the rounds, the write queue and the back-off are FlowDriver's (driver_flow.hpp, #483). Each mapped
-// item that is read is one request of a round (as in 0.9.1: neighbours are never asked together). What an answer was:
+// item that is read is one request of a round (as in 0.9.1: neighbours are never asked together) - unless "read_max" is
+// more than 1 (asked for by the user, off by default: always-on block reads were taken out in #450 because some
+// devices never came back). Then items of one unit and area whose addresses touch or overlap share a request of at most
+// read_max registers (coils / discrete inputs: 16 per register, at most 2000); a gap is never read. A request of
+// several items that is not answered as asked:
+//   - exception 1 / 2 / 3 (function, address, value: the request) -> its items are read one by one from now on (to
+//     find the address refused); another exception is the items' (greyed, as one item's would be);
+//   - an answer of another length -> every request of that unit is one item from now on;
+//   - no answer -> the first item is asked alone at once, and its answer (or none) is the unit's. It answers: every
+//     request of that unit is one item from now on. It does not either (the unit is away - a cable, a restart): one
+//     item a request until it answers, then merged again - unless the merged request had not been answered since the
+//     last time (then for good: a device that drops long requests is not asked them again and again);
+//   - the connection closed or broken -> as no answer, without the first item (the connection is made anew);
+//   in each case it is said, and the round is done again with the new plan (round_complete).
+// What an answer was:
 //   Modbus TCP:
 //   - an exception 01 .. 06 (and any other but 0A / 0B) -> Refused: the tag greyed, said once per item;
 //   - 0x0A "gateway path unavailable" / 0x0B "target device failed to respond" -> Refused for the UNIT (decided in
@@ -70,6 +85,7 @@
 #include <cmath>
 #include <cstring>
 #include <deque>
+#include <map>
 #include <set>
 #include <utility>
 
@@ -124,16 +140,35 @@ private:
         int      read_refused = -1;    // the exception the unit answers a read with, -1: it is read (said once: refused())
         int      write_refused = -1;   // the same for a write
         int      regs() const { return (dtype == DType::U32 || dtype == DType::S32 || dtype == DType::Float) ? 2 : 1; }
+        bool     alone = false;        // read_max: this item is not merged (a request of several with it was refused)
+    };
+    // A request of a round: one item, or (read_max) several of one unit and area whose addresses touch
+    struct Block {
+        uint8_t  unit = 1;
+        Area     area = Area::Holding;
+        uint16_t first = 0;            // the first register / bit
+        int      count = 1;            // registers / bits
+        std::vector<size_t> items;     // indexes into items_
     };
 
     // ---- FlowDriver
     std::string describe() const override { return stream_->describe(); }
     Answer open() override { late_tids_.clear(); return stream_->open() ? Answer::ok() : failed(); }
     void   close() override { stream_->close(); late_tids_.clear(); }
-    size_t read_requests() const override { return reads_.size(); }
-    int    read_unit(size_t q) const override { return items_[reads_[q]].unit; }
+    void   begin_round() override { incomplete_ = false; if(plan_dirty_) plan(); }
+    bool   round_complete() const override { return !incomplete_; }
+    size_t read_requests() const override { return blocks_.size(); }
+    int    read_unit(size_t q) const override { return blocks_[q].unit; }
     int    write_unit(size_t row) const override { return items_[written_[row]].unit; }
-    Answer read(size_t q) override { return read_item(items_[reads_[q]]); }
+    Answer read(size_t q) override
+    {
+        Block& b = blocks_[q];
+        const Answer a = b.items.size() == 1 ? read_item(items_[b.items[0]]) : read_block(b);
+        // a unit that was away when its merged request went answers again: merged again (block_unanswered)
+        if((a.kind == Outcome::Ok || (a.kind == Outcome::Refused && a.unit < 0)) && b.items.size() == 1)
+            if(auto m = merge_off_.find(b.unit); m != merge_off_.end() && m->second == 1) { merge_off_.erase(m); retried_.insert(b.unit); plan_dirty_ = true; }
+        return a;
+    }
     void   unit_answering(int unit, bool answering) override
     {
         // (it answers again: the next read of each row gives it its value - Tag::set_number_from_device)
@@ -190,6 +225,10 @@ private:
     }
     // out: the value read is given back, not to the tag (FlowDriver::read_modify: an inc / dec / toggle)
     Answer read_item(Item& it, double* out = nullptr);
+    Answer read_block(Block& b);
+    Answer block_unanswered(Block& b, const Answer& a);
+    void   plan();                    // blocks_ from reads_, read_max_, Item::alone and merge_off_
+    void   replan(const char* why, const Block& b);
     Answer write_item(Item& it, double value);
     static double decode(const Item& it, const uint8_t* b);
     // The bytes of the tag's value `value` for the row (scale / offset applied here), or why the address does not
@@ -206,7 +245,12 @@ private:
     uint8_t     unit_ = 1;
     uint32_t    timeout_ms_ = 1000;
     std::vector<Item> items_;
-    std::vector<size_t> reads_;       // the requests of a round: the items that are read, in the order of the map
+    std::vector<size_t> reads_;       // the items that are read, in the order of the map
+    std::vector<Block> blocks_;       // the requests of a round (read_max 1: one per item of reads_, in that order)
+    int         read_max_ = 1;        // "read_max": registers a request may ask for (1: one item a request)
+    bool        plan_dirty_ = false, incomplete_ = false;
+    std::map<int, int> merge_off_;    // unit -> its requests are one item each: 1 until it answers (it was away), 2 for good
+    std::set<int> retried_;           // units merged again after being away, whose merged request was not answered since
     std::vector<size_t> written_;     // the rows of FlowDriver's write queue: the items that are written
     struct Range { Area area; uint32_t from, to; };
     std::vector<Range> write_ranges_;
@@ -259,6 +303,7 @@ ModbusDriver::ModbusDriver(const json& cfg, Framing framing) : framing_(framing)
     fc.timeout_ms = timeout_ms_ = static_cast<uint32_t>(driver_number(cfg, type(), "timeout_ms", framing == Framing::Tcp ? 1000 : 500));
     fc.reconnect_ms = static_cast<uint32_t>(driver_number(cfg, type(), "reconnect_ms", 500));       // (doubled up to 5 s)
     fc.send_wait_ms = static_cast<uint32_t>(driver_number(cfg, type(), "send_wait_ms", 0));         // (#579: 0 = none)
+    read_max_ = static_cast<int>(driver_number(cfg, type(), "read_max", 1));
     fc.reconnect_max_ms = 5000;
     fc.shared_line = framing != Framing::Tcp;         // (units on one line: a serial port, or its frames through a gateway)
     flow_config(fc);
@@ -347,7 +392,68 @@ ModbusDriver::ModbusDriver(const json& cfg, Framing framing) : framing_(framing)
     std::set<int> units;
     for(const Item& it : items_) units.insert(it.unit);
     tcp_units_ = framing == Framing::Tcp && units.size() > 1;
+    plan();
     ok_ = true;
+}
+
+void ModbusDriver::plan()
+{
+    plan_dirty_ = false;
+    blocks_.clear();
+    const auto bits_of = [](Area a) { return a == Area::Coil || a == Area::Discrete; };
+    const auto single = [&](size_t i) {
+        const Item& it = items_[i];
+        Block b;
+        b.unit = it.unit; b.area = it.area; b.first = it.addr; b.count = bits_of(it.area) ? 1 : it.regs(); b.items = { i };
+        return b;
+    };
+    if(read_max_ <= 1) { for(size_t i : reads_) blocks_.push_back(single(i)); return; }
+    // the items that may share a request, by unit and area, in the order of their addresses
+    std::map<std::pair<int, int>, std::vector<size_t>> groups;
+    std::vector<size_t> place(items_.size(), 0);                 // (an item's place in the map: the blocks keep that order)
+    for(size_t k = 0; k < reads_.size(); k++) place[reads_[k]] = k;
+    std::vector<std::pair<size_t, Block>> out;                   // (the first place of its items, the block)
+    for(size_t i : reads_) {
+        const Item& it = items_[i];
+        if(it.alone || merge_off_.count(it.unit)) out.push_back({ place[i], single(i) });
+        else groups[{ it.unit, static_cast<int>(it.area) }].push_back(i);
+    }
+    for(auto& g : groups) {
+        auto& v = g.second;
+        std::stable_sort(v.begin(), v.end(), [&](size_t a, size_t b) { return items_[a].addr < items_[b].addr; });
+        const bool bits = bits_of(items_[v[0]].area);
+        const int most = bits ? std::min(2000, read_max_ * 16) : std::min(125, read_max_);
+        Block cur;
+        size_t first_place = 0;
+        int end = -1;                                            // (the last register / bit of cur)
+        for(size_t i : v) {
+            const Item& it = items_[i];
+            const int a = it.addr, e = a + (bits ? 1 : it.regs()) - 1;
+            if(!cur.items.empty() && a <= end + 1 && std::max(end, e) - cur.first + 1 <= most) {
+                end = std::max(end, e);
+                cur.count = end - cur.first + 1;
+                cur.items.push_back(i);
+                first_place = std::min(first_place, place[i]);
+                continue;
+            }
+            if(!cur.items.empty()) out.push_back({ first_place, cur });
+            cur = single(i);
+            end = e;
+            first_place = place[i];
+        }
+        if(!cur.items.empty()) out.push_back({ first_place, cur });
+    }
+    std::stable_sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    for(auto& o : out) blocks_.push_back(std::move(o.second));
+}
+
+void ModbusDriver::replan(const char* why, const Block& b)
+{
+    const char* area = b.area == Area::Coil ? "coil" : b.area == Area::Discrete ? "discrete" : b.area == Area::Holding ? "holding" : "input";
+    HML_INFO("%s: unit %d: a read of %d %s from %s:%d %s", type(), b.unit, b.count, b.area == Area::Coil || b.area == Area::Discrete ? "bits" : "registers",
+             area, static_cast<int>(b.first), why);
+    plan_dirty_ = true;
+    incomplete_ = true;                  // (not an error: the round is done again with the new plan - round_complete)
 }
 
 // ---------------------------------------------------------------- frames
@@ -589,6 +695,75 @@ Answer ModbusDriver::read_item(Item& it, double* out)
     if(write_pending(*it.tag)) return Answer::ok();
     it.tag->set_number_from_device(v, this);
     return Answer::ok();
+}
+
+Answer ModbusDriver::read_block(Block& b)
+{
+    // (a request of the old plan, of a unit that asks for one item a request since a moment ago: not sent - the round is
+    // done again with the new plan; 30 merged requests to a unit that drops them were 30 timeouts in one round)
+    if(merge_off_.count(b.unit)) { incomplete_ = true; return Answer::ok(); }
+    uint8_t pdu[5], resp[260];
+    const bool bits = b.area == Area::Coil || b.area == Area::Discrete;
+    pdu[0] = b.area == Area::Coil ? 0x01 : b.area == Area::Discrete ? 0x02 : b.area == Area::Holding ? 0x03 : 0x04;
+    pdu[1] = static_cast<uint8_t>(b.first >> 8); pdu[2] = static_cast<uint8_t>(b.first & 0xFF);
+    pdu[3] = static_cast<uint8_t>(b.count >> 8); pdu[4] = static_cast<uint8_t>(b.count & 0xFF);
+    int n = 0;
+    const Answer a = transact(b.unit, pdu, 5, resp, sizeof(resp), n);
+    if(a.kind == Outcome::NoAnswer || a.kind == Outcome::Broken) return block_unanswered(b, a);
+    if(a.kind != Outcome::Ok) return a;
+    retried_.erase(b.unit);                                    // (it answered the merged request)
+    if(resp[0] & 0x80) {
+        const uint8_t code = n > 1 ? resp[1] : 0;
+        if(gateway_silent(code)) return { Outcome::Refused, vformat("unit %d: %s", b.unit, exception_text(code)), b.unit };
+        if(code >= 1 && code <= 3) {                           // (the request: which item - read them one by one)
+            for(size_t i : b.items) items_[i].alone = true;
+            replan(vformat("was refused (%s): these items are read one by one from now on", exception_text(code)).c_str(), b);
+            return Answer::ok();
+        }
+        for(size_t i : b.items) { refused(items_[i], false, code); items_[i].tag->set_device_refused(true); }
+        return Answer::refused(vformat("exception %d", code));
+    }
+    const int bytes = bits ? (b.count + 7) / 8 : b.count * 2;
+    if(n != 2 + bytes || resp[1] != bytes) {
+        merge_off_[b.unit] = 2;
+        replan("was answered with another length: every read of this unit asks for one item from now on", b);
+        return Answer::ok();
+    }
+    for(size_t i : b.items) {
+        Item& it = items_[i];
+        const int at = it.addr - b.first;
+        double v = 0;
+        if(bits) v = (resp[2 + at / 8] >> (at % 8)) & 1 ? 1 : 0;
+        else v = decode(it, resp + 2 + at * 2) * it.scale + it.offset;
+        refused(it, false, -1);
+        if(write_pending(*it.tag)) continue;                   // (as read_item: a write of it is newer than this read)
+        it.tag->set_number_from_device(v, this);
+    }
+    return Answer::ok();
+}
+
+// A request of several items got no answer: the unit may not take long requests (a timeout, a gateway that drops
+// them) - or be off. Its requests are one item each from now on, and its first item is asked alone at once: what that
+// gets is the unit's answer (a late answer to the long request is dropped: TCP by its transaction id; RTU / ASCII: the
+// line is cleared before a request, and an answer that still comes begins with the same address).
+Answer ModbusDriver::block_unanswered(Block& b, const Answer& got)
+{
+    const bool again = retried_.count(b.unit) > 0;            // (merged again after being away, and not answered since)
+    retried_.erase(b.unit);
+    Answer a = got;
+    if(got.kind == Outcome::NoAnswer) {
+        if(flow().send_wait_ms) sleep_ms(flow().send_wait_ms);
+        size_t first = b.items[0];
+        for(size_t i : b.items) if(items_[i].addr < items_[first].addr) first = i;
+        a = read_item(items_[first]);
+    }
+    const bool answered = a.kind == Outcome::Ok || (a.kind == Outcome::Refused && a.unit < 0);
+    const bool for_good = answered || again;                   // (it answers one item: the long request is what it does not take)
+    merge_off_[b.unit] = for_good ? 2 : 1;
+    const std::string why = std::string(got.kind == Outcome::NoAnswer ? "got no answer" : "lost the connection") +
+        (for_good ? ": every read of this unit asks for one item from now on" : ": every read of this unit asks for one item until it answers");
+    replan(why.c_str(), b);
+    return a;
 }
 
 Answer ModbusDriver::write_item(Item& it, double value)

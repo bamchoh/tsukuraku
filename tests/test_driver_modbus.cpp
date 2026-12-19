@@ -1457,7 +1457,7 @@ struct TwentyInARow {
     Runtime rt;
     FakeModbusServer srv;
     BlockLog log;
-    explicit TwentyInARow(int most, int over, int timeout_ms = 300)
+    explicit TwentyInARow(int most, int over, int timeout_ms = 300, int read_max = 1)
     {
         srv.most = most;
         srv.over = over;
@@ -1467,6 +1467,7 @@ struct TwentyInARow {
         for(int i = 0; i < 20; i++) { rt.tag("t" + std::to_string(i), TagType::Int, -1); map.push_back({ { "tag", "t" + std::to_string(i) }, { "area", "holding" }, { "addr", i } }); }
         json cfg = modbus_cfg(srv, map);
         cfg["timeout_ms"] = timeout_ms;
+        if(read_max != 1) cfg["read_max"] = read_max;
         REQUIRE(start_modbus(rt, cfg) == 1);
     }
     bool all_read() { for(int i = 0; i < 20; i++) if(tagv(("t" + std::to_string(i)).c_str()) != 300 + i) return false; return true; }
@@ -1507,6 +1508,81 @@ TEST_CASE("modbus: a unit that stops answering - the connection is dropped and m
     REQUIRE(wait_for([] { return tagv("online") == 1 && tagv("t5") == 555; }, 8000));
     CHECK(wait_for([&] { return all_qty(u.later(), 1, 1); }, 3000));
     for(int i = 0; i < 20; i++) if(i != 5) { CAPTURE(i); CHECK(tagv(("t" + std::to_string(i)).c_str()) == 300 + i); }
+}
+
+TEST_CASE("modbus: \"read_max\" - items whose addresses touch share a request of at most read_max registers; a gap is never read")
+{
+    Runtime rt;
+    FakeModbusServer srv;
+    {
+        auto g = srv.lock();
+        for(size_t i = 0; i < srv.holding.size(); i++) srv.holding[i] = static_cast<uint16_t>(100 + i);
+        srv.holding[20] = 0x4148; srv.holding[21] = 0x0000;          // 12.5 as a float
+        srv.coils[3] = true; srv.coils[9] = true; srv.coils[20] = true;
+        srv.input[7] = 77; srv.input[8] = 88;
+    }
+    rt.tag("online", TagType::Bool);
+    json map = json::array();
+    for(int i = 19; i >= 0; i--) { rt.tag("h" + std::to_string(i), TagType::Int); map.push_back({ { "tag", "h" + std::to_string(i) }, { "area", "holding" }, { "addr", i } }); }
+    rt.tag("f", TagType::Float); map.push_back({ { "tag", "f" }, { "area", "holding" }, { "addr", 20 }, { "dtype", "float" } });
+    rt.tag("far", TagType::Int); map.push_back({ { "tag", "far" }, { "area", "holding" }, { "addr", 50 } });          // (22 .. 49: not in the map)
+    rt.tag("twin", TagType::Int); map.push_back({ { "tag", "twin" }, { "area", "holding" }, { "addr", 5 } });         // (the same register as h5)
+    for(int i = 0; i < 10; i++) { rt.tag("c" + std::to_string(i), TagType::Bool); map.push_back({ { "tag", "c" + std::to_string(i) }, { "area", "coil" }, { "addr", i } }); }
+    rt.tag("c20", TagType::Bool); map.push_back({ { "tag", "c20" }, { "area", "coil" }, { "addr", 20 } });
+    rt.tag("i7", TagType::Int); map.push_back({ { "tag", "i7" }, { "area", "input" }, { "addr", 7 } });
+    rt.tag("i8", TagType::Int); map.push_back({ { "tag", "i8" }, { "area", "input" }, { "addr", 8 } });
+    json cfg = modbus_cfg(srv, map);
+    cfg["read_max"] = 10;
+    REQUIRE(start_modbus(rt, cfg) == 1);
+    REQUIRE(wait_for([] { return tagv("far") == 150 && tagv("c20") == 1 && tagv("i8") == 88 && tagv("h0") == 100; }));
+    for(int i = 0; i < 20; i++) { CAPTURE(i); CHECK(tagv(("h" + std::to_string(i)).c_str()) == 100 + i); }
+    CHECK(tagv("twin") == 105);
+    CHECK(tagv("f") == doctest::Approx(12.5));
+    for(int i = 0; i < 10; i++) { CAPTURE(i); CHECK(tagv(("c" + std::to_string(i)).c_str()) == (i == 3 || i == 9 ? 1 : 0)); }
+    CHECK(tagv("i7") == 77);
+
+    // a round: 7 requests in the order of the map (the first item of each)
+    const std::vector<Asked> round = one_round(srv, { 3, 10, 10 });
+    const std::vector<Asked> want = { { 3, 10, 10 }, { 3, 0, 10 }, { 3, 20, 2 }, { 3, 50, 1 }, { 1, 0, 10 }, { 1, 20, 1 }, { 4, 7, 2 } };
+    CHECK(round == want);
+    { auto g = srv.lock(); for(uint16_t a = 22; a < 50; a++) { CAPTURE(a); CHECK(srv.polled_holding.count(a) == 0); } }
+    { auto g = srv.lock(); srv.holding[17] = 4242; srv.coils[4] = true; }
+    CHECK(wait_for([] { return tagv("h17") == 4242 && tagv("c4") == 1; }));
+    CHECK(srv.connections == 1);
+}
+
+TEST_CASE("modbus: \"read_max\" - a unit that refuses, ignores, closes the connection on or answers short a longer request is read item by item, said in the log" * doctest::test_suite("safety"))
+{
+    for(int over : { 0, 1, 2, 3 }) {                             // exception 3, no answer, the connection closed, a short answer
+        CAPTURE(over);
+        TwentyInARow u(4, over, 300, 10);
+        REQUIRE(wait_for([&] { return u.all_read() && tagv("online") == 1; }, 5000));
+        CHECK(wait_for([&] { return all_qty(u.later(), 1, 4); }, 3000));      // (nothing longer than the unit takes)
+        CHECK(all_qty(u.later(), 1, 1));
+        { auto g = u.srv.lock(); u.srv.holding[13] = 1313; }
+        CHECK(wait_for([] { return tagv("t13") == 1313; }));
+        CHECK(tagv("online") == 1);
+        CHECK(u.log.count("a read of 10 registers from holding:") >= 1);
+        CHECK(u.log.count("the unit refuses") == 0);
+        if(over == 2) CHECK(u.srv.connections <= 3);             // (closed on: once, merged again once it answered, then for good)
+        else { CHECK(u.srv.connections == 1); CHECK(u.log.count("reconnecting") == 0); }
+    }
+}
+
+TEST_CASE("modbus: \"read_max\" - a unit that goes away and comes back is read with merged requests again, each time")
+{
+    TwentyInARow u(0, 0, 150, 10);
+    REQUIRE(wait_for([&] { return u.all_read() && tagv("online") == 1; }, 3000));
+    CHECK(all_qty(u.later(), 10, 10));
+    for(int time = 0; time < 2; time++) {
+        CAPTURE(time);
+        u.srv.mute = true;
+        REQUIRE(wait_for([] { return tagv("online") == 0; }, 3000));
+        { auto g = u.srv.lock(); u.srv.holding[5] = static_cast<uint16_t>(500 + time); }
+        u.srv.mute = false;
+        REQUIRE(wait_for([&] { return tagv("online") == 1 && tagv("t5") == 500 + time; }, 8000));
+        CHECK(wait_for([&] { return all_qty(u.later(), 10, 10); }, 3000));
+    }
 }
 
 TEST_CASE("modbus: a round of reading that takes longer than poll_ms is said once, with the numbers (review 5 PCP3)")

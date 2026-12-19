@@ -472,6 +472,44 @@ TEST_CASE("modbus_rtu / modbus_ascii: every item is read with a request of its o
     }
 }
 
+TEST_CASE("modbus_rtu / modbus_ascii: \"read_max\" - a unit off when the line starts is read with merged requests once it answers; a unit that does not answer a longer request is read item by item" * doctest::test_suite("safety"))
+{
+    for(int most : { 0, 1 }) {
+        for(const char* type : { "modbus_rtu", "modbus_ascii" }) {
+            CAPTURE(most); CAPTURE(type);
+            Runtime rt;
+            FakeLine line(std::string(type) == "modbus_ascii");
+            line.s.most = most;
+            line.s.unit2_off = true;
+            rt.tag("online", TagType::Bool);
+            json map = json::array();
+            {
+                std::lock_guard<std::mutex> lock(line.s.mu);
+                for(int i = 0; i < 6; i++) { line.s.holding[1][static_cast<size_t>(i)] = static_cast<uint16_t>(60 + i); line.s.holding[2][static_cast<size_t>(i)] = static_cast<uint16_t>(80 + i); }
+            }
+            for(int i = 0; i < 6; i++) { rt.tag("r" + std::to_string(i), TagType::Int, -1); map.push_back({ { "tag", "r" + std::to_string(i) }, { "area", "holding" }, { "addr", i } }); }
+            for(int i = 0; i < 6; i++) { rt.tag("u" + std::to_string(i), TagType::Int, -1); map.push_back({ { "tag", "u" + std::to_string(i) }, { "area", "holding" }, { "addr", i }, { "unit_id", 2 } }); }
+            json cfg = line_cfg(type, line.port(), map);
+            cfg["read_max"] = 6;
+            REQUIRE(start(rt, cfg) == 1);
+            REQUIRE(wait_for([] { for(int i = 0; i < 6; i++) if(tagv(("r" + std::to_string(i)).c_str()) != 60 + i) return false; return tagv("online") == 1; }));
+            line.s.unit2_off = false;
+            REQUIRE(wait_for([] { for(int i = 0; i < 6; i++) if(tagv(("u" + std::to_string(i)).c_str()) != 80 + i) return false; return true; }, 3000));
+            sleep_ms(200);                                        // (the plan settles)
+            int r1, r2;
+            { std::lock_guard<std::mutex> lock(line.s.mu); r1 = line.s.requests_to[1]; r2 = line.s.requests_to[2]; line.s.holding[2][3] = 333; }
+            REQUIRE(wait_for([] { return tagv("u3") == 333; }));
+            sleep_ms(300);
+            int d1, d2;
+            { std::lock_guard<std::mutex> lock(line.s.mu); d1 = line.s.requests_to[1] - r1; d2 = line.s.requests_to[2] - r2; }
+            CHECK(d1 > 0);
+            if(most == 0) { CHECK(line.s.longest == 6); CHECK(d2 <= d1 + 1); }   // (one request a round for each unit)
+            else CHECK(d2 * 2 >= d1);                             // (item by item, as unit 1: about as many requests)
+            CHECK(tagv("online") == 1);
+        }
+    }
+}
+
 // A line whose driver is in the registry write_tag and comm_watch ask (drivers()), with "a" on unit 1 and "b" on unit 2
 // (b_only: "b" is a "wo" row - unit 2 is only written, never read; the tags get their drivers as Project::load gives them;
 // with_hb: "hb" is a "wo" row on unit 2 too, written as the heartbeat writes - straight to the driver, no write_route)

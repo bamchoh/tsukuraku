@@ -171,7 +171,9 @@ yourself, read the same things from it: L5X `<Tag Name DataType Dimensions Exter
   really that old; the badge says "line unit 2: values old ..."). Modbus TCP drops an answer that comes
   after `timeout_ms` by its transaction id; RTU / ASCII have none - for a unit that answers late, make `timeout_ms` longer.
   Each row is read with a request of its own (a round is as many requests as rows): when a round takes longer than `poll_ms` the log says so - then
-  map fewer rows or make `poll_ms` longer.
+  set `"read_max"` (e.g. 32: rows whose addresses touch share one request of up to that many registers; a unit that
+  does not take long requests goes back to one row a request by itself), map fewer rows or make `poll_ms` longer.
+  Leave `read_max` out (1) unless the user asks for faster reading or a round is too long.
 - **SLMP (Mitsubishi MELSEC)**: as written in GX Works: `D100` `M0` `X1F` `Y20` `W1A` `ZR100` (X Y B W SB SW DX DY ZR are hexadecimal). `D10.3` is a bit of a word (read-only).
 - **FINS (Omron)**: `D100` `CIO10` `W0.00` `H5` `A0` `E0_100` `T1` `C1` (`.00` to `.15` are bits). BCD values are `bcd16` / `bcd32`.
 - **S7 (Siemens)**: as written in STEP 7 / TIA Portal, with the absolute address (not the symbolic name `"Data".speed`: if the table has only names, ask for the
