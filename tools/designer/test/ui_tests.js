@@ -1633,13 +1633,13 @@
 
   await test('Try values follows a change of the language', async () => {
     Panels.showView('screen');
-    const sel = document.getElementById('lang-sel') || [...document.querySelectorAll('select')].find(x => [...x.options].some(o => o.value === 'en') && [...x.options].some(o => o.value === 'ja'));
-    const was = sel.value;
+    const sel = document.getElementById('sel-lang'), was = I18N.lang;
     App.trialPanel(); await frame();
     try {
       sel.value = 'en'; sel.dispatchEvent(new Event('change')); await frame();
       eq(document.querySelector('#trial .trial-head b').textContent, 'Try values', 'in English');
-    } finally { sel.value = was; sel.dispatchEvent(new Event('change')); await frame(); App.trialPanel(); await frame(); }
+    } finally { sel.value = was; sel.dispatchEvent(new Event('change')); App.doRefresh(); await frame(); await frame(); App.trialPanel(); await frame(); }
+    eq(I18N.lang, was, 'the language back');
   });
 
   await test('trend: in the palette, group chosen from the data log, preview with the legend', async () => {
