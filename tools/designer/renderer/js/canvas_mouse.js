@@ -102,8 +102,10 @@ Object.assign(Canvas, {
       this.drag = { mode: 'vertex', path, w, i, p0: h.points[n].slice(), o: this.pointsOrigin(h.el), sx: e.clientX, sy: e.clientY, pushed: false, moved: false };
       return;
     }
-    const path = this.widgetAt(e.target);
+    let path = this.widgetAt(e.target);
     if (!path) return;
+    // under the click a widget the device does not show now (drawn as a dotted box): that one (it could not be clicked)
+    if (!e.target.classList.contains('hd-rs')) { const hid = this.hiddenAt(e.clientX, e.clientY, path); if (hid) path = hid; }
     // Ctrl + click on a side of the selected line / polygon: a point there (else Ctrl + click selects several)
     if ((e.ctrlKey || e.metaKey) && this.handleFor && this.handleFor.points && U.samePath(M.st.sel, path)) {
       const s = this.sideAt(e);
@@ -267,6 +269,16 @@ Object.assign(Canvas, {
       if (dir.includes('s')) { let b = gs(d.y0 + d.h0 + dy); const c = near(b + by, 1); if (c) { b += c; d.guide.gy = b + by; } d.w.h = Math.max(4, b - d.y0); }
       if (dir.includes('w')) { let nx = gs(d.x0 + dx); const c = near(nx + bx, 0); if (c) { nx += c; d.guide.gx = nx + bx; } nx = Math.min(nx, d.x0 + d.w0 - 4); d.w.w = d.x0 + d.w0 - nx; d.w.x = nx; }
       if (dir.includes('n')) { let ny = gs(d.y0 + dy); const c = near(ny + by, 1); if (c) { ny += c; d.guide.gy = ny + by; } ny = Math.min(ny, d.y0 + d.h0 - 4); d.w.h = d.y0 + d.h0 - ny; d.w.y = ny; }
+      // A widget placed from the right / bottom / middle of its parent: x / y are from there, so a bigger w alone moved
+      // its left edge (the handle held stayed put and the other edge went). The edge held follows the mouse: x / y move
+      // by the growth (by half of it from the middle).
+      if (!free) {
+        const al = String(d.w.align || '');
+        const hx = /right/.test(al) ? 1 : /^(top_mid|bottom_mid|center)$/.test(al) ? 0.5 : 0;
+        const vy = /^bottom/.test(al) ? 1 : /^(left_mid|right_mid|center)$/.test(al) ? 0.5 : 0;
+        if (dir.includes('e') && hx) d.w.x = d.x0 + Math.round((d.w.w - d.w0) * hx);
+        if (dir.includes('s') && vy) d.w.y = d.y0 + Math.round((d.w.h - d.h0) * vy);
+      }
     }
     M.st.dirty = true;
     if (!d.raf) d.raf = requestAnimationFrame(() => {
