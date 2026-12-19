@@ -58,8 +58,10 @@ const Tree = {
         Tree.dragPaths = null; Tree.mark(null);
         if (!z || !paths) return;
         e.preventDefault();
-        if (z === 'into') M.moveWidgets(paths, path);
-        else M.moveWidgets(paths, path.slice(0, -1), path[path.length - 1] + (z === 'after' ? 1 : 0));
+        // (into another container: each stays where it is drawn - out of a group they jumped by the group's place)
+        const dest = z === 'into' ? path : path.slice(0, -1), places = paths.map(p => App.drawnIn(p, dest));
+        if (z === 'into') M.moveWidgets(paths, path, undefined, places);
+        else M.moveWidgets(paths, dest, path[path.length - 1] + (z === 'after' ? 1 : 0), places);
       },
       oncontextmenu: e => { e.preventDefault(); e.stopPropagation(); App.widgetMenu(e, path); },
       onclick: e => {

@@ -668,7 +668,9 @@ const M = {
   },
   // Move widgets (of one parent) so that they become children of the widget at destPath, at
   // index (undefined = at the end). False when that is not possible (into itself, not a container).
-  moveWidgets(paths, destPath, index) {
+  // places: for each of paths, { x, y } where it is drawn in the destination (a move between containers keeps it there;
+  // one placed by align, or into a flex panel, is not given x / y)
+  moveWidgets(paths, destPath, index, places) {
     if (!paths || !paths.length) return false;
     const src = this.get(paths[0].slice(0, -1)), dest = this.get(destPath);
     if (!src || !dest || !(this.isContainer(dest) || !destPath.length)) return false;
@@ -681,6 +683,10 @@ const M = {
       let at = index === undefined ? dest.children.length : Math.max(0, Math.min(index, dest.children.length));
       if (src === dest) at -= idx.filter(i => i < at).length;
       for (const i of idx.slice().reverse()) src.children.splice(i, 1);
+      if (places && src !== dest && !dest.flex) paths.forEach((p, k) => {
+        const w = src === dest ? null : moved[idx.indexOf(p[p.length - 1])], q = places[k];
+        if (w && q && (w.align === undefined || w.align === 'top_left')) { w.x = Math.round(q.x); w.y = Math.round(q.y); }
+      });
       dest.children.splice(at, 0, ...moved);
       const dp = this.pathOf(dest);
       this.st.sel = dp.concat(at); this.st.more = moved.slice(1).map((w, k) => dp.concat(at + 1 + k));
