@@ -352,7 +352,7 @@ const M = {
       const parent = this.parent(sels[0]);
       for (const i of sels.map(p => p[p.length - 1]).sort((a, b) => b - a)) parent.children.splice(i, 1);
       this.st.sel = sels[0].slice(0, -1); this.st.more = [];
-      this.tidyGroups();
+      this.tidyGroups([parent]);
     });
   },
   // off: how far the copies are put from the originals (the grid of the canvas when it is on; 10 px else)
@@ -626,26 +626,33 @@ const M = {
   // ---- moving widgets in the tree ----------------------------------------------
   // A group (made by "Group into a panel") that has nothing left to group: emptied, it goes (it stayed, an invisible
   // panel that took the clicks meant for what is under it); with one widget left, the widget takes its place where it
-  // is seen. Run inside the mutate of what took widgets out; the selection follows the widgets it named.
-  tidyGroups() {
-    const scr = this.screen(); if (!scr) return;
+  // is seen. Only the containers the operation took widgets out of (`from`, objects), and their groups up the tree;
+  // only a group as "Group into a panel" made it - one given a name, a look, a bind, an event or a layout of its own
+  // is the user's panel and stays, as does one whose widget is placed by % or align. Run inside the mutate of what
+  // took widgets out; the selection follows the widgets it named.
+  tidyGroups(from) {
+    const scr = this.screen(); if (!scr || !from || !from.length) return;
+    const made = new Set(['type', 'x', 'y', 'w', 'h', 'scrollable', 'style', 'children', 'designer']);
+    const plain = c => c && c !== scr && c.type === 'panel' && this.flag(c, 'group') && Array.isArray(c.children)
+      && Object.keys(c).every(k => made.has(k)) && Object.keys(c.designer).every(k => k === 'group')
+      && JSON.stringify(c.style || {}) === JSON.stringify({ bg_opa: 0, border_width: 0, pad: 0, radius: 0 })
+      && typeof c.x === 'number' && typeof c.y === 'number';
+    const byPx = k => (k.align === undefined || k.align === 'top_left') && ['x', 'y', 'w', 'h'].every(q => k[q] === undefined || typeof k[q] === 'number');
     const sels = this.selection(), objs = sels.length ? sels.map(p => this.get(p)) : this.st.sel && this.st.sel.length ? [this.get(this.st.sel)] : [];
-    const instead = new Map();
-    const walk = w => {
-      const ch = w.children; if (!Array.isArray(ch)) return;
-      for (let i = ch.length - 1; i >= 0; i--) {
-        const c = ch[i];
-        walk(c);
-        if (!this.flag(c, 'group') || !Array.isArray(c.children) || (c.align !== undefined && c.align !== 'top_left') || w.flex) continue;
-        if (!c.children.length) { ch.splice(i, 1); instead.set(c, w); continue; }
-        const k = c.children[0];
-        if (c.children.length === 1 && (k.align === undefined || k.align === 'top_left')) {
-          k.x = U.num(k.x, 0) + U.num(c.x, 0); k.y = U.num(k.y, 0) + U.num(c.y, 0);
-          ch.splice(i, 1, k); instead.set(c, k);
-        }
+    const instead = new Map(), todo = from.slice();
+    while (todo.length) {
+      const c = todo.shift();
+      if (!plain(c)) continue;
+      const cp = this.pathOf(c); if (!cp) continue;
+      const par = cp.length > 1 ? this.get(cp.slice(0, -1)) : scr, i = cp[cp.length - 1];
+      if (!par || par.flex) continue;
+      if (!c.children.length) { par.children.splice(i, 1); instead.set(c, par); todo.push(par); continue; }
+      const k = c.children[0];
+      if (c.children.length === 1 && byPx(k)) {
+        k.x = U.num(k.x, 0) + c.x; k.y = U.num(k.y, 0) + c.y;
+        par.children.splice(i, 1, k); instead.set(c, k);
       }
-    };
-    walk(scr);
+    }
     if (!instead.size) return;
     const now = o => { while (instead.has(o)) o = instead.get(o); return o === scr ? [] : this.pathOf(o); };
     const ps = objs.map(now).filter(p => p);
@@ -677,7 +684,7 @@ const M = {
       dest.children.splice(at, 0, ...moved);
       const dp = this.pathOf(dest);
       this.st.sel = dp.concat(at); this.st.more = moved.slice(1).map((w, k) => dp.concat(at + 1 + k));
-      this.tidyGroups();
+      if (src !== dest) this.tidyGroups([src]);
     });
     return true;
   },
@@ -770,7 +777,7 @@ const M = {
       const parent = this.parent(path);
       parent.children.splice(path[path.length - 1], 1);
       this.st.sel = path.slice(0, -1);
-      this.tidyGroups();
+      this.tidyGroups([parent]);
     });
   },
 
@@ -820,7 +827,7 @@ const M = {
     else { w.x = Math.round(x); w.y = Math.round(y); if (!w.x) delete w.x; if (!w.y) delete w.y; }
     this.st.sel = this.pathOf(w) || [];
     this.st.more = [];
-    this.tidyGroups();
+    this.tidyGroups([parent]);
     this.st.dirty = true;
     return true;
   },
@@ -928,7 +935,7 @@ const M = {
         place(w, target);
         target.children.push(w);
         this.st.sel = path.slice(0, -1).concat(idx - 1, target.children.length - 1);
-        this.tidyGroups();
+        this.tidyGroups([parent]);
       });
     } else {
       if (path.length < 2) return;
@@ -938,7 +945,7 @@ const M = {
         place(w, gp);
         gp.children.splice(pidx + 1, 0, w);
         this.st.sel = path.slice(0, -2).concat(pidx + 1);
-        this.tidyGroups();
+        this.tidyGroups([parent]);
       });
     }
   },
