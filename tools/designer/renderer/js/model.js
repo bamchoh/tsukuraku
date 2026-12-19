@@ -176,7 +176,11 @@ const M = {
   scriptNames() { return ((this.st.project && this.st.project.scripts) || []).map(s => s && s.name).filter(Boolean); },
   tagNames() { return ((this.st.project && this.st.project.tags) || []).map(t => t.name).filter(Boolean); },
   // A first "set" action: a bool tag gets true, any other tag 0 (true into a float tag was 1 by surprise)
-  firstSetAction() {
+  // A new action: "set" with no tag yet - the one to write is the user's to choose. (It took the first bool tag of the
+  // project, else the first tag: a new button on a tank screen wrote 0 to the measured level, unseen.)
+  // guess: a tag of the project all the same (a new schedule, valid at once, as before)
+  firstSetAction(guess) {
+    if (!guess) return { action: 'set', tag: '', value: true };
     const tags = ((this.st.project && this.st.project.tags) || []).filter(t => t && t.name);
     const t = tags.find(x => (x.type || '') === 'bool') || tags[0];
     return { action: 'set', tag: t ? t.name : '', value: !t || (t.type || '') === 'bool' ? true : 0 };
