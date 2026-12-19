@@ -79,9 +79,53 @@ Object.assign(Canvas, {
       M.st.sel = [scr.children.length - 1]; M.st.more = [];
     });
   },
+  // ---- Try values, "Operate" (App.trialPanel): the widgets act on the values tried, as on the device ----
+  // A button does its set / toggle / inc / dec actions (on_click, on_press); a switch, a checkbox or a checkable button
+  // flips its tag; a slider or an arc takes the value under the pointer, also while it is dragged. Nothing is edited.
+  operate: false,
+  operateDown(e) {
+    const path = this.widgetAt(e.target); if (!path || !path.length) return;
+    e.preventDefault(); e.stopPropagation();
+    const w = M.get(path); if (!w) return;
+    const T = this.trial, cur = n => this.tagInit(n), b = w.bind, tagOf = k => typeof b === 'string' ? b : b && typeof b === 'object' && b[k] !== undefined ? (typeof b[k] === 'string' ? b[k] : b[k].tag) : '';
+    const done = () => { if (App.trialRefill) App.trialRefill(); this.render(); };
+    if (['switch', 'checkbox'].includes(w.type) || (w.type === 'button' && w.checkable && tagOf('checked'))) {
+      const t = tagOf('checked'); if (t) { const v = cur(t); T[t] = !(v === true || v === 'true' || Number(v) === 1); }
+    }
+    if (!['slider', 'arc'].includes(w.type)) {
+      for (const ev of ['on_press', 'on_click']) {
+        const acts = Array.isArray(w[ev]) ? w[ev] : w[ev] && typeof w[ev] === 'object' ? [w[ev]] : [];
+        for (const a of acts) {
+          if (!a || !a.tag) continue;
+          const tt = ((M.st.project && M.st.project.tags) || []).find(x => x.name === a.tag);
+          if (a.action === 'set') T[a.tag] = tt && M.valueForTag ? M.valueForTag(tt, a.value) : a.value;
+          else if (a.action === 'toggle') T[a.tag] = !(cur(a.tag) === true || Number(cur(a.tag)) === 1);
+          else if (a.action === 'inc' || a.action === 'dec') T[a.tag] = (Number(cur(a.tag)) || 0) + (a.action === 'inc' ? 1 : -1) * U.num(a.by, 1);
+        }
+      }
+      done(); return;
+    }
+    {
+      const t = tagOf('value'); if (!t) return;
+      const el = this.root.querySelector('[data-path="' + U.pathStr(path) + '"]'); if (!el) return;
+      const cfg = b && typeof b === 'object' && typeof b.value === 'object' ? b.value : {}, mn = U.num(w.min, 0), mx = U.num(w.max, 100);
+      const at = ev => {
+        const r = el.getBoundingClientRect(), vert = this.vertical(w) && w.type === 'slider';
+        let k = vert ? (r.bottom - ev.clientY) / r.height : (ev.clientX - r.left) / r.width;
+        if (w.type === 'arc') { const a = Math.atan2(ev.clientY - (r.top + r.height / 2), ev.clientX - (r.left + r.width / 2)) * 180 / Math.PI; k = (((a - 135) % 360) + 360) % 360 / 270; }
+        k = Math.max(0, Math.min(1, k));
+        const v = Math.round(mn + k * (mx - mn));
+        T[t] = (v - U.num(cfg.offset, 0)) / (U.num(cfg.scale, 1) || 1); done();
+      };
+      at(e);
+      const mv = ev => at(ev), up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); };
+      document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
+    }
+  },
   onDown(e) {
     if (e.button !== 0) return;
     if (this.drawing) { this.drawDown(e); return; }
+    if (this.trial && this.operate) { this.operateDown(e); return; }
     const z = M.st.zoom;
     if (e.target.classList.contains('hd-rs')) {
       const path = U.pathArr(e.target.parentElement.dataset.hpath), w = M.get(path);

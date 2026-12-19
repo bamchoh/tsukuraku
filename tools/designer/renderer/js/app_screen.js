@@ -85,7 +85,7 @@ Object.assign(App, {
   },
   trialPanel() {
     const old = document.getElementById('trial');
-    if (old) { old.remove(); Canvas.trial = null; document.getElementById('b-trial').classList.remove('on'); Canvas.render(); return; }
+    if (old) { old.remove(); Canvas.trial = null; Canvas.operate = false; document.getElementById('canvas-wrap').classList.remove('hd-operate'); document.getElementById('b-trial').classList.remove('on'); Canvas.render(); return; }
     Canvas.trial = {};
     document.getElementById('b-trial').classList.add('on');
     const box = U.el('div', { id: 'trial' });
@@ -96,6 +96,8 @@ Object.assign(App, {
       const names = this.screenTags();
       box.append(U.el('div', { class: 'trial-head' }, U.el('b', null, I18N.t('Try values')),
         U.el('button', { class: 'mini', title: I18N.t('Back to the initial values'), onclick: () => { Canvas.trial = {}; fill(); Canvas.render(); } }, I18N.t('Reset')),
+        U.el('button', { class: 'mini' + (Canvas.operate ? ' on' : ''), title: I18N.t('Operate: a click on the canvas presses buttons, flips switches, moves sliders with the values tried (nothing is edited)'),
+          onclick: e => { Canvas.operate = !Canvas.operate; e.target.classList.toggle('on', Canvas.operate); document.getElementById('canvas-wrap').classList.toggle('hd-operate', Canvas.operate); } }, I18N.t('Operate')),
         U.el('button', { class: 'mini', title: I18N.t('Close'), onclick: () => this.trialPanel() }, '×')));
       if (!names.length) box.append(U.el('div', { class: 'hint' }, I18N.t('No widget of this screen is bound to a tag.')));
       for (const n of names) {
