@@ -112,7 +112,7 @@ match the size of the neighbouring widgets (if that is smaller than the minimum,
 **Text and colour**
 - `font` only in the sizes in `reference/widgets.md`. Body text 16, headings 24, main numbers 32 to 48. Do not use less than 14
   (in a project with a small screen, if the existing screens use 12 for headings and units, text with the same role may match it. Text on places to press is 14 or more).
-- Give values a unit (`"format": "%.1f °C"`, `unit` of `numeric_display`). Symbols such as `°` may not be in
+- Give values a unit (`"format": "%.1f °C"`, `unit` of `numeric_display`, put right after the number as written: `" rpm"` with its space). Symbols such as `°` may not be in
   the project's font. Match how the existing screens write them, and for a new symbol check in the picture that it has not become □.
 - The height of text is about `font` × 1.2. The padding inside a frame is decided by `pad` in `style` (if omitted, it is the theme's value).
   Do not make dimensions that only just fit in the frame.
