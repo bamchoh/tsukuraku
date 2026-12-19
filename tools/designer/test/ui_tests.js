@@ -4793,8 +4793,8 @@
     } finally { M.screen().children.pop(); M.st.sel = null; I18N.set(lang); App.doRefresh(); }
   });
   await test('the designer starts with the project used last; one that is gone gives an empty project and a note', async () => {
-    const recent = App.recent.slice(), was = M.st.path, offerWas = App.offerRecovery;
-    App.offerRecovery = async () => {};      // (a copy of unsaved untitled work, left by another test, would ask in a box)
+    const recent = App.recent.slice(), was = M.st.path, offerWas = App.offerRecovery, localWas = App.loadLocal;
+    App.offerRecovery = App.loadLocal = async () => {};   // (a copy of unsaved work, left by another test, would ask in a box)
     try {
       App.recent = [was];
       M.st.dirty = false;
@@ -4812,7 +4812,8 @@
       ok(M.st.project && !M.st.path && !App.second, 'open in another window: the empty project, not a second window on it');
       ok(document.getElementById('modal').hidden, 'and no box');
     } finally {
-      App.recent = recent; App.offerRecovery = offerWas; closeModal(); if (M.st.path !== was) { M.st.dirty = false; await App.open(was); closeModal(); }
+      App.recent = recent; closeModal(); if (M.st.path !== was) { M.st.dirty = false; await App.open(was); closeModal(); }
+      App.offerRecovery = offerWas; App.loadLocal = localWas;
       await pause(150);                          // (an opened project fits its zoom 50 ms later: not in the next test)
     }
   });
