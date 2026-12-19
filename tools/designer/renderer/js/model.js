@@ -816,7 +816,7 @@ const M = {
       const at = order[0].i;
       for (const o of order.slice().reverse()) parent.children.splice(o.i, 1);
       parent.children.splice(at, 0, { type: 'panel', x: Math.round(x0), y: Math.round(y0), w: Math.round(x1 - x0), h: Math.round(y1 - y0), scrollable: false,
-        style: { bg_opa: 0, border_width: 0, pad: 0, radius: 0 }, children: kids });
+        style: { bg_opa: 0, border_width: 0, pad: 0, radius: 0 }, children: kids, designer: { group: true } });   // (group: a click on what is in it takes it whole - Canvas.groupOf)
       this.st.sel = cp.concat(at); this.st.more = [];
     });
     return true;
