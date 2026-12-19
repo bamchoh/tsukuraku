@@ -4580,6 +4580,18 @@ test('duplicate again after the copy was moved: the next copy goes as far again'
   deq([M.get(M.st.sel).x, M.get(M.st.sel).y], [x0 + 360, y0]);
 });
 
+test('duplicate with tag numbers + 1: binds, actions and conditions take the next tag; sys.* stays', () => {
+  const { M } = threeButtons();
+  M.mutate(() => { M.screen().children[0] = { type: 'panel', x: 10, y: 10, w: 100, h: 100, children: [
+    { type: 'bar', bind: 'tank1_level' }, { type: 'led', bind: { on: { tag: 'valve1_open' }, visible: { tag: 'sys.online', eq: 1 } } },
+    { type: 'button', on_click: { action: 'toggle', tag: 'pump09' } }] }; });
+  M.st.sel = [0]; M.st.more = [];
+  M.duplicateSelection(10, true);
+  const c = M.get(M.st.sel).children;
+  deq([c[0].bind, c[1].bind.on.tag, c[1].bind.visible.tag, c[2].on_click.tag], ['tank2_level', 'valve2_open', 'sys.online', 'pump10']);
+  deq(M.get([0]).children[0].bind, 'tank1_level');
+});
+
 test('a set value is kept as its tag takes it; what the tag cannot hold is a problem', () => {
   const { M } = load();
   M.newProject('T');

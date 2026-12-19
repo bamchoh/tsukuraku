@@ -136,6 +136,13 @@ Object.assign(App, {
     Canvas.render();
   },
 
+  // a copy whose tags are the next ones (tank1_level -> tank2_level): the copies of a block were bound again by hand
+  duplicateNext() {
+    M.duplicateSelection(Canvas.grid, true);
+    const made = M.tagNames(), miss = new Set();
+    for (const p of M.selection()) M.tagsOf(M.get(p)).forEach(t => { if (!made.includes(t) && !/^sys\./.test(t)) miss.add(t); });
+    this.toast(miss.size ? I18N.f('Duplicated with the next tags; not in the project yet: {0}', [...miss].join(', ')) : I18N.t('Duplicated with the next tags'), 4000);
+  },
   // ---- copy and paste (also from one screen to another) -------------------
   clip: null,
   copy() {
@@ -289,6 +296,7 @@ Object.assign(App, {
       { label: 'Copy', key: 'Ctrl+C', disabled: none, onclick: () => this.copy() },
       { label: 'Paste', key: 'Ctrl+V', disabled: !this.clip, onclick: () => this.paste(at) },
       { label: 'Duplicate', key: 'Ctrl+D', disabled: none, onclick: () => M.duplicateSelection(Canvas.grid) },
+      { label: 'Duplicate with tag numbers + 1', key: 'Ctrl+Shift+D', disabled: none, onclick: () => this.duplicateNext() },
       { label: 'Delete', key: 'Del', disabled: none, onclick: () => M.deleteSelection() },
       null,
       { label: 'Copy style', key: 'Ctrl+Alt+C', disabled: none, onclick: () => this.copyStyle() },

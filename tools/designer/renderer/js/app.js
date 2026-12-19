@@ -574,7 +574,7 @@ const App = {
     ['Ctrl+1 … Ctrl+9', 'Screen editor, tags, drivers, scripts, logs, users, recipes, texts, project settings'], ['Ctrl+Tab / Ctrl+Shift+Tab', 'Next / previous screen tab'],
     ['Drag on the background', 'Select the widgets inside the rectangle'], ['Shift + drag on a panel', 'Select the widgets of the panel inside the rectangle'], ['Right click', 'Menu: copy, paste, order …'],
     ['Ctrl+click, Shift+click', 'Add a widget to the selection, or take it out'], ['Ctrl+A', 'Select everything in the same panel'],
-    ['Ctrl+C / Ctrl+X / Ctrl+V', 'Copy / cut / paste widgets (also onto another screen)'], ['Ctrl+Alt+C / Ctrl+Alt+V', 'Copy / paste the style (look) of a widget'], ['Ctrl+D', 'Duplicate'], ['Del', 'Delete'],
+    ['Ctrl+C / Ctrl+X / Ctrl+V', 'Copy / cut / paste widgets (also onto another screen)'], ['Ctrl+Alt+C / Ctrl+Alt+V', 'Copy / paste the style (look) of a widget'], ['Ctrl+D', 'Duplicate'], ['Ctrl+Shift+D', 'Duplicate with tag numbers + 1'], ['Del', 'Delete'],
     ['← ↑ → ↓', 'Move by 1 px (with Shift: 10 px); with a grid: to its next line (with Shift: 1 px)'], ['Drag onto a panel / out of it', 'Put the widget into the panel / take it out (it stays where it is seen)'], ['Alt + drag', 'Move without snapping to other widgets, nor into a panel'], ['Esc', 'Select the panel the widget is in (on the screen: none) / close a dialog'],
     ['Double-click a label / button', 'Edit its text on the canvas (Enter: keep, Esc: leave)'],
     ['Ctrl + wheel, Ctrl+ / Ctrl- / Ctrl+0', 'Zoom the canvas around the pointer / in / out / fit'],
@@ -681,7 +681,7 @@ const App = {
     const sel = M.st.sel, key = e.key.toLowerCase();
     if (ctrl && e.altKey && key === 'c') { e.preventDefault(); this.copyStyle(); return; }
     if (ctrl && e.altKey && key === 'v') { e.preventDefault(); if (this.styleClip) M.pasteStyle(this.styleClip); return; }
-    if (ctrl && key === 'd') { e.preventDefault(); M.duplicateSelection(Canvas.grid); return; }
+    if (ctrl && key === 'd') { e.preventDefault(); if (e.shiftKey) this.duplicateNext(); else M.duplicateSelection(Canvas.grid); return; }
     if (ctrl && key === 'a') { e.preventDefault(); M.selectSiblings(); this.selectionChanged(); return; }
     if (ctrl && (key === 'c' || key === 'x')) {
       if (String(window.getSelection() || '')) return;            // text is marked somewhere: the normal copy
