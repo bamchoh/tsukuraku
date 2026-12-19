@@ -861,6 +861,20 @@ test('every style property and widget property has a Japanese name', () => {
   deq(missing, []);
 });
 
+test('M.nudgeSelection: presses one after another are one Undo; after a pause or another change, a new one', () => {
+  const { M } = threeButtons();
+  M.st.sel = [0]; M.st.more = [];
+  const x0 = M.get([0]).x, undos = M.st.undo.length;
+  for (let i = 0; i < 5; i++) M.nudgeSelection(1, 0);
+  assert.equal(M.get([0]).x, x0 + 5);
+  assert.equal(M.st.undo.length, undos + 1);
+  M._nudge.t -= 2000;                                            // a pause
+  M.nudgeSelection(1, 0);
+  assert.equal(M.st.undo.length, undos + 2);
+  M.undo(); assert.equal(M.get([0]).x, x0 + 5);
+  M.undo(); assert.equal(M.get([0]).x, x0);
+});
+
 test('M display presets and touch calibration', () => {
   const { M, SCHEMA } = load();
   M.newProject('t', 800, 480);
@@ -955,18 +969,16 @@ test('M copy and paste: several widgets, onto another screen, not on top of each
   assert.equal(M.get([3]).children.length, 2);
 });
 
-test('M.nudgeSelection: presses one after another are one Undo; after a pause or another change, a new one', () => {
+test('M.paste at a point (the right-click menu): the top left of the widgets goes there, kept inside the room', () => {
   const { M } = threeButtons();
-  M.st.sel = [0]; M.st.more = [];
-  const x0 = M.get([0]).x, undos = M.st.undo.length;
-  for (let i = 0; i < 5; i++) M.nudgeSelection(1, 0);
-  assert.equal(M.get([0]).x, x0 + 5);
-  assert.equal(M.st.undo.length, undos + 1);
-  M._nudge.t -= 2000;                                            // a pause
-  M.nudgeSelection(1, 0);
-  assert.equal(M.st.undo.length, undos + 2);
-  M.undo(); assert.equal(M.get([0]).x, x0 + 5);
-  M.undo(); assert.equal(M.get([0]).x, x0);
+  M.st.sel = [1]; M.st.more = [[0]];
+  const clip = M.copySelection();                                // x 10 / 200, y 10 / 30
+  M.st.sel = []; M.st.more = [];
+  M.paste(clip, { w: 800, h: 480 }, null, { x: 300, y: 250 });
+  deq(M.screen().children.slice(-2).map(w => [w.x, w.y]), [[300, 250], [490, 270]]);
+  M.paste(clip, { w: 800, h: 480 }, null, { x: 780, y: 470 });   // near the corner: moved in, whole
+  const [a, b] = M.screen().children.slice(-2);
+  assert.ok(b.x + (b.w || 40) <= 800 && a.y + (a.h || 20) <= 480, JSON.stringify([a, b]));
 });
 
 test('M delete / duplicate / nudge work on the whole selection', () => {
