@@ -603,6 +603,30 @@
     } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
+  await test('a widget added from the palette with a group selected, or dropped inside a group\'s box, goes beside the group, not into it', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_group_add');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'button', x: 40, y: 40, w: 80, h: 40 }, { type: 'button', x: 400, y: 300, w: 80, h: 40 }]; });
+      M.st.sel = [0]; M.st.more = [[1]]; App.doRefresh(); await frame();
+      App.group(); App.doRefresh(); await frame();
+      eq(M.screen().children.length, 1, 'grouped');
+      ok(M.flag(M.get([0]), 'group'), 'a group');
+      eq(U.pathStr(M.st.sel), '0', 'the group is selected');
+      App.addWidget('label'); App.doRefresh(); await frame();
+      eq([M.screen().children.length, M.get([0]).children.length], [2, 2], 'the label is beside the group');
+      // dropped between the members, inside the group's box
+      const g = Canvas.root.querySelector('[data-path="0"]'), r = g.getBoundingClientRect();
+      Canvas.dragType = 'numeric_display';
+      Canvas.onDrop({ target: g, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, preventDefault() {} });
+      App.doRefresh(); await frame();
+      eq([M.screen().children.length, M.get([0]).children.length], [3, 2], 'the dropped one is beside the group too');
+      eq(M.get([2]).type, 'numeric_display');
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('a widget pasted into a small panel is moved inside it (it was pasted at its x 600, cut and not seen)', async () => {
     Panels.showView('screen');
     const cur = M.st.cur;
