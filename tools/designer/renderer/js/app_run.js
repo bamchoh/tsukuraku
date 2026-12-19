@@ -45,11 +45,12 @@ Object.assign(App, {
 
   async preview() {
     if (!(await this.save(false))) return;
-    if (!(await this.mayStart())) return;            // (the preview runs the project for a moment, too)
     const scr = M.screen(); if (!scr) return;
+    // (the runtime draws it with the values tried, as the canvas does; nothing runs or connects: no question to start)
+    const sets = Canvas.trial ? Object.entries(Canvas.trial).map(([k, v]) => k + '=' + (typeof v === 'boolean' ? (v ? 'true' : 'false') : String(v))) : [];
     const body = U.el('div', null, U.el('div', { class: 'hint' }, 'Rendering with hml_runtime…'));
     const close = this.modal({ title: 'Preview: ' + scr.name, body, buttons: [{ label: 'Close' }] });
-    const r = await host.preview(M.runPath(), scr.name);
+    const r = await host.preview(M.runPath(), scr.name, sets);
     body.innerHTML = '';
     if (r && r.ok && r.image) {
       const img = U.el('img', { class: 'preview', src: r.image });
