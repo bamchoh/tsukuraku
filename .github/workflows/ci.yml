@@ -453,7 +453,7 @@ jobs:
         with:
           node-version: 20
       - name: Run designer unit tests
-        run: node --test tools/designer/test/model.test.js
+        run: node --test tools/designer/test/model.test.js tools/designer/test/model_random.test.js
       # the keys the runtime reads against the table of keys (schema.js), the designer's hints and the README (#452 U0)
       - name: Spec drift
         run: node --test tools/spec_drift.test.js
