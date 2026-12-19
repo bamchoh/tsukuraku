@@ -199,6 +199,23 @@ const Canvas = {
     this.thumbCache.set(i, { key, el });
     return el.cloneNode(true);
   },
+  // The font the device draws with: the project's "font.file", else LVGL's Montserrat (renderer/fonts, as built into
+  // the runtime). The canvas used "Segoe UI": texts 14-27 % narrower than on the device, and lined up by the mouse
+  // they overlapped or were cut there. (A font file loads once; the canvas is drawn again when it has come.)
+  fontFamily() {
+    const p = M.st.project, f = p && p.font && typeof p.font.file === 'string' ? p.font.file : '';
+    const url = f ? U.projectFileUrl(M.st.dir, f) : '';
+    if (url !== this.fontUrl) {
+      this.fontUrl = url; this.fontReady = false;
+      if (this.fontFace) { try { document.fonts.delete(this.fontFace); } catch (_) { /* gone */ } this.fontFace = null; }
+      if (url && typeof FontFace === 'function') {
+        const ff = new FontFace('HMLProjectFont', 'url("' + url + '")');
+        this.fontFace = ff;
+        ff.load().then(x => { if (this.fontFace !== x) return; document.fonts.add(x); this.fontReady = true; this.render(); }, () => { /* not readable: Montserrat */ });
+      }
+    }
+    return (url && this.fontReady ? '"HMLProjectFont", ' : '') + '"HMLMontserrat", "Segoe UI", sans-serif';
+  },
   renderScreen() {
     const root = this.root, scr = M.screen();
     root.innerHTML = '';
@@ -208,6 +225,7 @@ const Canvas = {
     root.style.width = W + 'px'; root.style.height = H + 'px';
     root.style.transform = 'scale(' + z + ')';
     root.style.setProperty('--iz', String(1 / z));          // (handles keep their size on the screen at any zoom)
+    root.style.setProperty('--lv-font', this.fontFamily());
     root.parentElement.style.width = Math.round(W * z) + 'px';
     root.parentElement.style.height = Math.round(H * z) + 'px';
     if (!this.thumbing) this.room(scr, W, H, z);
