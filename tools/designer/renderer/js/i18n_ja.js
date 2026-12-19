@@ -365,6 +365,7 @@ Object.assign(I18N.TEXT_JA, {
   'A recipe book is a list of tags (items) and named sets of values for them. On the device, the "Recipe table" widget shows a book: pick a recipe, compare it with the current values, write it to the PLC, save the current values as a recipe. Values are checked against the tags\' min / max before anything is written.':
     'レシピブックは、タグ（項目）の一覧と、それぞれの値の組（レシピ）に名前を付けたものです。装置では部品「レシピ表」で表示し、レシピを選んで現在値と比べ、PLC へ書き込み、現在値をレシピとして保存できます。書き込む前に、すべての値をタグの最小値と最大値で確かめます（1 つでも外れていれば何も書きません）。',
   'user level needed to write, save or delete recipes on the device (0 / empty = everybody)': '装置でレシピの書き込み、保存、削除に必要なレベル（0 / 空欄 = 誰でも）',
+  'One step forward': '1つ前へ',
   'after a write: compare the tags with what was written after this many ms (0 = do not check)': '書き込んだあと、この時間 (ms) が経ったらタグの値と書いた値を比べる（0 = 比べない）',
   'the tags of this book, comma separated': 'このブックのタグ（カンマ区切り）',
   'One recipe per line: name, then one value per item. Copy this into a spreadsheet, or paste lines from one here (commas or tabs) and press Import: the recipes of the book are replaced. Cells that a spreadsheet would read as a formula get a leading apostrophe.':
