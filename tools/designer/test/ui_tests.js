@@ -4818,6 +4818,10 @@
       ok(document.querySelector('#modal .usab-head'), 'a "Usability" group in the problem list');
       const row = [...document.querySelectorAll('#modal .item.usab')].find(r => r.textContent.includes(I18N.t(it.text)));
       ok(row, 'the item is listed');
+      // where: the screen and the widget as the tree names it, not its JSON path
+      const where = row.querySelector('.where').textContent;
+      ok(!/\/children\//.test(where) && where.includes(it.screen), 'named, not a JSON path: ' + where);
+      ok(b.title.includes(it.screen), 'the switch says on which screens: ' + b.title);
       row.click(); await frame();
       eq(M.screen().name, it.screen, 'its screen is shown');
       eq(M.st.sel, it.path.split('/children/').filter(x => x !== '').map(Number), 'its widget is selected');
