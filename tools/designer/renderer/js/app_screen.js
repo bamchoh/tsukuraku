@@ -262,13 +262,19 @@ Object.assign(App, {
     if (rects.some(r => !r)) return;
     if (!M.groupSelection(rects)) this.toast('Only widgets of a panel without a layout (or of the screen) can be grouped', 3500);
   },
+  // (a widget of a group selected: its group - right-clicking a widget of it selected the widget, and Ungroup was off)
+  ungroupPath() {
+    const sels = M.selection(); if (sels.length !== 1) return null;
+    const s = sels[0], par = s.length > 1 ? M.get(s.slice(0, -1)) : null;
+    return M.flag(M.get(s), 'group') || !par || !M.flag(par, 'group') ? s : s.slice(0, -1);
+  },
   canUngroup() {
-    const sels = M.selection(), p = sels.length === 1 ? M.get(sels[0]) : null;
-    return !!(p && sels[0].length && p.type === 'panel' && Array.isArray(p.children) && p.children.length && !p.flex && !(M.parent(sels[0]) || {}).flex);
+    const sels = M.selection(), up = this.ungroupPath(), p = up ? M.get(up) : null;
+    return !!(p && sels.length === 1 && up.length && p.type === 'panel' && Array.isArray(p.children) && p.children.length && !p.flex && !(M.parent(up) || {}).flex);
   },
   ungroup() {
     if (!this.canUngroup()) return;
-    const path = M.selection()[0], z = M.st.zoom || 1;
+    const path = this.ungroupPath(), z = M.st.zoom || 1;
     const pel = document.querySelector('#canvas [data-path="' + U.pathStr(path) + '"]'), op = pel && pel.offsetParent;
     if (!op) return;
     const o = op.getBoundingClientRect();
