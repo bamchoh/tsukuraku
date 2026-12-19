@@ -27,7 +27,7 @@ Object.assign(I18N.TEXT_JA, {
 
   // ---- property panel
   'drag to resize': 'ドラッグでサイズ変更', 'px / 50% / content': 'px / 50% / content', '#rrggbb / red': '#rrggbb / red', 'value or {tag}': '値 または {タグ}',
-  '+ bind': '+ 連動を追加', 'Operate': '操作', 'Operate: a click on the canvas presses buttons, flips switches, moves sliders with the values tried (nothing is edited)': '操作: キャンバスをクリックすると、試している値でボタンを押し、スイッチを切り替え、スライダーを動かします（編集はしません）', 'choose a tag': 'タグを選ぶ', '+ add event…': '+ イベントを追加…', '+ action': '+ 動作を追加', 'remove event': 'イベントを削除', '+ map entry': '+ 対応を追加',
+  '+ bind': '+ 連動を追加', 'Its place follows the tag "{0}" while values are tried: the drag moved its place for when the tag has no value': '値を試している間、この部品の位置はタグ「{0}」に従います。ドラッグで変えたのは、タグに値がないときの位置です', 'choose a tag': 'タグを選ぶ', '+ add event…': '+ イベントを追加…', '+ action': '+ 動作を追加', 'remove event': 'イベントを削除', '+ map entry': '+ 対応を追加',
   'map value → color': '値 → 色の対応', '+ series': '+ 系列を追加', 'series (tag / color / scale)': '系列（タグ / 色 / 倍率）', 'x,y per line': '1 行に x,y',
   'choose a PNG (copied into the project)': 'PNG を選ぶ（プロジェクトにコピーされます）', 'tag': 'タグ', 'type here': 'ここに入力',
   'minimum user level to open this screen (0 / empty = everybody); the login screen is shown first. Needs users (Users tab)':
@@ -137,6 +137,7 @@ Object.assign(I18N.TEXT_JA, {
   // ---- deploy dialog
   'target (host)': 'ターゲット（ホスト）', 'user': 'ユーザー', 'private key': '秘密鍵', 'remote folder': '配置先フォルダー', 'send runtime': 'ランタイムも送る',
   'run on target': 'ターゲットで表示', 'restart runtime': 'ランタイムを再起動', 'local settings': 'ローカル設定',
+  'Operate': '操作', 'Operate: a click on the canvas presses buttons, flips switches, moves sliders with the values tried (nothing is edited)': '操作: キャンバスをクリックすると、試している値でボタンを押し、スイッチを切り替え、スライダーを動かします（編集はしません）',
   'Register…': '鍵を登録…',
   '192.168.0.10 or raspberrypi.local': '192.168.0.10 または raspberrypi.local', 'default key (~/.ssh/id_*)': '既定の鍵 (~/.ssh/id_*)',
   'hml_runtime built for the target (Linux)': 'ターゲット用にビルドした hml_runtime（Linux）',
