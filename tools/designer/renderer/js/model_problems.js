@@ -385,6 +385,11 @@ Object.assign(M, {
           }
         };
         colours(w, '');
+        // a widget that shows the alarms in a project without an "alarms" section (Logs, Alarms not ticked): as --check
+        // (check_screens.cpp). With the section and no items it is not said: the runtime still raises the alarms of a
+        // lost connection.
+        if (['alarm_list', 'alarm_banner', 'alarm_summary'].includes(w.type) && (!p.alarms || typeof p.alarms !== 'object'))
+          out.push(Object.assign({ text: w.type + ': the project has no "alarms" (Logs, Alarms: tick "record" and add them)' }, at));
         // min / max the wrong way round (as --check, check_screens.cpp): "No problems" was shown for a bar of 100 .. 0
         if (['chart', 'trend', 'meter', 'bar', 'slider', 'arc', 'shape', 'numeric_display'].includes(w.type) && typeof w.min === 'number' && typeof w.max === 'number' && w.max <= w.min)
           out.push(Object.assign({ text: 'max has to be above min (' + w.min + ' .. ' + w.max + ')' }, at));
