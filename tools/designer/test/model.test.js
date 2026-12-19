@@ -2567,21 +2567,21 @@ test('M importRows: the tags a pasted map names are made too, of the type its dt
   assert.equal(M.st.project.tags.length, 1);
 });
 
-test('M advice: a widget that shows the alarms in a project without alarms', () => {
+test('M problems: a widget that shows the alarms in a project without an alarms section (as --check)', () => {
   const { M } = load();
   M.newProject('T', 800, 480);
   M.screen().children = [ { type: 'alarm_banner' }, { type: 'alarm_list' }, { type: 'label', text: 'x' } ];
-  const adv = () => M.advice().filter(p => /the project has no alarms/.test(p.text));
-  assert.equal(adv().length, 2);
-  assert.deepEqual(JSON.parse(JSON.stringify(adv()[0].path)), [0]);
-  assert.equal(M.problems().filter(p => /the project has no alarms/.test(p.text)).length, 0, 'advice, not a problem');
+  const said = () => M.problems().filter(p => /the project has no "alarms"/.test(p.text));
+  assert.equal(said().length, 2);
+  deq(said()[0].path, [0]);
   const ctx = vm.createContext({ console, localStorage: { getItem: () => null, setItem() {} }, navigator: { language: 'ja' } });
   for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
   const I18N = vm.runInContext('I18N', ctx);
   I18N.set('ja');
-  assert.match(I18N.t(adv()[0].text), /^alarm_banner: プロジェクトにアラームがありません/);
-  M.st.project.alarms = { items: [ { name: 'hot', tag: 't', condition: 'true' } ] };
-  assert.equal(adv().length, 0);
+  assert.match(I18N.t(said()[0].text), /^alarm_banner: プロジェクトにアラームがありません/);
+  // a section without items: not said (the alarms of a lost connection come all the same)
+  M.st.project.alarms = {};
+  assert.equal(said().length, 0);
 });
 
 test('M navLinks: goto and popup actions of every screen, in panels and lists, a missing screen marked', () => {

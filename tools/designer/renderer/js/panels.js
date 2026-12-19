@@ -821,9 +821,7 @@ const Panels = {
         onclick: () => { const b = document.getElementById('logsec-' + key); if (b) b.scrollIntoView({ block: 'start', behavior: 'smooth' }); } },
         U.el('span', { class: 'nav-dot' }), I18N.t(title)));
       const head = U.el('div', { class: 'page-head' }, U.el('h3', { style: { margin: 0 } }, title),
-        U.el('label', { class: 'log-on' }, U.el('input', { type: 'checkbox', checked: on, dataset: { fk: fk + '.on' }, onchange: e => M.setLog(key, e.target.checked) }),
-          // (the alarms are watched only while their section is on: not only their recording)
-          key === 'alarms' ? ' use (watch and record)' : ' record'));
+        U.el('label', { class: 'log-on' }, U.el('input', { type: 'checkbox', checked: on, dataset: { fk: fk + '.on' }, onchange: e => M.setLog(key, e.target.checked) }), ' record'));
       const box = U.el('div', { class: 'log-sec', id: 'logsec-' + key }, head, U.el('div', { class: 'hint' }, about));
       if (on) box.append(...body(p[key], fk));
       page.append(box);
