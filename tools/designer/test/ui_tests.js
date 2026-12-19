@@ -2472,6 +2472,20 @@
     ok(logo.naturalWidth > 0, 'and it is loaded');
   });
 
+  await test('the canvas draws texts with the font of the device: Montserrat, or the project\'s font file', async () => {
+    Panels.showView('screen');
+    App.doRefresh(); await frame();
+    const lv = Canvas.root.querySelector('.lv');
+    ok(lv && /HMLMontserrat/.test(getComputedStyle(lv).fontFamily), 'Montserrat: ' + (lv && getComputedStyle(lv).fontFamily));
+    ok(await document.fonts.load('16px HMLMontserrat').then(f => f.length > 0), 'the font file of the designer loads');
+    const p = M.st.project, f = p.font && p.font.file;
+    if (f) {
+      for (let i = 0; i < 40 && !Canvas.fontReady; i++) await new Promise(r => setTimeout(r, 50));
+      App.doRefresh(); await frame();
+      ok(/HMLProjectFont/.test(getComputedStyle(Canvas.root.querySelector('.lv')).fontFamily), 'the project font ' + f);
+    }
+  });
+
   await test('security: a file dropped where the designer takes no drop does nothing; a text dragged into a field goes in; the canvas takes the palette (SEC4)', async () => {
     App.select([1]); await frame();
     const file = new DataTransfer(); file.items.add(new File(['<script>hml_quit()<' + '/script>'], 'evil.html', { type: 'text/html' }));

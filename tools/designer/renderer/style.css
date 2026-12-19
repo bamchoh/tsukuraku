@@ -303,7 +303,8 @@ select.add-event { flex: 1; }
 #toast[hidden] { display: none; }
 
 /* ---- LVGL look-alike widgets -------------------------------------------- */
-.lv { font-family: Montserrat, "Segoe UI", sans-serif; color: var(--lv-text); line-height: 1.2; }
+@font-face { font-family: "HMLMontserrat"; src: url("fonts/Montserrat-Medium-subset.ttf") format("truetype"); font-weight: 100 900; }
+.lv { font-family: var(--lv-font, "HMLMontserrat", "Segoe UI", sans-serif); color: var(--lv-text); line-height: 1.2; }
 .lv-content { position: relative; width: 100%; height: 100%; }
 .lv-screen { overflow: hidden; }
 #canvas.lv-screen { overflow: visible; }
