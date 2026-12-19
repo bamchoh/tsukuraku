@@ -4580,6 +4580,16 @@ test('duplicate again after the copy was moved: the next copy goes as far again'
   deq([M.get(M.st.sel).x, M.get(M.st.sel).y], [x0 + 360, y0]);
 });
 
+test('select a range (Shift + click in the tree): from the one selected to the one clicked, of one parent', () => {
+  const { M } = threeButtons();
+  M.mutate(() => { M.screen().children.push({ type: 'label' }, { type: 'label' }); });
+  M.st.sel = [1]; M.st.more = [];
+  M.selectRange([3]);
+  deq(M.selection(), [[1], [2], [3]]);
+  M.selectRange([0]);
+  deq(M.selection(), [[1], [0]]);
+});
+
 test('a set value is kept as its tag takes it; what the tag cannot hold is a problem', () => {
   const { M } = load();
   M.newProject('T');

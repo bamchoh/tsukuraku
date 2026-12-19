@@ -328,6 +328,16 @@ const M = {
     all.splice(i, 1);
     st.sel = all[0]; st.more = all.slice(1);
   },
+  // Shift + click in the tree: the widgets from the one selected to this one (of one parent; else this one alone)
+  selectRange(path) {
+    const st = this.st;
+    if (!path || !path.length) return;
+    if (!st.sel || !st.sel.length || U.pathStr(path.slice(0, -1)) !== U.pathStr(st.sel.slice(0, -1))) { st.sel = path; st.more = []; return; }
+    const cp = path.slice(0, -1), a = st.sel[st.sel.length - 1], b = path[path.length - 1];
+    const lo = Math.min(a, b), hi = Math.max(a, b), more = [];
+    for (let i = lo; i <= hi; i++) if (i !== a) more.push(cp.concat(i));
+    st.more = more;                                              // (the one selected first stays first: the anchor)
+  },
   selectSiblings() {                                             // Ctrl+A: everything in the container of the selection
     const st = this.st, cp = st.sel && st.sel.length ? st.sel.slice(0, -1) : [], c = this.get(cp);
     const n = c && c.children ? c.children.length : 0;
