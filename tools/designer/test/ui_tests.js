@@ -514,25 +514,22 @@
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
-  await test('Shift / Ctrl + a rectangle on the background adds to the selection (it started a new one)', async () => {
+  await test('a selected panel is dragged from inside it; a click there without a drag selects the widget', async () => {
     Panels.showView('screen');
     const cur = M.st.cur;
-    M.addScreen('ui_band_add');
-    const idx = M.st.cur;
-    M.mutate(() => { M.screen().children = [{ type: 'button', x: 40, y: 40, w: 80, h: 40 }, { type: 'button', x: 300, y: 40, w: 80, h: 40 }, { type: 'button', x: 300, y: 200, w: 80, h: 40 }]; });
+    M.addScreen('ui_drag_panel');
+    const idx = M.st.cur, z = M.st.zoom;
+    M.mutate(() => { M.screen().children = [{ type: 'panel', x: 40, y: 40, w: 300, h: 200, children: [{ type: 'label', text: 'BIG', align: 'center', w: 200, h: 120 }] }]; });
     M.st.sel = [0]; M.st.more = []; App.doRefresh(); await frame();
-    const a = el('1').getBoundingClientRect(), b = el('2').getBoundingClientRect();
-    const at = () => document.elementFromPoint(a.left - 20, a.top - 10);      // (the background, drawn again with each selection)
-    for (const mod of [{ shiftKey: true }, { ctrlKey: true }]) {
-      M.st.sel = [0]; M.st.more = []; App.selectionChanged(); await frame();
-      const bg = at();
-      mouse(bg, 'mousedown', a.left - 20, a.top - 10, mod);
-      mouse(document, 'mousemove', b.right + 10, b.bottom + 10, mod);
-      mouse(document, 'mouseup', b.right + 10, b.bottom + 10, mod); await frame();
-      eq(M.selection().map(p => p.join('.')).sort(), ['0', '1', '2'], 'added to the one selected: ' + JSON.stringify(mod));
-    }
-    mouse(at(), 'mousedown', a.left - 20, a.top - 10); mouse(document, 'mousemove', b.right + 10, b.bottom + 10); mouse(document, 'mouseup', b.right + 10, b.bottom + 10); await frame();
-    eq(M.selection().map(p => p.join('.')).sort(), ['1', '2'], 'without a key: a new selection');
+    let r = el('0.0').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    mouse(el('0.0'), 'mousedown', x, y); mouse(document, 'mousemove', x + 30 * z, y + 20 * z, { altKey: true }); await frame();
+    mouse(document, 'mouseup', x + 30 * z, y + 20 * z, { altKey: true }); await frame();
+    eq([M.get([0]).x, M.get([0]).y], [70, 60], 'the panel moved');
+    eq(M.get([0, 0]).x, undefined, 'the label stays centred');
+    eq(M.st.sel, [0], 'the panel stays selected');
+    r = el('0.0').getBoundingClientRect(); x = r.left + r.width / 2; y = r.top + r.height / 2;
+    mouse(el('0.0'), 'mousedown', x, y); mouse(document, 'mouseup', x, y); await frame();
+    eq(M.st.sel, [0, 0], 'a click: the label');
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
@@ -1970,6 +1967,28 @@
       await c;
       eq([quits, M.st.dirty], [1, true], 'Cancel: still open, still not saved');
     } finally { host.quit = quit; host.closeAck = ack; M.st.dirty = false; App.autosave(true); }
+  });
+
+  await test('Shift / Ctrl + a rectangle on the background adds to the selection (it started a new one)', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_band_add');
+    const idx = M.st.cur;
+    M.mutate(() => { M.screen().children = [{ type: 'button', x: 40, y: 40, w: 80, h: 40 }, { type: 'button', x: 300, y: 40, w: 80, h: 40 }, { type: 'button', x: 300, y: 200, w: 80, h: 40 }]; });
+    M.st.sel = [0]; M.st.more = []; App.doRefresh(); await frame();
+    const a = el('1').getBoundingClientRect(), b = el('2').getBoundingClientRect();
+    const at = () => document.elementFromPoint(a.left - 20, a.top - 10);      // (the background, drawn again with each selection)
+    for (const mod of [{ shiftKey: true }, { ctrlKey: true }]) {
+      M.st.sel = [0]; M.st.more = []; App.selectionChanged(); await frame();
+      const bg = at();
+      mouse(bg, 'mousedown', a.left - 20, a.top - 10, mod);
+      mouse(document, 'mousemove', b.right + 10, b.bottom + 10, mod);
+      mouse(document, 'mouseup', b.right + 10, b.bottom + 10, mod); await frame();
+      eq(M.selection().map(p => p.join('.')).sort(), ['0', '1', '2'], 'added to the one selected: ' + JSON.stringify(mod));
+    }
+    mouse(at(), 'mousedown', a.left - 20, a.top - 10); mouse(document, 'mousemove', b.right + 10, b.bottom + 10); mouse(document, 'mouseup', b.right + 10, b.bottom + 10); await frame();
+    eq(M.selection().map(p => p.join('.')).sort(), ['1', '2'], 'without a key: a new selection');
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
   await test('font: the Japanese font that comes with the designer is put into the project', async () => {
