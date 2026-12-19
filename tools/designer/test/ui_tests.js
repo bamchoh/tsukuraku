@@ -1970,6 +1970,18 @@
     Panels.show('widgets');
   });
 
+  await test('screen list: duplicate / rename / delete only on the open screen\'s row (a click to open another hit them)', async () => {
+    Panels.showView('screen');
+    document.querySelector('[data-tab="screens"], #tabs [data-t="screens"]') && document.querySelector('[data-tab="screens"], #tabs [data-t="screens"]').click();
+    Panels.renderScreens(); await frame();
+    const rows = [...document.querySelectorAll('#tab-screens .list .item')];
+    ok(rows.length > 1, 'screens');
+    for (const r of rows) {
+      const shown = [...r.querySelectorAll(':scope > button')].some(b => getComputedStyle(b).display !== 'none');
+      eq(shown, r.classList.contains('sel'), 'buttons only on the open one');
+    }
+  });
+
   await test('uploads: added and edited on the Project tab; what is not secured is said; no field for the password', async () => {
     Panels.show('project'); App.doRefresh();
     const field = fk => document.querySelector('[data-fk="' + fk + '"]');
