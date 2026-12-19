@@ -606,9 +606,9 @@ const App = {
   // + / -: the next of the usual steps (x 1.25 from the fitted zoom went 45, 56, 70, 88, 110 %: 100 % could not be had),
   // around the selected widget (it went out of view) or the middle of the view
   ZOOMS: [0.2, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3, 4],
+  zoomNext(z, dir) { const zs = this.ZOOMS; return dir > 0 ? zs.find(s => s > z + 0.005) : zs.slice().reverse().find(s => s < z - 0.005); },
   zoomStep(dir) {
-    const z = M.st.zoom, zs = this.ZOOMS;
-    const next = dir > 0 ? zs.find(s => s > z + 0.005) : zs.slice().reverse().find(s => s < z - 0.005);
+    const next = this.zoomNext(M.st.zoom, dir);
     if (next) this.zoomKeep(next);
   },
   zoomKeep(z1) {

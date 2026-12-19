@@ -4732,6 +4732,24 @@
     } finally { if (document.getElementById('trial')) App.trialPanel(); M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
+  await test('Ctrl + wheel zooms by the steps of + / -; small deltas add up to one step', async () => {
+    Panels.showView('screen');
+    const z0 = M.st.zoom, wrap = document.getElementById('canvas-wrap'), r = wrap.getBoundingClientRect();
+    const wheel = dy => wrap.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: true, deltaY: dy, clientX: r.left + 50, clientY: r.top + 50 }));
+    try {
+      App.zoom(1); await frame(); Canvas._wheel = null;
+      wheel(-100); await frame();
+      eq(M.st.zoom, 1.25, 'a notch in: 125 %');
+      Canvas._wheel = null; wheel(-100); await frame();
+      eq(M.st.zoom, 1.5, 'the next: 150 %');
+      Canvas._wheel = null; wheel(10); await frame();
+      eq(M.st.zoom, 1.5, 'a small delta alone: no step');
+      for (let k = 0; k < 6; k++) wheel(10);
+      await frame();
+      eq(M.st.zoom, 1.25, 'small deltas added up: one step out');
+    } finally { Canvas._wheel = null; App.zoom(z0); await frame(); }
+  });
+
   await test('the usability check: the switch runs hml_runtime on the saved project, marks on the canvas, a group in the list that goes to the widget (#368)', async () => {
     const b = document.getElementById('b-usability');
     const until = async (f, ms) => { const end = performance.now() + (ms || 3000); while (!f() && performance.now() < end) await new Promise(r => setTimeout(r, 50)); return f(); };
