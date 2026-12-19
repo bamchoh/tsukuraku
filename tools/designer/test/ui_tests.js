@@ -766,6 +766,26 @@
   });
 
   // A problem of a row far down a long table opened the page at its top: the row was not even in the document (review 5, Z12)
+  await test('a tag field with a tag the project does not have: "+" beside it makes the tag', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, toast = App.toast;
+    App.toast = () => {};
+    M.addScreen('ui_add_tag');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'button', x: 50, y: 60, w: 100, h: 40, text: 'GO', on_click: { action: 'set', tag: 'ui_new_run', value: true } }]; });
+      M.st.sel = [0]; App.doRefresh(); await frame();
+      const plus = [...document.querySelectorAll('#props .tag-add button')];
+      eq(plus.length, 1, 'one "+" beside the tag field');
+      plus[0].click(); await frame();
+      const t = M.st.project.tags.find(x => x.name === 'ui_new_run');
+      ok(t, 'the tag is made');
+      eq(t && t.type, 'bool', 'of the type its use asks for');
+      eq(document.querySelectorAll('#props .tag-add button').length, 0, 'no "+" any more');
+      M.undo();
+    } finally { App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('the problem list goes to a row of a long table: a tag, a row of a driver map - in view, its field with the cursor', async () => {
     const keep = { snap: M.snapshot(), undo: M.st.undo.slice(), redo: M.st.redo.slice(), dirty: M.st.dirty, view: Panels.view, drv: Panels.driverSel };
     try {
