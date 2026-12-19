@@ -1509,6 +1509,28 @@
     M.deleteWidget(p); App.doRefresh();
   });
 
+  await test('Alt + click selects the widget under the selected one at that point, round again', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, toast = App.toast;
+    App.toast = () => {};
+    M.addScreen('ui_alt_below');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'label', x: 50, y: 50, w: 100, h: 30, text: 'under' },
+        { type: 'panel', x: 0, y: 0, w: 400, h: 300, children: [] }]; });
+      M.st.sel = []; App.doRefresh(); await frame();
+      const r = Canvas.root.getBoundingClientRect(), z = M.st.zoom, x = r.left + 100 * z, y = r.top + 60 * z;
+      const alt = () => { const t = document.elementFromPoint(x, y); mouse(t, 'mousedown', x, y, { altKey: true }); mouse(document, 'mouseup', x, y, { altKey: true }); };
+      alt(); await frame();
+      eq(M.st.sel, [1], 'first the panel on top');
+      alt(); await frame();
+      eq(M.st.sel, [0], 'then the label under it');
+      alt(); await frame();
+      eq(M.st.sel, [1], 'round again');
+      eq(M.get([1]).x, 0, 'nothing moved');
+    } finally { App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('date and time input: in the palette, the rollers of each mode', async () => {
     const pal = [...document.querySelectorAll('#tab-widgets button.pal')].map(b => b.textContent);
     ok(pal.some(t => /日付と時刻の入力/.test(t)), 'palette: ' + pal.join(','));
@@ -4473,6 +4495,19 @@
       ok(b.getBoundingClientRect().height < line * 1.5, 'the title on one line: ' + b.getBoundingClientRect().height);
       for (const x of head.querySelectorAll('button')) ok(x.getBoundingClientRect().height < 30, 'a button on one line: ' + x.textContent);
     } finally { App.trialPanel(); await frame(); }
+  });
+
+  await test('a bind with a tag the project does not have yet: the tag field stays wide enough to read', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_bind_width');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'bar', x: 20, y: 20, w: 200, h: 20, bind: { value: 'ui_tank_level_new' } }]; });
+      M.st.sel = [0]; App.doRefresh(); await frame();
+      const f = document.querySelector('#props [data-fk$=".bind.0.tag"]');
+      ok(f && f.getBoundingClientRect().width >= 70, 'the tag field (38 px before; 83 px in the CI window): ' + (f && f.getBoundingClientRect().width));
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
   await test('Japanese: alarm severities and conditions, write_on, system tag notes, the bar named as in the palette', async () => {
