@@ -1191,10 +1191,12 @@
     let said = '';
     App.toast = t => { said = String(t); };
     M.addScreen('ui_drag_tried');
-    const idx = M.st.cur, z = M.st.zoom;
+    const idx = M.st.cur;
+    let z = M.st.zoom;
     try {
       M.mutate(() => { M.screen().children = [{ type: 'button', x: 100, y: 100, w: 80, h: 40, bind: { x: 'ui_pos' } }]; });
       Canvas.trial = { ui_pos: 400 }; M.st.sel = [0]; App.doRefresh(); await frame();
+      z = M.st.zoom;                                            // (after the screen is drawn: a new screen may be fitted to the view)
       const r0 = el('0').getBoundingClientRect(), x = r0.left + 10, y = r0.top + 10;
       mouse(el('0'), 'mousedown', x, y); mouse(document, 'mousemove', x - 50 * z, y, { altKey: true }); await frame(); await frame();
       const r1 = el('0').getBoundingClientRect();
@@ -1449,6 +1451,23 @@
       eq([...el2.querySelectorAll('th')].map(t => t.textContent).join(','), want);
     }
     M.deleteWidget(p); App.doRefresh();
+  });
+
+  await test('Try values: a tag bound while the panel is open gets its row, the values tried stay', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_trial_refill');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'bar', x: 20, y: 20, w: 200, h: 20, bind: 'ui_a' }, { type: 'bar', x: 20, y: 60, w: 200, h: 20 }]; });
+      App.doRefresh(); await frame();
+      App.trialPanel(); await frame();
+      Canvas.trial.ui_a = 70;
+      M.mutate(() => { M.get([1]).bind = 'ui_b'; }); App.doRefresh(); await frame();
+      const rows = [...document.querySelectorAll('#trial .row > span')].map(e => e.textContent);
+      eq(rows, ['ui_a', 'ui_b'], 'the new tag has a row');
+      eq(Canvas.trial.ui_a, 70, 'the value tried stays');
+    } finally { if (document.getElementById('trial')) App.trialPanel(); M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
   await test('alarm summary: in the palette, the alarms of the project with counts, times and bars; order and texts', async () => {

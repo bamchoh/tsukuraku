@@ -94,6 +94,7 @@ Object.assign(App, {
       box.innerHTML = '';
       box.dataset.scr = String(M.st.cur);
       const names = this.screenTags();
+      box.dataset.names = names.join('\n');
       // (the head moves the panel - it covered the top right of the canvas, the widgets and handles there; ▾ folds it)
       const head = U.el('div', { class: 'trial-head', title: I18N.t('Drag to move') }, U.el('b', null, I18N.t('Try values')),
         U.el('button', { class: 'mini', title: I18N.t('Fold'), onclick: e => { this.trialMin = !this.trialMin; box.classList.toggle('trial-min', this.trialMin); e.target.textContent = this.trialMin ? '▸' : '▾'; } }, this.trialMin ? '▸' : '▾'),
