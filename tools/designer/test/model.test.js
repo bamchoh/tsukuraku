@@ -1054,10 +1054,10 @@ test('I18N: texts with values in them, and every problem text has a Japanese for
 test('M snap: edges and centres of the other widgets, within the tolerance', () => {
   const { M } = load();
   const others = [{ x: 0, y: 0, w: 800, h: 480 }, { x: 100, y: 50, w: 200, h: 40 }];
-  deq(M.snap({ x: 103, y: 200, w: 50, h: 30 }, others, 5), { dx: -3, dy: 0, gx: 100, gy: null });      // left edges
-  deq(M.snap({ x: 252, y: 91, w: 50, h: 30 }, others, 5), { dx: -2, dy: -1, gx: 300, gy: 90 });         // right edge to right edge, top to bottom
-  deq(M.snap({ x: 373, y: 223, w: 50, h: 30 }, others, 5), { dx: 2, dy: 2, gx: 400, gy: 240 });         // the middle of the screen
-  deq(M.snap({ x: 500, y: 300, w: 50, h: 30 }, others, 5), { dx: 0, dy: 0, gx: null, gy: null });
+  deq(M.snap({ x: 103, y: 200, w: 50, h: 30 }, others, 5), { dx: -3, dy: 0, gx: 100, gy: null, ix: 1, iy: null });      // left edges
+  deq(M.snap({ x: 252, y: 91, w: 50, h: 30 }, others, 5), { dx: -2, dy: -1, gx: 300, gy: 90, ix: 1, iy: 1 });         // right edge to right edge, top to bottom
+  deq(M.snap({ x: 373, y: 223, w: 50, h: 30 }, others, 5), { dx: 2, dy: 2, gx: 400, gy: 240, ix: 0, iy: 0 });         // the middle of the screen
+  deq(M.snap({ x: 500, y: 300, w: 50, h: 30 }, others, 5), { dx: 0, dy: 0, gx: null, gy: null, ix: null, iy: null });
 });
 
 test('M addWidget at a position (dropped from the palette); tag choices', () => {
@@ -4564,6 +4564,30 @@ test('paste at a point: a line at 0, 0 is placed by its points', () => {
   const w = M.screen().children[M.screen().children.length - 1];
   deq([w.x + w.points[0][0], w.y + w.points[0][1]], [100, 50]);
   deq(M.pointsBox(w), { x: 300, y: 240, w: 60, h: 1 });
+});
+
+test('duplicate again after the copy was moved: the next copy goes as far again', () => {
+  const { M } = threeButtons();
+  M.st.sel = [0]; M.st.more = [];
+  const x0 = M.get([0]).x, y0 = M.get([0]).y;
+  M.duplicateSelection();
+  const a = M.st.sel.slice();
+  deq([M.get(a).x, M.get(a).y], [x0 + 10, y0 + 10]);
+  M.mutate(() => { M.get(a).x = x0 + 120; M.get(a).y = y0; });   // moved into place beside the first
+  M.duplicateSelection();
+  deq([M.get(M.st.sel).x, M.get(M.st.sel).y], [x0 + 240, y0]);
+  M.duplicateSelection();
+  deq([M.get(M.st.sel).x, M.get(M.st.sel).y], [x0 + 360, y0]);
+});
+
+test('select a range (Shift + click in the tree): from the one selected to the one clicked, of one parent', () => {
+  const { M } = threeButtons();
+  M.mutate(() => { M.screen().children.push({ type: 'label' }, { type: 'label' }); });
+  M.st.sel = [1]; M.st.more = [];
+  M.selectRange([3]);
+  deq(M.selection(), [[1], [2], [3]]);
+  M.selectRange([0]);
+  deq(M.selection(), [[1], [0]]);
 });
 
 test('a set value is kept as its tag takes it; what the tag cannot hold is a problem', () => {
