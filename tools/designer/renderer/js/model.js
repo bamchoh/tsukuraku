@@ -340,17 +340,29 @@ const M = {
     });
   },
   // off: how far the copies are put from the originals (the grid of the canvas when it is on; 10 px else)
+  // Duplicate again the copy just made, moved: the new copy goes as far again (a row of 12 tank blocks: duplicate, move
+  // it into place, then Ctrl+D, Ctrl+D ... - each copy came 10 px off and was moved by hand).
   duplicateSelection(off) {
     const o = off > 0 ? off : 10;
     const sels = this.selection();
     if (!sels.length) return;
+    const last = this._dup, key = JSON.stringify(sels);
+    let dx = o, dy = o;
+    if (last && last.key === key && last.scr === this.st.cur) {
+      const w = this.get(sels[0]);
+      if (w) { dx = U.num(w.x, 0) - last.x; dy = U.num(w.y, 0) - last.y; if (!dx && !dy) { dx = last.dx; dy = last.dy; } }
+    }
+    let first = null;
     this.mutate(() => {
       const cp = sels[0].slice(0, -1), parent = this.get(cp), idx = sels.map(p => p[p.length - 1]).sort((a, b) => a - b);
       const at = idx[idx.length - 1] + 1;
-      const copies = idx.map(i => { const c = U.clone(parent.children[i]); if (!parent.flex) { c.x = U.num(c.x, 0) + o; c.y = U.num(c.y, 0) + o; } return c; });
+      first = parent.children[idx[0]];
+      const copies = idx.map(i => { const c = U.clone(parent.children[i]); if (!parent.flex) { c.x = U.num(c.x, 0) + dx; c.y = U.num(c.y, 0) + dy; } return c; });
       parent.children.splice(at, 0, ...copies);
       this.st.sel = cp.concat(at); this.st.more = copies.slice(1).map((c, k) => cp.concat(at + 1 + k));
     });
+    // (where the copies' first one came from: the next duplicate goes as far from it as the copy is when it is made)
+    this._dup = { key: JSON.stringify(this.selection()), scr: this.st.cur, x: U.num(first.x, 0), y: U.num(first.y, 0), dx, dy };
   },
   nudgeSelection(dx, dy) {
     const sels = this.selection();
