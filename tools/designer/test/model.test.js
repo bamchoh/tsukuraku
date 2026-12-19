@@ -4611,3 +4611,12 @@ test('a set value is kept as its tag takes it; what the tag cannot hold is a pro
   M.mutate(() => { M.screen().children = [{ type: 'button', on_click: [{ action: 'set', tag: 'sp', value: 'abc' }, { action: 'set', tag: 'run', value: 'maybe' }, { action: 'set', tag: 'run', value: 'false' }, { action: 'set', tag: 'sp', value: '3' }] }]; });
   deq(M.problems().map(p => p.text).filter(x => /^set: /.test(x)), ['set: "abc" is not a number ("sp" is float)', 'set: "maybe" is not true or false ("run" is bool)']);
 });
+
+test('M.problems: the designer marks (a group, locked, hidden) are not an unknown key', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.screen().children = [{ type: 'label', x: 10, y: 10, w: 40, h: 20, designer: { locked: true } }, { type: 'label', x: 100, y: 10, w: 40, h: 20 }];
+  M.st.sel = [0]; M.st.more = [[1]];
+  M.groupSelection();
+  deq(M.problems().filter(p => /unknown key/.test(p.text)).map(p => p.text), []);
+});
