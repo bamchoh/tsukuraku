@@ -123,9 +123,12 @@ Object.assign(App, {
         const t = tags.find(x => x.name === n) || {};
         const cur = n in Canvas.trial ? Canvas.trial[n] : Canvas.tagInit(n);
         const set = v => { Canvas.trial[n] = v; Canvas.render(); };
+        // (a tag not in the project: by what it holds - a button's toggle / set wrote true or "abc", and a number field
+        // showed nothing)
+        const kind = t.type || (typeof cur === 'boolean' ? 'bool' : typeof cur === 'string' && (cur === '' || isNaN(Number(cur))) ? 'string' : '');
         let ed;
-        if (t.type === 'bool') ed = U.el('input', { type: 'checkbox', checked: !!cur, onchange: e => set(e.target.checked) });
-        else if (t.type === 'string') ed = U.el('input', { type: 'text', value: cur === undefined ? '' : cur, oninput: e => set(e.target.value) });
+        if (kind === 'bool') ed = U.el('input', { type: 'checkbox', checked: !!cur, onchange: e => set(e.target.checked) });
+        else if (kind === 'string') ed = U.el('input', { type: 'text', value: cur === undefined ? '' : cur, oninput: e => set(e.target.value) });
         else ed = U.el('input', { type: 'number', step: 'any', value: cur === undefined ? '' : cur, oninput: e => { if (e.target.value !== '' && !isNaN(Number(e.target.value))) set(Number(e.target.value)); } });
         box.append(U.el('label', { class: 'row', title: t.type ? n + ' (' + t.type + ')' : n + ' (?)' }, U.el('span', null, n), ed));
       }
