@@ -1647,6 +1647,18 @@
     M.st.project.users = users; delete M.st.project.alarms.ack_level;
   });
 
+  await test('Try values lists the tags the buttons of the screen write, too', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_trial_written');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'button', x: 20, y: 20, w: 100, h: 40, text: 'RUN', on_click: { action: 'set', tag: 'ui_pump_run', value: true } }]; });
+      App.doRefresh(); await frame();
+      eq(App.screenTags(), ['ui_pump_run'], 'the tag the button sets');
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('trend: in the palette, group chosen from the data log, preview with the legend', async () => {
     ok([...document.querySelectorAll('#tab-widgets button.pal')].some(b => /トレンド/.test(b.textContent)), 'palette');
     App.addWidget('trend'); await frame();

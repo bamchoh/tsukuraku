@@ -76,7 +76,10 @@ Object.assign(App, {
     const names = new Set(), scr = M.screen();
     const add = c => { if (typeof c === 'string') names.add(c); else if (c && typeof c === 'object') { if (typeof c.tag === 'string') names.add(c.tag);
       for (const k of ['eq', 'ne', 'gt', 'lt', 'ge', 'le']) if (c[k] && typeof c[k] === 'object' && c[k].tag) names.add(c[k].tag); } };
+    // (and the tags the widgets' actions write: a button that sets pump_run - pressed in Operate, nothing was seen to change)
+    const acts = a => { for (const x of Array.isArray(a) ? a : a && typeof a === 'object' ? [a] : []) if (x && ['set', 'toggle', 'inc', 'dec'].includes(x.action) && typeof x.tag === 'string') names.add(x.tag); };
     const walk = w => { const b = w.bind; if (typeof b === 'string') add(b); else if (b && typeof b === 'object') Object.values(b).forEach(add);
+      for (const k of Object.keys(w)) if (/^on_/.test(k)) acts(w[k]);
       (w.children || []).forEach(walk); };
     if (scr) walk(scr);
     // (and what its template shows: a header, a navigation - drawn on the canvas, they follow the values too)
