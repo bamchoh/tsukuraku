@@ -111,6 +111,7 @@ std::string set_value_problem(const hml::Tag& t, const std::string& value, hml::
 
 // ---- scripted pointer clicks (--click, script_pointer.hpp) and screenshots (--shot-at) ----
 struct Shot { uint32_t at_ms; std::string path; bool done = false; };
+constexpr int kRenderAfterStartMs = 3000;      // --render: the project's time before the first picture (run_check)
 hml::ScriptPointer s_clicks;
 std::vector<Shot>  s_shots;
 
@@ -283,6 +284,10 @@ int run_check(const std::string& project_path, const std::vector<Render>& render
                 }
             }
         }
+        // The pictures show the project as it runs a moment after its start, as up to 0.17.0 (the check took seconds of
+        // real time): an alarm raised by an initial value waits 1.5 s (alarm.cpp kSettleMs), a log view reads its rows -
+        // with the virtual clock of #824 the picture was the first 200 ms (no alarm, the log "..."; 0.18.0 check).
+        if(!renders.empty()) settle(kRenderAfterStartMs / 5);
         for(size_t ri = 0; ri < renders.size(); ri++) {
             const Render& r = renders[ri];
             while(hml::ui().close_popup()) {}
@@ -561,7 +566,8 @@ int main(int argc, char** argv)
     int  capabilities = 0;            // --capabilities (1: for a person) / --capabilities-json (2)
     std::vector<Render> renders;
     std::string check_lang;
-    uint32_t render_at_ms = 200;      // --at: how long a screen has been shown when --render takes its picture
+    uint32_t render_at_ms = 1000;     // --at: how long a screen has been shown when --render takes its picture (a log view
+                                      // reads its rows in that time: at 200 it showed "..." - 0.18.0 check)
     std::vector<std::pair<std::string, std::string>> check_sets;
 
     for(int i = 1; i < argc; i++) {
