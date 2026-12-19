@@ -236,7 +236,6 @@ Object.assign(Canvas, {
     // the widget it snapped to, outlined (a line across the whole screen did not say which), and how not to snap
     const others = (d.snap && d.snap.others) || [];
     for (const i of new Set([d.guide.ix, d.guide.iy])) if (i) { const o = others[i]; if (o) host.append(U.el('div', { class: 'hd-snap-to', style: { left: o.x + 'px', top: o.y + 'px', width: o.w + 'px', height: o.h + 'px' } })); }
-    if (d.guide.gx !== null || d.guide.gy !== null) { const st = document.getElementById('status-text'); if (st) st.textContent += '  |  ' + I18N.t('Alt + drag: no snapping'); }
   },
   // a widget dragged from the palette is dropped where the mouse is
   dragType: null,

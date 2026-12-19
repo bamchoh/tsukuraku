@@ -430,6 +430,9 @@ const App = {
       if (M.st.sel.length) s += '  |  ' + I18N.value(w.type || 'panel') + ' #' + U.pathStr(M.st.sel) + '  x=' + U.num(w.x, 0) + ' y=' + U.num(w.y, 0) + (w.w !== undefined ? ' w=' + w.w : '') + (w.h !== undefined ? ' h=' + w.h : '') + (w.align ? ' align=' + w.align : '');
       else s += '  |  ' + I18N.t('Screen') + ' "' + (w.name || '') + '"';
     }
+    // (while a drag snaps: how not to - App.status may be run again during the drag, by the problems' timer)
+    const dg = Canvas.drag && Canvas.drag.mode === 'move' && Canvas.drag.guide;
+    if (dg && (dg.gx !== null || dg.gy !== null)) s += '  |  ' + I18N.t('Alt + drag: no snapping');
     if (M.st.path) s += '  |  ' + M.st.path;
     el.textContent = s;
   },
