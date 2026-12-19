@@ -257,7 +257,18 @@ Object.assign(Canvas, {
     if (!op) return { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight };
     // (from the drawn boxes: a widget placed by "align" is drawn with a translate, which offsetLeft does not see)
     const r = el.getBoundingClientRect(), o = op.getBoundingClientRect();
-    return { x: Math.round((r.left - o.left) / z - op.clientLeft), y: Math.round((r.top - o.top) / z - op.clientTop), w: el.offsetWidth, h: el.offsetHeight };
+    const x = Math.round((r.left - o.left) / z - op.clientLeft), y = Math.round((r.top - o.top) / z - op.clientTop);
+    // a line: the box of its points (ox, oy: where they start in it; a group, an ungroup put the line back by them)
+    const pb = M.pointsBox(M.get(path));
+    if (pb) return { x: x + pb.x, y: y + pb.y, w: pb.w, h: pb.h, ox: pb.x, oy: pb.y };
+    return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+  },
+  // where a widget is drawn on the page (a line: its points), for the box select
+  clientBox(el, w) {
+    const r = el.getBoundingClientRect(), pb = M.pointsBox(w), z = M.st.zoom || 1;
+    if (!pb) return r;
+    const left = r.left + pb.x * z, top = r.top + pb.y * z;
+    return { left, top, right: left + pb.w * z, bottom: top + pb.h * z, width: pb.w * z, height: pb.h * z };
   },
   onMove(e) {
     if (this.drawing && !this.drag) {
@@ -363,7 +374,7 @@ Object.assign(Canvas, {
       const hit = [], cp = d.in || [], par = cp.length ? M.get(cp) : M.screen();
       ((par && par.children) || []).forEach((c, i) => {
         const el = this.root.querySelector('[data-path="' + U.pathStr(cp.concat(i)) + '"]'); if (!el) return;
-        const r = el.getBoundingClientRect();
+        const r = this.clientBox(el, c);
         if (M.flag(c, 'locked')) return;
         if (r.width && r.height && r.left < d.x + d.w && r.right > d.x && r.top < d.y + d.h && r.bottom > d.y) hit.push(cp.concat(i));
       });

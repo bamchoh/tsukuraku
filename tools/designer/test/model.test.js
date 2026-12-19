@@ -4557,6 +4557,15 @@ test('M.paste: a widget with no h is kept inside the room by the size it was dra
   assert.equal(w.h, undefined, 'the size is not written into it');
 });
 
+test('paste at a point: a line at 0, 0 is placed by its points', () => {
+  const { M } = threeButtons();
+  M.st.sel = [];
+  M.paste([{ type: 'line', x: 0, y: 0, points: [[300, 240], [360, 240]] }], { w: 800, h: 480 }, null, { x: 100, y: 50 });
+  const w = M.screen().children[M.screen().children.length - 1];
+  deq([w.x + w.points[0][0], w.y + w.points[0][1]], [100, 50]);
+  deq(M.pointsBox(w), { x: 300, y: 240, w: 60, h: 1 });
+});
+
 test('a set value is kept as its tag takes it; what the tag cannot hold is a problem', () => {
   const { M } = load();
   M.newProject('T');
