@@ -327,6 +327,8 @@ Object.assign(Canvas, {
     if (d.dropEl) d.dropEl.classList.remove('hd-drop');
     if (d.tip) { d.tip.remove(); d.tip = null; }
     if (d.mode === 'move' && d.moved && d.drop) this.dropInto(d);
+    if (d.mode === 'move' && d.moved && d.triedPlace)
+      App.toast(I18N.f('Its place follows the tag "{0}" while values are tried: the drag moved its place for when the tag has no value', d.triedPlace), 5000);
     if (d.moved) App.refresh();
     else if (d.inner) App.select(d.inner);            // a click inside the selected panel: the widget there
     else if (d.together) App.select(d.path);          // a plain click on one of several: just that one

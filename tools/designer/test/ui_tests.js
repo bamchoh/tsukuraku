@@ -1109,6 +1109,26 @@
     M.mutate(() => { M.st.project.drivers.splice(i, 1); }); Panels.driverSel = 0; App.doRefresh();
   });
 
+  await test('a widget placed by a tried value follows the mouse while it is dragged, and says why it goes back', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, trial = Canvas.trial, toast = App.toast;
+    let said = '';
+    App.toast = t => { said = String(t); };
+    M.addScreen('ui_drag_tried');
+    const idx = M.st.cur, z = M.st.zoom;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'button', x: 100, y: 100, w: 80, h: 40, bind: { x: 'ui_pos' } }]; });
+      Canvas.trial = { ui_pos: 400 }; M.st.sel = [0]; App.doRefresh(); await frame();
+      const r0 = el('0').getBoundingClientRect(), x = r0.left + 10, y = r0.top + 10;
+      mouse(el('0'), 'mousedown', x, y); mouse(document, 'mousemove', x - 50 * z, y, { altKey: true }); await frame(); await frame();
+      const r1 = el('0').getBoundingClientRect();
+      ok(Math.abs(r1.left - (r0.left - 50 * z - 300 * z)) < 3, 'drawn where the mouse puts it: ' + r0.left + ' -> ' + r1.left);
+      mouse(document, 'mouseup', x - 50 * z, y, { altKey: true }); await frame();
+      eq(M.get([0]).x, 50, 'its place without a value');
+      ok(/ui_pos/.test(said), 'says the place follows the tag: ' + said);
+    } finally { Canvas.trial = trial; App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('drivers: an OPC UA client is encrypted by default; switching security off is a problem', async () => {
     Panels.showView('drivers'); App.doRefresh();
     const sel = [...document.querySelectorAll('#view-drivers select')].find(s => [...s.options].some(o => o.value === 'opcua_client'));
