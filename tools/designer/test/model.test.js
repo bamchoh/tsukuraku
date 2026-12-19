@@ -1054,10 +1054,10 @@ test('I18N: texts with values in them, and every problem text has a Japanese for
 test('M snap: edges and centres of the other widgets, within the tolerance', () => {
   const { M } = load();
   const others = [{ x: 0, y: 0, w: 800, h: 480 }, { x: 100, y: 50, w: 200, h: 40 }];
-  deq(M.snap({ x: 103, y: 200, w: 50, h: 30 }, others, 5), { dx: -3, dy: 0, gx: 100, gy: null });      // left edges
-  deq(M.snap({ x: 252, y: 91, w: 50, h: 30 }, others, 5), { dx: -2, dy: -1, gx: 300, gy: 90 });         // right edge to right edge, top to bottom
-  deq(M.snap({ x: 373, y: 223, w: 50, h: 30 }, others, 5), { dx: 2, dy: 2, gx: 400, gy: 240 });         // the middle of the screen
-  deq(M.snap({ x: 500, y: 300, w: 50, h: 30 }, others, 5), { dx: 0, dy: 0, gx: null, gy: null });
+  deq(M.snap({ x: 103, y: 200, w: 50, h: 30 }, others, 5), { dx: -3, dy: 0, gx: 100, gy: null, ix: 1, iy: null });      // left edges
+  deq(M.snap({ x: 252, y: 91, w: 50, h: 30 }, others, 5), { dx: -2, dy: -1, gx: 300, gy: 90, ix: 1, iy: 1 });         // right edge to right edge, top to bottom
+  deq(M.snap({ x: 373, y: 223, w: 50, h: 30 }, others, 5), { dx: 2, dy: 2, gx: 400, gy: 240, ix: 0, iy: 0 });         // the middle of the screen
+  deq(M.snap({ x: 500, y: 300, w: 50, h: 30 }, others, 5), { dx: 0, dy: 0, gx: null, gy: null, ix: null, iy: null });
 });
 
 test('M addWidget at a position (dropped from the palette); tag choices', () => {
@@ -4578,6 +4578,16 @@ test('duplicate again after the copy was moved: the next copy goes as far again'
   deq([M.get(M.st.sel).x, M.get(M.st.sel).y], [x0 + 240, y0]);
   M.duplicateSelection();
   deq([M.get(M.st.sel).x, M.get(M.st.sel).y], [x0 + 360, y0]);
+});
+
+test('select a range (Shift + click in the tree): from the one selected to the one clicked, of one parent', () => {
+  const { M } = threeButtons();
+  M.mutate(() => { M.screen().children.push({ type: 'label' }, { type: 'label' }); });
+  M.st.sel = [1]; M.st.more = [];
+  M.selectRange([3]);
+  deq(M.selection(), [[1], [2], [3]]);
+  M.selectRange([0]);
+  deq(M.selection(), [[1], [0]]);
 });
 
 test('duplicate with tag numbers + 1: binds, actions and conditions take the next tag; sys.* stays', () => {

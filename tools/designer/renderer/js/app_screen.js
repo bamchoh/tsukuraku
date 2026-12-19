@@ -76,7 +76,10 @@ Object.assign(App, {
     const names = new Set(), scr = M.screen();
     const add = c => { if (typeof c === 'string') names.add(c); else if (c && typeof c === 'object') { if (typeof c.tag === 'string') names.add(c.tag);
       for (const k of ['eq', 'ne', 'gt', 'lt', 'ge', 'le']) if (c[k] && typeof c[k] === 'object' && c[k].tag) names.add(c[k].tag); } };
+    // (and the tags the widgets' actions write: a button that sets pump_run - pressed in Operate, nothing was seen to change)
+    const acts = a => { for (const x of Array.isArray(a) ? a : a && typeof a === 'object' ? [a] : []) if (x && ['set', 'toggle', 'inc', 'dec'].includes(x.action) && typeof x.tag === 'string') names.add(x.tag); };
     const walk = w => { const b = w.bind; if (typeof b === 'string') add(b); else if (b && typeof b === 'object') Object.values(b).forEach(add);
+      for (const k of Object.keys(w)) if (/^on_/.test(k)) acts(w[k]);
       (w.children || []).forEach(walk); };
     if (scr) walk(scr);
     // (and what its template shows: a header, a navigation - drawn on the canvas, they follow the values too)
@@ -266,13 +269,19 @@ Object.assign(App, {
     if (rects.some(r => !r)) return;
     if (!M.groupSelection(rects)) this.toast('Only widgets of a panel without a layout (or of the screen) can be grouped', 3500);
   },
+  // (a widget of a group selected: its group - right-clicking a widget of it selected the widget, and Ungroup was off)
+  ungroupPath() {
+    const sels = M.selection(); if (sels.length !== 1) return null;
+    const s = sels[0], par = s.length > 1 ? M.get(s.slice(0, -1)) : null;
+    return M.flag(M.get(s), 'group') || !par || !M.flag(par, 'group') ? s : s.slice(0, -1);
+  },
   canUngroup() {
-    const sels = M.selection(), p = sels.length === 1 ? M.get(sels[0]) : null;
-    return !!(p && sels[0].length && p.type === 'panel' && Array.isArray(p.children) && p.children.length && !p.flex && !(M.parent(sels[0]) || {}).flex);
+    const sels = M.selection(), up = this.ungroupPath(), p = up ? M.get(up) : null;
+    return !!(p && sels.length === 1 && up.length && p.type === 'panel' && Array.isArray(p.children) && p.children.length && !p.flex && !(M.parent(up) || {}).flex);
   },
   ungroup() {
     if (!this.canUngroup()) return;
-    const path = M.selection()[0], z = M.st.zoom || 1;
+    const path = this.ungroupPath(), z = M.st.zoom || 1;
     const pel = document.querySelector('#canvas [data-path="' + U.pathStr(path) + '"]'), op = pel && pel.offsetParent;
     if (!op) return;
     const o = op.getBoundingClientRect();
