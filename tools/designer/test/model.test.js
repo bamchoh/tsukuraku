@@ -2398,7 +2398,7 @@ test('M presets: a ready-made button comes with what it does', () => {
   // every preset is a known type plus known actions
   for (const [id, p] of Object.entries(SCHEMA.presets)) {
     assert.ok(SCHEMA.types[p.base], id + ': base type');
-    assert.ok(SCHEMA.actions[p.props.on_click.action] !== undefined, id + ': action');
+    if (p.props.on_click) assert.ok(SCHEMA.actions[p.props.on_click.action] !== undefined, id + ': action');   // (a vertical bar does nothing)
     assert.ok(!SCHEMA.types[id], id + ' must not hide a widget type');
   }
   const sys = M.addWidget('btn_system', []);

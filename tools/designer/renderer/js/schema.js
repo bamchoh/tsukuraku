@@ -596,6 +596,8 @@ const SCHEMA = {
     btn_back:   { label: 'Back', icon: '\u21A9', base: 'button', props: { text: 'Back', on_click: { action: 'back' } } },
     btn_system: { label: 'System settings', icon: '\u2699', base: 'button', props: { text: 'System', on_click: { action: 'system' } } },
     btn_login:  { label: 'Login / logout', icon: '\u263A', base: 'button', props: { text: 'Login', on_click: { action: 'login' } } },
+    // (beside the bar in the palette: a bar is upright when it is higher than wide - a tank level is one - and nothing said so)
+    bar_vertical: { label: 'Vertical bar', icon: '\u2759', base: 'bar', props: { w: 24, h: 150 }, after: 'bar' },
   },
 
   actions: {

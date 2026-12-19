@@ -2263,6 +2263,22 @@
     ok([...q('.animate.add').options].some(o => o.value === 'frames'), 'pictures one after the other: for an image');
   });
 
+  await test('the palette has a vertical bar beside the bar', async () => {
+    Panels.showView('screen');
+    Panels.renderWidgets();
+    const b = document.querySelector('#tab-widgets button.pal[data-preset="bar_vertical"]');
+    ok(b, 'the button');
+    const cur = M.st.cur;
+    M.addScreen('ui_vbar');
+    const idx = M.st.cur;
+    try {
+      M.st.sel = []; App.doRefresh(); await frame();
+      document.querySelector('#tab-widgets button.pal[data-preset="bar_vertical"]').click(); await frame();
+      const w = M.selected();
+      eq([w.type, w.h > w.w], ['bar', true], 'a bar higher than wide');
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('reader: switched on on the Project tab; its tag is picked from the tags; switched off leaves nothing', async () => {
     Panels.show('project'); App.doRefresh();
     const field = fk => document.querySelector('[data-fk="' + fk + '"]');
