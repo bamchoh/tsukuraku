@@ -1230,6 +1230,26 @@
     M.mutate(() => { M.st.project.drivers.splice(i, 1); }); Panels.driverSel = 0; App.doRefresh();
   });
 
+  await test('Paste on a panel the widgets do not fit in goes on the screen, and says so', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, toast = App.toast; let said = '';
+    App.toast = m => { said = m; };
+    M.addScreen('ui_paste_fit');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'panel', name: 'footer', x: 0, y: 400, w: 600, h: 40, children: [] },
+        { type: 'label', x: 20, y: 20, w: 100, h: 20, text: 'A' }, { type: 'bar', x: 20, y: 60, w: 30, h: 200 }]; });
+      M.st.sel = [1]; M.st.more = [[2]]; App.doRefresh(); await frame();
+      App.copy();
+      M.st.sel = [0]; M.st.more = []; App.doRefresh(); await frame();
+      const r = el('0').getBoundingClientRect();
+      App.paste({ x: r.left + 50, y: r.top + 10 }); await frame();
+      eq(M.get([0]).children.length, 0, 'not into the footer');
+      eq(M.screen().children.length, 5, 'on the screen');
+      ok(/screen|画面/.test(said), 'said: ' + said);
+    } finally { App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('a widget dragged out over the left edge of the screen does not move the screen in the view', async () => {
     Panels.showView('screen');
     const cur = M.st.cur;
@@ -1487,6 +1507,28 @@
     eq(find().querySelectorAll('th').length, 0, 'no titles');
     ok(M.problems().some(x => /no_such_tag/.test(x.text)), 'the unknown tag is a problem');
     M.deleteWidget(p); App.doRefresh();
+  });
+
+  await test('Alt + click selects the widget under the selected one at that point, round again', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, toast = App.toast;
+    App.toast = () => {};
+    M.addScreen('ui_alt_below');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'label', x: 50, y: 50, w: 100, h: 30, text: 'under' },
+        { type: 'panel', x: 0, y: 0, w: 400, h: 300, children: [] }]; });
+      M.st.sel = []; App.doRefresh(); await frame();
+      const r = Canvas.root.getBoundingClientRect(), z = M.st.zoom, x = r.left + 100 * z, y = r.top + 60 * z;
+      const alt = () => { const t = document.elementFromPoint(x, y); mouse(t, 'mousedown', x, y, { altKey: true }); mouse(document, 'mouseup', x, y, { altKey: true }); };
+      alt(); await frame();
+      eq(M.st.sel, [1], 'first the panel on top');
+      alt(); await frame();
+      eq(M.st.sel, [0], 'then the label under it');
+      alt(); await frame();
+      eq(M.st.sel, [1], 'round again');
+      eq(M.get([1]).x, 0, 'nothing moved');
+    } finally { App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
   await test('date and time input: in the palette, the rollers of each mode', async () => {
@@ -4442,6 +4484,30 @@
         eq(M.st.project.alarms.items[n].condition, 'true', 'an on / off tag: "true"');
       }
     } finally { M.mutate(() => { if (keep === 'null') delete M.st.project.alarms; else M.st.project.alarms = JSON.parse(keep); }); Panels.showView('screen'); App.doRefresh(); await frame(); }
+  });
+
+  await test('Try values: the head of the panel is on one line (in Japanese the title broke after each letter)', async () => {
+    Panels.showView('screen');
+    App.trialPanel(); await frame();
+    try {
+      const head = document.querySelector('#trial .trial-head'), b = head.querySelector('b');
+      const line = parseFloat(getComputedStyle(b).lineHeight) || 20;
+      ok(b.getBoundingClientRect().height < line * 1.5, 'the title on one line: ' + b.getBoundingClientRect().height);
+      for (const x of head.querySelectorAll('button')) ok(x.getBoundingClientRect().height < 30, 'a button on one line: ' + x.textContent);
+    } finally { App.trialPanel(); await frame(); }
+  });
+
+  await test('a bind with a tag the project does not have yet: the tag field stays wide enough to read', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_bind_width');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'bar', x: 20, y: 20, w: 200, h: 20, bind: { value: 'ui_tank_level_new' } }]; });
+      M.st.sel = [0]; App.doRefresh(); await frame();
+      const f = document.querySelector('#props [data-fk$=".bind.0.tag"]');
+      ok(f && f.getBoundingClientRect().width >= 70, 'the tag field (38 px before; 83 px in the CI window): ' + (f && f.getBoundingClientRect().width));
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
   await test('Try values follows a change of the language', async () => {

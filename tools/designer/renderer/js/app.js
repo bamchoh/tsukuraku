@@ -430,6 +430,9 @@ const App = {
       if (M.st.sel.length) s += '  |  ' + I18N.value(w.type || 'panel') + ' #' + U.pathStr(M.st.sel) + '  x=' + U.num(w.x, 0) + ' y=' + U.num(w.y, 0) + (w.w !== undefined ? ' w=' + w.w : '') + (w.h !== undefined ? ' h=' + w.h : '') + (w.align ? ' align=' + w.align : '');
       else s += '  |  ' + I18N.t('Screen') + ' "' + (w.name || '') + '"';
     }
+    // (while a drag snaps: how not to - App.status may be run again during the drag, by the problems' timer)
+    const dg = Canvas.drag && Canvas.drag.mode === 'move' && Canvas.drag.guide;
+    if (dg && (dg.gx !== null || dg.gy !== null)) s += '  |  ' + I18N.t('Alt + drag: no snapping');
     if (M.st.path) s += '  |  ' + M.st.path;
     el.textContent = s;
   },
@@ -576,7 +579,7 @@ const App = {
     ['Drag on the background', 'Select the widgets inside the rectangle'], ['Shift + drag on a panel', 'Select the widgets of the panel inside the rectangle'], ['Right click', 'Menu: copy, paste, order …'],
     ['Ctrl+click, Shift+click', 'Add a widget to the selection, or take it out'], ['Ctrl+A', 'Select everything in the same panel'],
     ['Ctrl+C / Ctrl+X / Ctrl+V', 'Copy / cut / paste widgets (also onto another screen)'], ['Ctrl+Alt+C / Ctrl+Alt+V', 'Copy / paste the style (look) of a widget'], ['Ctrl+D', 'Duplicate'], ['Del', 'Delete'],
-    ['← ↑ → ↓', 'Move by 1 px (with Shift: 10 px); with a grid: to its next line (with Shift: 1 px)'], ['Drag onto a panel / out of it', 'Put the widget into the panel / take it out (it stays where it is seen)'], ['Alt + drag', 'Move without snapping to other widgets, nor into a panel'], ['Esc', 'Select the panel the widget is in (on the screen: none) / close a dialog'],
+    ['← ↑ → ↓', 'Move by 1 px (with Shift: 10 px); with a grid: to its next line (with Shift: 1 px)'], ['Drag onto a panel / out of it', 'Put the widget into the panel / take it out (it stays where it is seen)'], ['Alt + drag', 'Move without snapping to other widgets, nor into a panel'], ['Alt + click', 'Select the widget under the selected one there (again: the next one below)'], ['Esc', 'Select the panel the widget is in (on the screen: none) / close a dialog'],
     ['Double-click a label / button', 'Edit its text on the canvas (Enter: keep, Esc: leave)'],
     ['Ctrl + wheel, Ctrl+ / Ctrl- / Ctrl+0', 'Zoom the canvas around the pointer / in / out / fit'],
     ['F1', 'This list'],
