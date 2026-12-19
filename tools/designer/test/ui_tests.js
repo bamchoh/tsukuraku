@@ -1200,6 +1200,26 @@
     M.mutate(() => { M.st.project.drivers.splice(i, 1); }); Panels.driverSel = 0; App.doRefresh();
   });
 
+  await test('Paste on a panel the widgets do not fit in goes on the screen, and says so', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, toast = App.toast; let said = '';
+    App.toast = m => { said = m; };
+    M.addScreen('ui_paste_fit');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'panel', name: 'footer', x: 0, y: 400, w: 600, h: 40, children: [] },
+        { type: 'label', x: 20, y: 20, w: 100, h: 20, text: 'A' }, { type: 'bar', x: 20, y: 60, w: 30, h: 200 }]; });
+      M.st.sel = [1]; M.st.more = [[2]]; App.doRefresh(); await frame();
+      App.copy();
+      M.st.sel = [0]; M.st.more = []; App.doRefresh(); await frame();
+      const r = el('0').getBoundingClientRect();
+      App.paste({ x: r.left + 50, y: r.top + 10 }); await frame();
+      eq(M.get([0]).children.length, 0, 'not into the footer');
+      eq(M.screen().children.length, 5, 'on the screen');
+      ok(/screen|画面/.test(said), 'said: ' + said);
+    } finally { App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('a widget dragged out over the left edge of the screen does not move the screen in the view', async () => {
     Panels.showView('screen');
     const cur = M.st.cur;

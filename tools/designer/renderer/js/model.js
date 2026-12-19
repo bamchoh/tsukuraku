@@ -418,10 +418,11 @@ const M = {
   // pasted into a 200 px card was there, cut and not seen; only the tree had it)
   // sizes: [{ w, h }] as they were drawn when copied (for a size that is not a number), or nothing
   // (`point`: where the top left corner of the pasted widgets goes, in the parent's px - a Paste of the right-click menu)
-  paste(widgets, room, sizes, point) {
+  // into: the container to paste into (else the one of the selection)
+  paste(widgets, room, sizes, point, into) {
     if (!widgets || !widgets.length || !this.screen()) return;
     this.mutate(() => {
-      const cp = this.containerPathFor(this.st.sel), parent = this.get(cp);
+      const cp = Array.isArray(into) ? into : this.containerPathFor(this.st.sel), parent = this.get(cp);
       parent.children = parent.children || [];
       const first = parent.children.length;
       let sx = 0, sy = 0;

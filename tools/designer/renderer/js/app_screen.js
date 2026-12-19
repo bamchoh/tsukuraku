@@ -157,16 +157,35 @@ Object.assign(App, {
   paste(at) {
     if (!this.clip) return;
     // the box it goes into, as drawn (what would be outside it is moved in: model paste)
-    const cp = M.containerPathFor(M.st.sel), z = M.st.zoom, scr = M.screen();
-    const e = cp.length ? document.querySelector('#canvas [data-path="' + U.pathStr(cp) + '"]') : scr && scr.popup ? document.querySelector('#canvas .lv-popup-box') : null;
-    const box = e ? e.querySelector(':scope > .lv-content') || e : null;
-    let room = null;
-    if (box && z > 0) { const q = box.getBoundingClientRect(); room = { w: q.width / z, h: q.height / z }; }
-    else if (!cp.length) { const d = M.display(); room = { w: d.w, h: d.h }; }
+    const z = M.st.zoom, scr = M.screen();
+    const roomOf = cp => {
+      const e = cp.length ? document.querySelector('#canvas [data-path="' + U.pathStr(cp) + '"]') : scr && scr.popup ? document.querySelector('#canvas .lv-popup-box') : null;
+      const box = e ? e.querySelector(':scope > .lv-content') || e : null;
+      let room = null;
+      if (box && z > 0) { const q = box.getBoundingClientRect(); room = { w: q.width / z, h: q.height / z }; }
+      else if (!cp.length) { const d = M.display(); room = { w: d.w, h: d.h }; }
+      return { box, room };
+    };
+    // a panel the widgets do not fit in (a right click on a footer bar): into the panel round it, or the screen - they
+    // went into it, cut off, and nothing said so
+    const ext = this.clipExtent();
+    let cp = M.containerPathFor(M.st.sel), { box, room } = roomOf(cp), out = false;
+    while (cp.length && ext && room && (ext.w > room.w + 0.5 || ext.h > room.h + 0.5)) { cp = M.containerPathFor(cp.slice(0, -1)); ({ box, room } = roomOf(cp)); out = true; }
     let point = null;
     const pbox = box || (!cp.length && !(scr && scr.popup) ? Canvas.root : null);
     if (at && pbox && z > 0) { const q = pbox.getBoundingClientRect(); point = { x: Math.round((at.x - q.left) / z), y: Math.round((at.y - q.top) / z) }; }
-    M.paste(this.clip, room, this.clipSizes, point);
+    M.paste(this.clip, room, this.clipSizes, point, cp);
+    if (out) this.toast(cp.length ? I18N.t('Too big for that panel: pasted into the one round it') : I18N.t('Too big for that panel: pasted on the screen'), 3500);
+    else if (at && cp.length) { const p = M.get(cp); this.toast(I18N.f('Pasted into the panel "{0}"', (p && p.name) || (p && p.type) || ''), 2500); }
+  },
+  // the size of the widgets copied, as a block (those placed by x / y; drawn sizes where they have none)
+  clipExtent() {
+    const ws = this.clip || [], sizes = this.clipSizes || [];
+    const ps = ws.map((w, i) => ({ w, s: sizes[i] })).filter(o => o.w.align === undefined || o.w.align === 'top_left');
+    if (!ps.length) return null;
+    const side = (o, k, d) => typeof o.w[k] === 'number' ? o.w[k] : o.s && o.s[k] > 0 ? o.s[k] : d;
+    const x0 = Math.min(...ps.map(o => U.num(o.w.x, 0))), y0 = Math.min(...ps.map(o => U.num(o.w.y, 0)));
+    return { w: Math.max(...ps.map(o => U.num(o.w.x, 0) + side(o, 'w', 40))) - x0, h: Math.max(...ps.map(o => U.num(o.w.y, 0) + side(o, 'h', 20))) - y0 };
   },
 
   // ---- screen tabs: the screens being worked on, above the canvas -----------
