@@ -68,10 +68,43 @@ namespace {
 std::string s_font_file;                         // the project's font ("" = the built-in Montserrat)
 // One per size: the TinyTTF font, and a copy of it that LVGL uses. The copy asks the font only
 // for characters it has (FontCmap): see font_cmap.hpp for why.
+// A font with digits of one width (tabular figures): each digit takes the advance of the widest one and is drawn in the
+// middle of it - a number that counts up does not shift sideways in a right-aligned field (numeric_display). Everything
+// else is the base font's: the copy draws with the base's own bitmaps (its dsc) and falls back where it does.
+struct TabFont {
+    lv_font_t        f{};                            // first: the font LVGL is given is this struct
+    const lv_font_t* base = nullptr;
+    uint16_t         adv = 0;                        // of the widest digit
+};
+bool tab_glyph_dsc(const lv_font_t* font, lv_font_glyph_dsc_t* dsc, uint32_t letter, uint32_t next)
+{
+    const auto* t = reinterpret_cast<const TabFont*>(font);
+    if(!t->base->get_glyph_dsc(t->base, dsc, letter, next)) return false;
+    if(letter >= '0' && letter <= '9' && dsc->adv_w < t->adv) {
+        dsc->ofs_x = static_cast<int16_t>(dsc->ofs_x + (t->adv - dsc->adv_w) / 2);
+        dsc->adv_w = t->adv;
+    }
+    return true;
+}
+std::unique_ptr<TabFont> make_tab(const lv_font_t* base)
+{
+    auto t = std::make_unique<TabFont>();
+    t->f = *base;
+    t->f.get_glyph_dsc = &tab_glyph_dsc;
+    t->base = base;
+    for(uint32_t c = '0'; c <= '9'; c++) {
+        lv_font_glyph_dsc_t g{};
+        if(base->get_glyph_dsc(base, &g, c, 0) && g.adv_w > t->adv) t->adv = g.adv_w;
+    }
+    return t;
+}
+std::map<const lv_font_t*, std::unique_ptr<TabFont>> s_tab;   // of the built-in fonts, by base (they are never freed)
+
 struct TtfFont {
     lv_font_t* ttf = nullptr;
     lv_font_t  use{};
     int        size = 0;
+    std::unique_ptr<TabFont> tab;                    // its tabular copy, made when a numeric display asks for it
 };
 std::map<int, std::unique_ptr<TtfFont>> s_ttf;   // by size
 // The fonts of the file before (set_font_file): kept - their file open - while LVGL still uses one, freed and the file
@@ -161,7 +194,7 @@ void fonts_release_unused()
     if(s_retired.empty() || !lv_is_initialized()) return;
     for(auto it = s_retired.begin(); it != s_retired.end();) {
         TtfFont& t = **it;
-        if(font_in_use(&t.use) || font_in_use(t.ttf)) { ++it; continue; }
+        if(font_in_use(&t.use) || font_in_use(t.ttf) || (t.tab && font_in_use(&t.tab->f))) { ++it; continue; }
         lv_tiny_ttf_destroy(t.ttf);                      // (closes the file)
         it = s_retired.erase(it);
     }
@@ -244,7 +277,20 @@ int font_size_of(const lv_font_t* f)
         { &lv_font_montserrat_20, 20 }, { &lv_font_montserrat_24, 24 }, { &lv_font_montserrat_28, 28 }, { &lv_font_montserrat_32, 32 },
         { &lv_font_montserrat_40, 40 }, { &lv_font_montserrat_48, 48 } };
     for(const auto& [font, size] : built_in) if(font == f) return size;
+    if(f->get_glyph_dsc == &tab_glyph_dsc) return font_size_of(reinterpret_cast<const TabFont*>(f)->base);
     return 0;
+}
+
+const lv_font_t* tabular_font(const lv_font_t* f)
+{
+    if(!f || f->get_glyph_dsc == &tab_glyph_dsc) return f;
+#if LV_USE_TINY_TTF
+    for(auto& [size, t] : s_ttf) if(&t->use == f) { if(!t->tab) t->tab = make_tab(f); return &t->tab->f; }
+    for(auto& t : s_retired) if(&t->use == f) { if(!t->tab) t->tab = make_tab(f); return &t->tab->f; }
+#endif
+    auto& t = s_tab[f];
+    if(!t) t = make_tab(f);
+    return &t->f;
 }
 
 const lv_font_t* font_from_json(const json* v)

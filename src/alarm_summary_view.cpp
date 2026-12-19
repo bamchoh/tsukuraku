@@ -229,6 +229,7 @@ lv_obj_t* build_alarm_summary(lv_obj_t* parent, const json& w)
     c->refresh_ms = static_cast<uint32_t>(std::max(0.0, jnum(w, "refresh_ms", 5000)));
     c->kpis = jbool(w, "kpis", false);
     if(c->refresh_ms > 0 && c->refresh_ms < 1000) c->refresh_ms = 1000;
+    for(auto& [k, v] : c->labels) v = sys_text(v);            // (in the language of the system screens)
     if(const json* l = jget(w, "labels"); l && l->is_object())
         for(auto it = l->begin(); it != l->end(); ++it) if(it.value().is_string()) c->labels[it.key()] = log_view_text(texts().resolve(it.value().get<std::string>()), 64);
     if(std::find(c->periods.begin(), c->periods.end(), c->days) == c->periods.end()) c->periods.insert(c->periods.begin(), c->days);
