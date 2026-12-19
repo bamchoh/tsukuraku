@@ -496,21 +496,22 @@
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
-  await test('Try values: a tag bound while the panel is open gets its row, the values tried stay', async () => {
+  await test('a widget the device does not show now has a dotted box and is selected by a click there', async () => {
     Panels.showView('screen');
     const cur = M.st.cur;
-    M.addScreen('ui_trial_refill');
+    M.addScreen('ui_hidden_click');
     const idx = M.st.cur;
-    try {
-      M.mutate(() => { M.screen().children = [{ type: 'bar', x: 20, y: 20, w: 200, h: 20, bind: 'ui_a' }, { type: 'bar', x: 20, y: 60, w: 200, h: 20 }]; });
-      App.doRefresh(); await frame();
-      App.trialPanel(); await frame();
-      Canvas.trial.ui_a = 70;
-      M.mutate(() => { M.get([1]).bind = 'ui_b'; }); App.doRefresh(); await frame();
-      const rows = [...document.querySelectorAll('#trial .row > span')].map(e => e.textContent);
-      eq(rows, ['ui_a', 'ui_b'], 'the new tag has a row');
-      eq(Canvas.trial.ui_a, 70, 'the value tried stays');
-    } finally { if (document.getElementById('trial')) App.trialPanel(); M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+    M.mutate(() => { M.screen().children = [{ type: 'panel', x: 40, y: 40, w: 300, h: 200, children: [{ type: 'label', text: 'RUN', x: 20, y: 20, w: 100, h: 30, hidden: true }] }]; });
+    M.st.sel = []; M.st.more = []; App.doRefresh(); await frame();
+    eq(document.querySelectorAll('.hd-hidden-mark').length, 1, 'a dotted box where it is');
+    const r = el('0.0').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const t = document.elementFromPoint(x, y);
+    mouse(t, 'mousedown', x, y); mouse(document, 'mouseup', x, y); await frame();
+    eq(M.st.sel, [0, 0], 'the hidden label is selected');
+    const p = el('0').getBoundingClientRect();
+    mouse(el('0'), 'mousedown', p.right - 10, p.bottom - 10); mouse(document, 'mouseup', p.right - 10, p.bottom - 10); await frame();
+    eq(M.st.sel, [0], 'beside it: the panel');
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
   await test('a bar or slider taller than wide is filled from the bottom, as on the device', async () => {
@@ -1313,6 +1314,23 @@
       eq([...el2.querySelectorAll('th')].map(t => t.textContent).join(','), want);
     }
     M.deleteWidget(p); App.doRefresh();
+  });
+
+  await test('Try values: a tag bound while the panel is open gets its row, the values tried stay', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_trial_refill');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'bar', x: 20, y: 20, w: 200, h: 20, bind: 'ui_a' }, { type: 'bar', x: 20, y: 60, w: 200, h: 20 }]; });
+      App.doRefresh(); await frame();
+      App.trialPanel(); await frame();
+      Canvas.trial.ui_a = 70;
+      M.mutate(() => { M.get([1]).bind = 'ui_b'; }); App.doRefresh(); await frame();
+      const rows = [...document.querySelectorAll('#trial .row > span')].map(e => e.textContent);
+      eq(rows, ['ui_a', 'ui_b'], 'the new tag has a row');
+      eq(Canvas.trial.ui_a, 70, 'the value tried stays');
+    } finally { if (document.getElementById('trial')) App.trialPanel(); M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
   await test('alarm summary: in the palette, the alarms of the project with counts, times and bars; order and texts', async () => {

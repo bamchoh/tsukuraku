@@ -955,6 +955,18 @@ test('M copy and paste: several widgets, onto another screen, not on top of each
   assert.equal(M.get([3]).children.length, 2);
 });
 
+test('M.paste at a point (the right-click menu): the top left of the widgets goes there, kept inside the room', () => {
+  const { M } = threeButtons();
+  M.st.sel = [1]; M.st.more = [[0]];
+  const clip = M.copySelection();                                // x 10 / 200, y 10 / 30
+  M.st.sel = []; M.st.more = [];
+  M.paste(clip, { w: 800, h: 480 }, null, { x: 300, y: 250 });
+  deq(M.screen().children.slice(-2).map(w => [w.x, w.y]), [[300, 250], [490, 270]]);
+  M.paste(clip, { w: 800, h: 480 }, null, { x: 780, y: 470 });   // near the corner: moved in, whole
+  const [a, b] = M.screen().children.slice(-2);
+  assert.ok(b.x + (b.w || 40) <= 800 && a.y + (a.h || 20) <= 480, JSON.stringify([a, b]));
+});
+
 test('M delete / duplicate / nudge work on the whole selection', () => {
   const { M } = threeButtons();
   M.st.sel = [0]; M.st.more = [[2]];
