@@ -514,6 +514,25 @@
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
+  await test('a selected panel is dragged from inside it; a click there without a drag selects the widget', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_drag_panel');
+    const idx = M.st.cur, z = M.st.zoom;
+    M.mutate(() => { M.screen().children = [{ type: 'panel', x: 40, y: 40, w: 300, h: 200, children: [{ type: 'label', text: 'BIG', align: 'center', w: 200, h: 120 }] }]; });
+    M.st.sel = [0]; M.st.more = []; App.doRefresh(); await frame();
+    let r = el('0.0').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    mouse(el('0.0'), 'mousedown', x, y); mouse(document, 'mousemove', x + 30 * z, y + 20 * z, { altKey: true }); await frame();
+    mouse(document, 'mouseup', x + 30 * z, y + 20 * z, { altKey: true }); await frame();
+    eq([M.get([0]).x, M.get([0]).y], [70, 60], 'the panel moved');
+    eq(M.get([0, 0]).x, undefined, 'the label stays centred');
+    eq(M.st.sel, [0], 'the panel stays selected');
+    r = el('0.0').getBoundingClientRect(); x = r.left + r.width / 2; y = r.top + r.height / 2;
+    mouse(el('0.0'), 'mousedown', x, y); mouse(document, 'mouseup', x, y); await frame();
+    eq(M.st.sel, [0, 0], 'a click: the label');
+    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
+  });
+
   await test('a bar or slider taller than wide is filled from the bottom, as on the device', async () => {
     Panels.showView('screen');
     const cur = M.st.cur;
