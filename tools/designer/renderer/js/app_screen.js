@@ -144,6 +144,7 @@ Object.assign(App, {
 
   // a copy whose tags are the next ones (tank1_level -> tank2_level): the copies of a block were bound again by hand
   duplicateNext() {
+    if (!M.selection().length) return;                               // (nothing duplicated: no "Duplicated")
     M.duplicateSelection(Canvas.grid, true);
     const made = M.tagNames(), miss = new Set();
     for (const p of M.selection()) M.tagsOf(M.get(p)).forEach(t => { if (!made.includes(t) && !/^sys\./.test(t)) miss.add(t); });
