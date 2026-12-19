@@ -635,7 +635,7 @@ const M = {
     const made = new Set(['type', 'x', 'y', 'w', 'h', 'scrollable', 'style', 'children', 'designer']);
     const plain = c => c && c !== scr && c.type === 'panel' && this.flag(c, 'group') && Array.isArray(c.children)
       && Object.keys(c).every(k => made.has(k)) && Object.keys(c.designer).every(k => k === 'group')
-      && JSON.stringify(c.style || {}) === JSON.stringify({ bg_opa: 0, border_width: 0, pad: 0, radius: 0 })
+      && (st => Object.keys(st).length === 4 && ['bg_opa', 'border_width', 'pad', 'radius'].every(k => st[k] === 0))(c.style || {})
       && typeof c.x === 'number' && typeof c.y === 'number';
     const byPx = k => (k.align === undefined || k.align === 'top_left') && ['x', 'y', 'w', 'h'].every(q => k[q] === undefined || typeof k[q] === 'number');
     const sels = this.selection(), objs = sels.length ? sels.map(p => this.get(p)) : this.st.sel && this.st.sel.length ? [this.get(this.st.sel)] : [];

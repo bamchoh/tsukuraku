@@ -4684,6 +4684,11 @@ test('M groups: only a group the operation took from, and only as "Group into a 
     M.deleteSelection();
     assert.ok(M.flag(M.get([0]), 'group') && M.get([0]).children.length === 1, 'kept: ' + JSON.stringify(more));
   }
+  // the zero style in another order (written by hand, or by the AI): still a plain group
+  M.mutate(() => { M.screen().children = [grp(two(), { style: { pad: 0, radius: 0, bg_opa: 0, border_width: 0 } })]; });
+  M.st.sel = [0, 0]; M.st.more = [];
+  M.deleteSelection();
+  assert.equal(M.get([0]).type, 'label', 'dissolved');
   // a widget placed by % or align: the group stays
   M.mutate(() => { M.screen().children = [grp([{ type: 'label', x: '50%', y: 5, w: '100%', h: 20 }, { type: 'label', x: 1, y: 1 }])]; });
   M.st.sel = [0, 1]; M.st.more = [];
