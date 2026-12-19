@@ -4620,6 +4620,13 @@
     } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
+  await test('Ctrl+Shift+D with nothing selected says nothing', async () => {
+    const toast = App.toast, said = [], sel = M.st.sel, more = M.st.more;
+    App.toast = m => { said.push(m); };
+    try { M.st.sel = []; M.st.more = []; App.duplicateNext(); eq(said, [], 'no toast'); }
+    finally { App.toast = toast; M.st.sel = sel; M.st.more = more; App.doRefresh(); await frame(); }
+  });
+
   await test('the usability check: the switch runs hml_runtime on the saved project, marks on the canvas, a group in the list that goes to the widget (#368)', async () => {
     const b = document.getElementById('b-usability');
     const until = async (f, ms) => { const end = performance.now() + (ms || 3000); while (!f() && performance.now() < end) await new Promise(r => setTimeout(r, 50)); return f(); };
