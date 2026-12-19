@@ -158,6 +158,7 @@ Object.assign(I18N.TEXT_JA, {
   'A button that does this already (change it in "Events / actions")': '動作を設定済みのボタンです（「イベントと動作」で変えられます）',
   'what happens': '何をするか', 'remove this action': 'この動作を消す', 'earlier': '前へ（先に実行）',
   'method': '方法', 'SSH (ssh / scp)': 'SSH（ssh / scp）', 'Direct (to the runtime, no SSH)': '直接（ランタイムへ。SSH なし）',
+  'Click a widget to select it': 'クリックすると、その部品を選びます',
   'Sends the project to the runtime itself over an encrypted connection: no SSH server is needed on the target. logs/ and the settings made on the target are kept; the runtime restarts.':
     'プロジェクトを、暗号化した通信でランタイムへ直接送ります。ターゲットに SSH サーバーは要りません。ターゲットの logs/ と、ターゲットで変更した設定は残ります。ランタイムは再起動します。',
   'This designer': 'このデザイナー', 'The target': 'ターゲット',
