@@ -4641,6 +4641,31 @@ test('M.clearFlag(): "Show all / unlock all" keeps the groups', () => {
   assert.equal(M.screen().children[0].children[0].designer, undefined);
 });
 
+test('M groups: emptied, a group goes; with one widget left, the widget takes its place where it is seen', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  const grp = kids => ({ type: 'panel', x: 100, y: 50, w: 200, h: 60, scrollable: false, style: { bg_opa: 0, border_width: 0, pad: 0, radius: 0 }, designer: { group: true }, children: kids });
+  M.mutate(() => { M.screen().children = [{ type: 'button', x: 0, y: 0, w: 50, h: 30 }, grp([{ type: 'label', x: 10, y: 5, w: 40, h: 20 }, { type: 'label', x: 120, y: 30, w: 40, h: 20 }])]; });
+  M.st.sel = [1, 0]; M.st.more = [];
+  M.deleteSelection();
+  deq(M.screen().children.map(w => [w.type, w.x, w.y]), [['button', 0, 0], ['label', 220, 80]], 'the one left, on the screen where it was seen');
+  deq(M.st.sel, [1], 'it is selected');
+  M.undo();
+  M.st.sel = [1, 0]; M.st.more = [[1, 1]];
+  M.deleteSelection();
+  deq(M.screen().children.map(w => w.type), ['button'], 'emptied: the group went');
+  deq(M.st.sel, [], 'nothing selected');
+  // a plain panel emptied stays
+  M.mutate(() => { M.screen().children = [{ type: 'panel', x: 0, y: 0, w: 100, h: 100, children: [{ type: 'label' }] }]; });
+  M.st.sel = [0, 0]; M.st.more = [];
+  M.deleteSelection();
+  deq(M.screen().children.map(w => [w.type, w.children.length]), [['panel', 0]], 'a panel stays');
+  // an empty group changed to a label is no longer a group
+  M.mutate(() => { M.screen().children = [grp([])]; });
+  M.changeType([0], 'label');
+  assert.equal(M.flag(M.get([0]), 'group'), false);
+});
+
 test('M.changeType: a line made another widget stays where its points were, of their size', () => {
   const { M } = load();
   M.newProject('T', 800, 480);
@@ -4663,4 +4688,38 @@ test('M.changeType: a straight line gets no 1 px side; a line by align or in a f
   deq([M.get([1]).x, M.get([1]).y], [0, 0], 'by align: as it was');
   M.changeType([2, 0], 'bar');
   deq([M.get([2, 0]).x, M.get([2, 0]).y], [undefined, undefined], 'in a flex panel: no x / y written');
+});
+test('M groups: only a group the operation took from, and only as "Group into a panel" made it, is tidied', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  const z = { bg_opa: 0, border_width: 0, pad: 0, radius: 0 };
+  const grp = (kids, more) => Object.assign({ type: 'panel', x: 100, y: 50, w: 200, h: 60, scrollable: false, style: Object.assign({}, z), designer: { group: true }, children: kids }, more || {});
+  const two = () => [{ type: 'label', x: 10, y: 5, w: 40, h: 20 }, { type: 'label', x: 120, y: 30, w: 40, h: 20 }];
+  // a group of one elsewhere is not touched by deleting something else
+  M.mutate(() => { M.screen().children = [grp([{ type: 'label', x: 1, y: 1, w: 10, h: 10 }]), { type: 'button', x: 0, y: 300, w: 50, h: 30 }]; });
+  M.st.sel = [1]; M.st.more = [];
+  M.deleteSelection();
+  assert.ok(M.flag(M.get([0]), 'group'), 'the other group stays');
+  // a group with a name / a bind / a look of its own stays when one widget is left
+  for (const more of [{ name: 'alarmSet' }, { bind: { visible: 'run1' } }, { on_click: { action: 'back' } }, { style: Object.assign({}, z, { bg_opa: 255 }) }, { designer: { group: true, locked: true } }]) {
+    M.mutate(() => { M.screen().children = [grp(two(), more)]; });
+    M.st.sel = [0, 0]; M.st.more = [];
+    M.deleteSelection();
+    assert.ok(M.flag(M.get([0]), 'group') && M.get([0]).children.length === 1, 'kept: ' + JSON.stringify(more));
+  }
+  // the zero style in another order (written by hand, or by the AI): still a plain group
+  M.mutate(() => { M.screen().children = [grp(two(), { style: { pad: 0, radius: 0, bg_opa: 0, border_width: 0 } })]; });
+  M.st.sel = [0, 0]; M.st.more = [];
+  M.deleteSelection();
+  assert.equal(M.get([0]).type, 'label', 'dissolved');
+  // a widget placed by % or align: the group stays
+  M.mutate(() => { M.screen().children = [grp([{ type: 'label', x: '50%', y: 5, w: '100%', h: 20 }, { type: 'label', x: 1, y: 1 }])]; });
+  M.st.sel = [0, 1]; M.st.more = [];
+  M.deleteSelection();
+  assert.ok(M.flag(M.get([0]), 'group'), 'a % widget left: kept');
+  // ordering to front / back in the screen does not touch groups
+  M.mutate(() => { M.screen().children = [grp([{ type: 'label', x: 1, y: 1, w: 10, h: 10 }]), { type: 'button' }, { type: 'button' }]; });
+  M.st.sel = [1]; M.st.more = [];
+  M.orderSelection('front');
+  assert.ok(M.flag(M.get([0]), 'group'), 'front: the group of one stays');
 });
