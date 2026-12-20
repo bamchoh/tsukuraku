@@ -1141,6 +1141,20 @@ test('M renameTag: everything that uses the tag follows, in one undo step', () =
   assert.equal(M.st.undo.length, 0);
 });
 
+test('M renameTag: the "from" of the tags made from it follows (#950)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.tags = [ { name: 'speed_sp', type: 'int' }, { name: 'sum', type: 'int', from: [ 'speed_sp', 'other' ] }, { name: 'other', type: 'int' } ];
+  assert.equal(M.renameTag(0, 'speed_set'), 1);
+  deq(M.st.project.tags[1].from, [ 'speed_set', 'other' ]);
+  assert.equal(M.problems().filter(p => /from/.test(p.text)).length, 0, 'no problem left');
+  M.st.project.tags[1].from = [ 'gone' ];
+  assert.equal(M.problems().filter(p => /gone/.test(p.text)).length, 1, 'a name that is no tag: said once (by fromFindings), not again as an unknown tag');
+  deq(M.tagUses().get('other'), undefined);
+  M.st.project.tags[1].from = [ 'other' ];
+  deq(M.tagUses().get('other'), [ { loc: { view: 'tags', index: 1 }, what: 'tag_from' } ], 'a tag another is made from is used');
+});
+
 test('M renameTag: the conditions of "animate" and script code written as lines follow too', () => {
   const { M, p } = tagProject();
   const s = M.screen().children;
