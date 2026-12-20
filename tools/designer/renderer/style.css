@@ -402,10 +402,16 @@ td.missing input { background: rgba(255,152,0,.15); }
 .lv-key { flex: 1; background: var(--lv-card); border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--lv-text); }
 .lv-key-wide { flex: 5; }
 .lv-key-shift { flex: 1.5; }
-.lv-kbband { display: flex; gap: 3px; flex: 0 0 auto; align-items: center; min-height: 20px; }
+/* The band of the open keyboard, on top of the keys and outside its h as on the device (Canvas.placeKeyboardBand):
+   dashed and a little see-through - it is there only while a value is typed. */
+.hd-kbband { position: absolute; pointer-events: none; z-index: 44; box-sizing: border-box; padding: 4px; display: flex; flex-direction: column; gap: 2px;
+  background: var(--lv-grey); opacity: .85; outline: calc(1px * var(--iz, 1)) dashed var(--lv-muted); outline-offset: calc(-1px * var(--iz, 1)); }
+.lv-kbband { display: flex; gap: 6px; flex: 1 1 auto; align-items: stretch; min-height: 0; }
+.lv-kbband > .lv-kbname { align-self: center; }
+.lv-kbrange { font-size: 11px; color: var(--lv-muted); flex: none; line-height: 16px; }
 .lv-kbname { font-size: 11px; color: var(--lv-text); min-width: 40px; }
-.lv-kbbox { flex: 1; background: var(--lv-card); border-radius: 4px; padding: 2px 6px; font-size: 11px; color: var(--lv-text); }
-.lv-kbx { flex: 0 0 24px; padding: 2px 0; }
+.lv-kbbox { flex: 1; background: var(--lv-card); border-radius: 4px; padding: 2px 6px; font-size: 11px; color: var(--lv-text); display: flex; align-items: center; }
+.lv-kbx { flex: 0 0 44px; padding: 2px 0; }
 /* a line is clicked on its stroke (the wide invisible .lv-hit), not in the empty rest of its box: a pipe drawn round
    tanks took every click on them */
 .lv-line, .lv-line .lv-svg, .lv-line .lv-svg * { pointer-events: none; }

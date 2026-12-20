@@ -71,6 +71,7 @@ const Canvas = {
     this.renderScreen();
     this.placeHandles();
     this.placeHidden();
+    this.placeKeyboardBand();
     this.placeUsability();
     if (this.drawing) this.drawPreview();         // (a line being drawn by clicks: still shown)
   },
@@ -103,6 +104,24 @@ const Canvas = {
       const m = U.el('div', { class: 'hd-hidden-mark' });
       Object.assign(m.style, { left: (r.left - rr.left) / z + 'px', top: (r.top - rr.top) / z + 'px', width: r.width / z + 'px', height: r.height / z + 'px' });
       this.root.append(m);
+    }
+  },
+  // The band of an open keyboard (the field's name, the value typed, the cross; its range below): on the device it comes on
+  // top of the keys, outside the keyboard's h (src/ui_input.cpp: lcd35's 212 px keys take 276 of 320 px with it). Drawn
+  // where M.keyboardBand puts it while the keyboard is (selected, so) drawn - dashed: it is there only while a value is
+  // typed. Clicks go through it; the selection box and handles stay those of the keyboard's own x / y / w / h.
+  placeKeyboardBand() {
+    if (this.thumbing) return;
+    const z = M.st.zoom, rr = this.root.getBoundingClientRect(), H = M.display().h;
+    for (const el of this.root.querySelectorAll('.lv-keyboard.hd-selected')) {
+      const r = el.getBoundingClientRect(); if (!r.width || !r.height) continue;
+      const ps = el.dataset.path, w = (ps ? M.get(ps.split('.').map(Number)) : null) || {};
+      const b = M.keyboardBand(Math.round((r.top - rr.top) / z), Math.round(r.height / z), H, w.align);
+      const band = U.el('div', { class: 'hd-kbband' },
+        U.el('div', { class: 'lv-kbband' }, U.el('div', { class: 'lv-kbname' }, 'Name'), U.el('div', { class: 'lv-kbbox' }, '123'), U.el('div', { class: 'lv-key lv-kbx' }, '✕')),
+        U.el('div', { class: 'lv-kbrange' }, 'Range 0 - 100'));
+      Object.assign(band.style, { left: (r.left - rr.left) / z + 'px', top: b.bandY + 'px', width: r.width / z + 'px', height: b.bandH + 'px' });
+      this.root.append(band);
     }
   },
   // The hidden widget at a point of the screen inside the widget the click found (its parent, or the screen): the

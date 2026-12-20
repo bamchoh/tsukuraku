@@ -5232,6 +5232,17 @@ test('M advice: a flex child that does not fit in its panel (round 6 M12) - desi
   p.children[2].w = '50%'; assert.equal(fit().length, 0);                     // 80 + 80 + 2 gaps in 192
   p.children[2].w = 80; p.children[2].flex_grow = 1; assert.equal(fit().length, 0);
 });
+test('keyboard band: on top of the keys, outside h - clamped into the display as the runtime does (src/ui_input.cpp)', () => {
+  const { M } = load();
+  // lcd35: keys 212 high at the bottom of 320 - the band (64) above them, 276 px in all
+  deq(M.keyboardBand(108, 212, 320, 'bottom_mid'), { keysTop: 108, keysH: 212, bandY: 44, bandH: 64 });
+  // keys and band do not fit: the keys give up height (they keep their bottom edge), the band never
+  deq(M.keyboardBand(20, 300, 320, 'bottom_mid'), { keysTop: 64, keysH: 256, bandY: 0, bandH: 64 });
+  // a top keyboard: no room above, the band below the keys
+  deq(M.keyboardBand(0, 150, 320, 'top_mid'), { keysTop: 0, keysH: 150, bandY: 150, bandH: 64 });
+  // keys placed below the end of the display come in (#962), the band on top of them
+  deq(M.keyboardBand(250, 100, 320, undefined), { keysTop: 220, keysH: 100, bandY: 156, bandH: 64 });
+});
 test('problems: a float tag on a Modbus register read as a 16-bit integer is advice, like --check (round 6 H3)', () => {
   const { M } = load();
   M.newProject('T');
