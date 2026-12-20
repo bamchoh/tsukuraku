@@ -198,20 +198,27 @@
     } finally { Props.bindDraft = null; M.removeScreen(M.st.cur); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
-  await test('a screen name in Japanese is refused with what can be used (it became _____ without a word)', async () => {
-    const cur = M.st.cur;
-    M.addScreen('ui_name_chars');
-    const idx = M.st.cur, prompt = App.prompt, toast = App.toast;
-    let said = '';
-    App.toast = (t, ms) => { said = I18N.t(t); };
+  await test('a screen name in Japanese: the dialog stays open, says what can be used and offers a name (it closed, and the name was lost)', async () => {
+    const cur = M.st.cur, n0 = M.st.screens.length, okBtn = () => document.querySelector('#modal-buttons [data-label="OK"]');
+    Panels.newScreenTemplate = '';
+    const asked = App.newScreen(); await frame();
     try {
-      App.prompt = async () => 'タンク監視';
-      await App.newScreen();
-      eq(M.screenNames().includes('_____'), false, 'no screen _____');
-      ok(/A-Z|英字/.test(said), 'says what can be used: ' + said);
+      const inp = document.querySelector('#modal-body input');
+      inp.value = '詳細';
+      okBtn().click(); await frame();
+      eq(document.getElementById('modal').hidden, false, 'the dialog stays open');
+      eq(M.st.screens.length, n0, 'no screen yet');
+      const warn = document.querySelector('#modal-body .warn');
+      ok(warn && !warn.hidden && /A-Z|英字/.test(warn.textContent), 'says what can be used: ' + (warn && warn.textContent));
+      const name = M.freeScreenName();
+      warn.querySelector('button').click();
+      eq(inp.value, name, 'the name offered is put in');
+      okBtn().click(); await asked; await frame();
+      eq(M.st.screens.length, n0 + 1, 'made');
+      eq(M.screen().name, name);
       eq(App.screenNameOk('tank_01-a'), true);
-    } finally { App.prompt = prompt; App.toast = toast; }
-    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
+      M.removeScreen(M.st.cur);
+    } finally { App.closeBoxes(); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
   await test('keyboard: copy, paste onto another screen, arrows, duplicate, delete', async () => {
