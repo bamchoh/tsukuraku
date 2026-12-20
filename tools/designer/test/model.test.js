@@ -5093,6 +5093,16 @@ test('M groups: only a group the operation took from, and only as "Group into a 
   assert.ok(M.flag(M.get([0]), 'group'), 'front: the group of one stays');
 });
 
+test('M.flexIgnores: the children a flex layout would place by order although they have a place of their own (round 6 L8)', () => {
+  const { M } = load();
+  const p = { type: 'panel', children: [{ type: 'led', x: -32, align: 'right_mid' }, { type: 'label', align: 'center' }, { type: 'label' }, { type: 'label', y: 4 }] };
+  assert.equal(M.flexIgnores(p), 3);
+  assert.equal(M.flexIgnores({ type: 'panel', children: [{ type: 'label' }] }), 0);
+  assert.equal(M.flexIgnores({ type: 'panel', children: [{ type: 'keyboard', align: 'bottom_mid' }] }), 0);   // floating: not in the flow
+  assert.equal(M.flexIgnores({ type: 'panel' }), 0);
+  assert.equal(M.flexIgnores(null), 0);
+});
+
 test('"+" beside a tag of a driver map row makes the tag of the type the row says, not of its widget uses (round 6 M7)', () => {
   const { M } = load();
   M.newProject('T');

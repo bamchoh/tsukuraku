@@ -270,6 +270,9 @@ const M = {
   },
   parent(path) { return path && path.length ? this.get(path.slice(0, -1)) : null; },
   selected() { return this.st.sel ? this.get(this.st.sel) : null; },
+  // The children of a panel with a place of their own (align / x / y): a flex layout ignores it (they keep it in the file;
+  // a keyboard is not in the flow - the runtime makes it floating - so its place counts)
+  flexIgnores(w) { return w && Array.isArray(w.children) ? w.children.filter(c => c && c.type !== 'keyboard' && (c.align !== undefined || c.x !== undefined || c.y !== undefined)).length : 0; },
   // A child of a flex panel has no x / y of its own: the layout places it, by its order (n of the panel's children in the
   // flow). A keyboard is not in the flow (the runtime makes it floating): its x / y / align place it, as elsewhere.
   flexPlace(path) {

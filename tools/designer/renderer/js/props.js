@@ -8,7 +8,12 @@ const Props = {
 
   // ---- generic editors ---------------------------------------------------
   // fk = focus key, used by App.refresh() to restore the focus after a rebuild
-  setVal(obj, k, v) { M.mutate(() => { if (v === undefined || v === '' || v === null) delete obj[k]; else obj[k] = v; }); },
+  setVal(obj, k, v) {
+    // (flex switched on: the children's align / x / y stay in the file but the layout places them by order - say so)
+    const ign = k === 'flex' && v && !obj.flex ? M.flexIgnores(obj) : 0;
+    M.mutate(() => { if (v === undefined || v === '' || v === null) delete obj[k]; else obj[k] = v; });
+    if (ign) App.toast(I18N.f('{0} widget(s) in it have a place (align / x / y) that the flex layout ignores: it places them by their order', ign), 5000);
+  },
 
   // Editing shows on the canvas while typing or dragging in a colour picker, not only when
   // the field is left. The property panel itself is not rebuilt meanwhile (the field would
