@@ -5298,6 +5298,22 @@ test('keyboard band: on top of the keys, outside h - clamped into the display as
   // keys placed below the end of the display come in (#962), the band on top of them
   deq(M.keyboardBand(250, 100, 320, undefined), { keysTop: 220, keysH: 100, bandY: 156, bandH: 64 });
 });
+test('M.flexPlace: a child of a flex panel is placed by the layout, the n-th of its children (round 6 L6)', () => {
+  const { M } = load();
+  M.newProject('T');
+  M.screen().children = [{ type: 'panel', flex: 'row', children: [{ type: 'label' }, { type: 'led' }, { type: 'button' }] },
+    { type: 'panel', children: [{ type: 'label', x: 4, y: 5 }] }];
+  deq(M.flexPlace([0, 2]), { n: 3, of: 3 });
+  deq(M.flexPlace([0, 0]), { n: 1, of: 3 });
+  assert.equal(M.flexPlace([1, 0]), null);                      // a plain panel: x / y place it
+  assert.equal(M.flexPlace([0]), null);                         // the screen is no flex
+  assert.equal(M.flexPlace([]), null);
+  assert.equal(M.flexPlace(null), null);
+  // a keyboard floats over a flex panel (the runtime): not placed by flex, and not counted in the flow
+  M.screen().children[0].children.splice(1, 0, { type: 'keyboard', align: 'bottom_mid' });
+  assert.equal(M.flexPlace([0, 1]), null);
+  deq(M.flexPlace([0, 3]), { n: 3, of: 3 });
+});
 test('problems: a float tag on a Modbus register read as a 16-bit integer is advice, like --check (round 6 H3)', () => {
   const { M } = load();
   M.newProject('T');
