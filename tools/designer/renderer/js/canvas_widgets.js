@@ -167,7 +167,8 @@ Object.assign(Canvas, {
     el.append(U.el('span', { class: txt ? '' : 'lv-placeholder' }, txt || w.placeholder || ''));
     if (w.one_line) el.classList.add('lv-oneline');
   },
-  // data displays (textarea based): one line, dashed border while display-only
+  // data displays (textarea based): one line, dashed border while display-only; one that takes input gets a small pen in
+  // its corner (the designer's mark only: the device draws both alike, and a setpoint looked like a display - round 6 M10)
   bindTag(w, kind) {
     const b = w.bind;
     if (typeof b === 'string') return b;
@@ -181,7 +182,7 @@ Object.assign(Canvas, {
   },
   dataDisplay(el, w, body, input) {
     el.classList.add('lv-textarea', 'lv-oneline', 'lv-data');
-    if (!input) el.classList.add('lv-readonly');
+    el.classList.add(input ? 'lv-input' : 'lv-readonly');
     el.append(body);
   },
   w_numeric_display(el, w) {

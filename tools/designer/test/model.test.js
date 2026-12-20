@@ -2489,6 +2489,29 @@ test('M presets: a ready-made button comes with what it does', () => {
   deq(M.problems().filter(p => /on_click|button/.test(JSON.stringify(p))), []);
 });
 
+test('M presets: "Numeric input" places a numeric display one can type into, and the palette finds it', () => {
+  const { M, SCHEMA } = load();
+  M.newProject('T', 800, 480);
+  const w = M.addWidget('numeric_input', []);
+  assert.equal(w.type, 'numeric_display');
+  assert.equal(w.input, true);
+  assert.equal(w.h, 48);                                                     // (a finger's height: --usability asks 48)
+  assert.equal(SCHEMA.presets.numeric_input.after, 'numeric_display');      // (beside the numeric display in the palette)
+  // the search words of the palette, in English and in Japanese
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  vm.runInContext(fs.readFileSync(path.join(JS_DIR, 'i18n.js'), 'utf8'), ctx, { filename: 'i18n.js' });
+  vm.runInContext(fs.readFileSync(path.join(JS_DIR, 'i18n_ja.js'), 'utf8'), ctx, { filename: 'i18n_ja.js' });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  const find = SCHEMA.paletteFind('numeric_input', s => I18N.t(s));
+  for (const q of ['numeric input', 'setpoint', '数値入力', '入力', '設定値']) assert.ok(find.includes(q), q + ' in ' + find);
+  // a widget type is found by its name and its label, as before; the search words are no translation of other texts
+  assert.equal(I18N.t('setpoint'), 'setpoint');
+  assert.equal(I18N.t('entry'), 'entry');
+  assert.ok(SCHEMA.paletteFind('numeric_display', s => I18N.t(s)).includes('数値表示'));
+  deq(M.problems().filter(p => /numeric/.test(JSON.stringify(p))), []);
+});
+
 test('problems: letters the built-in font does not have, in a project without a font', () => {
   const { M } = load();
   M.newProject('t', 800, 480);
