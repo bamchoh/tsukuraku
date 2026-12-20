@@ -16,6 +16,9 @@
 //     header (a panel with "__badge_slot": true): the symbol, which covers nothing. The lines open under the header
 //     with a tap on the symbol, or by themselves when something new goes wrong while such a screen is shown - and
 //     fold again by themselves after kBadgeOwnScreenMs: there they lie over what a person works on.
+//   - on a screen of the project the lines fold by themselves too, after kBadgeProjectScreenMs - the symbol in the
+//     corner stays, and folded they open again as after a tap (something new, comm_warning_reopen_min). They stayed
+//     until tapped: opened by something new or by the timer, they took the next tap of a button in the corner (#722).
 //   - each line takes a tap for itself: beside a shorter line the tap goes to what is under it.
 // UI thread.
 #pragma once
@@ -29,6 +32,7 @@ namespace hml {
 
 constexpr uint32_t kBadgeReopenMin = 10;
 constexpr uint32_t kBadgeOwnScreenMs = 6000;      // how long the lines stay open on one of the runtime's own screens
+constexpr uint32_t kBadgeProjectScreenMs = 10000; // ... and on a screen of the project: then the symbol in the corner
 
 enum class BadgeSource { Comm, Write };
 struct BadgeLine {

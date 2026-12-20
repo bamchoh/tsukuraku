@@ -16,6 +16,8 @@ bool s_fresh = false;                     // something new went wrong while one 
 uint32_t s_folded_at = 0, s_now = 0;
 uint32_t s_own_open_at = 0;               // since when the lines are open on one of the runtime's own screens
 bool s_own_open = false;
+uint32_t s_proj_open_at = 0;              // since when the lines are open on a screen of the project
+bool s_proj_open = false;
 uint32_t s_reopen_ms = kBadgeReopenMin * 60000;
 lv_obj_t* s_lines = nullptr;              // on the top layer: the lines
 lv_obj_t* s_corner = nullptr;             // on the top layer: the symbol
@@ -159,6 +161,8 @@ void render()
     s_open = any && !shown.empty() && s_tap != Tap::Folded && (s_tap == Tap::Opened || !slot || s_fresh);
     if(!(s_open && slot)) s_own_open = false;
     else if(!s_own_open) { s_own_open = true; s_own_open_at = s_now; }
+    if(!(s_open && !slot)) s_proj_open = false;
+    else if(!s_proj_open) { s_proj_open = true; s_proj_open_at = s_now; }
 
     // the symbol in the headers: there while there is something to say
     for(lv_obj_t* s : s_slots) {
@@ -246,6 +250,7 @@ void badge_set(BadgeSource from, std::vector<BadgeLine> lines, const std::vector
         s_tap = Tap::None;
         s_fresh = slot_shown() != nullptr;
         s_own_open = false;                                      // (... for its whole time)
+        s_proj_open = false;
     }
     if(s_src[0].lines.empty() && s_src[1].lines.empty()) { s_tap = Tap::None; s_fresh = false; }
     render();
@@ -267,6 +272,14 @@ void badge_poll(uint32_t now_ms)
     if(s_own_open && now_ms - s_own_open_at >= kBadgeOwnScreenMs) {
         s_fresh = false;
         if(s_tap == Tap::Opened) s_tap = Tap::None;
+    }
+    // On a screen of the project: folded as by a tap (the corner symbol stays; it opens again when something new goes
+    // wrong, or after comm_warning_reopen_min) - open, the lines took the tap meant for a button under them (#722).
+    if(s_proj_open && now_ms - s_proj_open_at >= kBadgeProjectScreenMs) {
+        s_tap = Tap::Folded;
+        s_fresh = false;
+        s_folded_at = now_ms;
+        s_proj_open = false;
     }
     render();
 }
@@ -298,6 +311,7 @@ void badge_reset()
     s_tap = Tap::None;
     s_fresh = false;
     s_own_open = false;
+    s_proj_open = false;
     s_reopen_ms = kBadgeReopenMin * 60000;
     s_hold = false;
     render();
