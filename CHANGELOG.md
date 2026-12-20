@@ -13,6 +13,32 @@ Each release lists, where there is something to say:
 
 Nothing yet: the entries wait in changelog.d/ until the release.
 
+## 0.18.1 - 2026-12-20
+
+Fixes from the review of 0.18.0: the keyboard on a screen with `"flex"` comes up at the bottom of the display (its OK key
+was out of reach), and the designer's Tags tab, problem list and start are easier to read in Japanese and more exact.
+
+**Fixed**
+
+- Designer: a Modbus `read_max` or a `send_wait_ms` outside its range (`300`, `0`, `2.5`) was said by `--check` only. The
+  designer's problem list says it too now, in the same words.
+- Designer: a tag that got another name stayed under its old name in the `"from"` of the tags made from it, and the
+  problem list then had "no tag" problems. The `"from"` follows the new name now, and the Tags tab counts it as a use.
+- Designer: when the project used last could not be opened at the start, its lock stayed, and another designer window
+  then said it was open in another window. The note that it could not be opened came at every start; it comes once now.
+- Designer, Tags tab: in the "connected" column an OPC UA server that gives all the tags came first and pushed the
+  device's address out of the narrow cell. A device's own rows come first now, and the cell's tooltip lists all of them.
+  A status tag is named in the designer's language ("接続状態" in Japanese, it was "status").
+- Designer in Japanese: a problem or an advice about a kind of widget began with its key in English
+  (`alarm_banner: プロジェクトにアラームがありません…`, `button "A": 押しても何もしません…`). It begins with the name the
+  palette uses now (アラームバナー, ボタン).
+- Manual and designer, Modbus RTU / ASCII: `timeout_ms` says now that it has to be longer than the slowest answer of the
+  units - an answer that comes later can be taken for the answer to the next request (RTU and ASCII frames carry no
+  transaction id). It was said only at the end of a long paragraph.
+- A keyboard on a screen with `"flex"` (its own, or the one given to a screen with a field to type into) came up after
+  the last widget, below the display, and its OK key could not be pressed. It comes up where it is aligned now, over
+  the screen, as on a screen without `"flex"`.
+
 ## 0.18.0 - 2026-12-20
 
 Drawing in the designer is easier: snapping to neighbours while resizing, groups ("Group into a panel"), Undo that
