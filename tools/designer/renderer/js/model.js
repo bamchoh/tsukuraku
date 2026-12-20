@@ -537,6 +537,18 @@ const M = {
     });
     return idx + 1;
   },
+  // The resize handles the canvas gives a selected widget (null: none - it is locked). The left and the top ones move
+  // the widget too, so only where x / y is its top left corner (no align, or top_left). In a flex panel the layout
+  // places it (x / y and align are not read): the right and the bottom ones, which write w / h only - less the side
+  // whose size flex_grow sets (dragging it did nothing). A keyboard is not in the flow of a flex panel (#962).
+  resizeDirs(w, parent) {
+    if (!w || this.flag(w, 'locked')) return null;
+    if (parent && parent.flex && w.type !== 'keyboard') {
+      if (!U.num(w.flex_grow, 0)) return ['se', 'e', 's'];
+      return [/^column/.test(String(parent.flex).toLowerCase()) ? 'e' : 's'];
+    }
+    return w.align === undefined || w.align === 'top_left' ? ['se', 'e', 's', 'ne', 'n', 'nw', 'w', 'sw'] : ['se', 'e', 's'];
+  },
   // ---- the points of a line or a polygon shape, edited on the canvas (#622) ----
   // Which widgets: a line, a shape of kind polygon. The fewest points each keeps (a line 2, a polygon 3).
   hasPoints(w) { return !!w && (w.type === 'line' || (w.type === 'shape' && w.shape === 'polygon')); },
