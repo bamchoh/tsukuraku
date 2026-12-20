@@ -961,6 +961,18 @@ TEST_CASE("badge: a \"comm_badge\" widget is the place of the sign on a project'
     REQUIRE(badge_symbol() != nullptr);
     CHECK(lv_obj_get_parent(badge_symbol()) == slot);
 
+    // under a popup (its backdrop on the top layer) it is no place either: the symbol is in the corner, in front
+    lv_obj_t* cover = lv_obj_create(lv_layer_top());
+    lv_obj_set_size(cover, lv_pct(100), lv_pct(100));
+    badge_poll(now += 100);
+    REQUIRE(badge_symbol() != nullptr);
+    CHECK(lv_obj_get_parent(badge_symbol()) == lv_layer_top());
+    CHECK(lv_obj_get_index(badge_symbol()) > lv_obj_get_index(cover));
+    lv_obj_delete(cover);
+    badge_poll(now += 100);
+    REQUIRE(badge_symbol() != nullptr);
+    CHECK(lv_obj_get_parent(badge_symbol()) == slot);
+
     // at the bottom of the display: the lines open above it
     REQUIRE(ui().show_screen("low", "none"));
     rt.advance(50);
