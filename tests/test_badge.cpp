@@ -992,6 +992,24 @@ TEST_CASE("badge: a \"comm_badge\" widget is the place of the sign on a project'
     REQUIRE(badge_symbol() != nullptr);
     CHECK(lv_obj_get_parent(badge_symbol()) == slot);
 
+    // a short message over it (a flash band, a note: they take no tap and go by themselves) is no popup: the sign stays
+    // in its place, the lines do not jump to the corner for a moment (#969)
+    ui().flash(std::string(200, 'x'), 3000);
+    lv_obj_update_layout(lv_layer_top());
+    lv_obj_t* band = lv_obj_get_child(lv_layer_top(), -1);
+    REQUIRE(band != nullptr);
+    CHECK(area(band).x2 >= area(slot).x1);
+    CHECK(area(band).y1 <= area(slot).y2);
+    f.tap(rt, badge_symbol());
+    REQUIRE(badge_lines() != nullptr);
+    badge_poll(now += 100);
+    REQUIRE(badge_symbol() != nullptr);
+    CHECK(lv_obj_get_parent(badge_symbol()) == slot);
+    REQUIRE(badge_lines() != nullptr);
+    CHECK(area(badge_lines()).y1 > area(slot).y2);
+    lv_obj_send_event(badge_lines(), LV_EVENT_CLICKED, nullptr);
+    ui().flash("", 0);
+
     // at the bottom of the display: the lines open above it
     REQUIRE(ui().show_screen("low", "none"));
     rt.advance(50);
