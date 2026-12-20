@@ -1198,7 +1198,7 @@
     const q = s => document.querySelector('#view-drivers [data-fk="drv.' + i + '.' + s + '"]');
     const more = q('more');
     ok(more && more.tagName === 'DETAILS' && more.contains(q('timeout_ms')) && !more.contains(q('host')), 'timeout_ms is folded, host is not');
-    ok(more.querySelector('summary').textContent.includes('timeout_ms'), 'the fold names what is set in it: ' + more.querySelector('summary').textContent);
+    ok(more.querySelector('summary').textContent.includes(I18N.label('timeout_ms')), 'the fold names what is set in it: ' + more.querySelector('summary').textContent);
     q('host').focus();
     [...document.querySelectorAll('#view-drivers button')].find(b => b.textContent === '+ row' || b.textContent === '+ 行').click();
     for (let n = 0; n < 5; n++) await frame();

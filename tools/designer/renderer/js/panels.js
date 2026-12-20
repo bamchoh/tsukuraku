@@ -345,7 +345,7 @@ const Panels = {
         // (open or shut as it was left, on every driver's page; the folded ones that hold a value named on it)
         const more = U.el('details', { class: 'log-more drv-more', open: this.drvMore, dataset: { fk: fk + '.more' },
           ontoggle: e => { Panels.drvMore = e.target.open; try { localStorage.setItem('hml.drvMore', Panels.drvMore ? '1' : '0'); } catch (_) {} } },
-          U.el('summary', null, grp.set.length ? I18N.f('More settings ({0})', grp.set.join(', ')) : I18N.t('More settings')),
+          U.el('summary', null, grp.set.length ? I18N.f('More settings ({0})', grp.more.filter(f => grp.set.includes(f.k)).map(f => I18N.label(f.label || f.k)).join(I18N.lang === 'ja' ? '、' : ', ')) : I18N.t('More settings')),
           U.el('div', { class: 'drv-fields' }, ...Props.fields(d, grp.more, fk)));
         body.append(more);
       }
