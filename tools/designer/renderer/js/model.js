@@ -777,6 +777,50 @@ const M = {
     });
   },
 
+  // Where a "comm_badge" from the palette goes (not one dropped at a point): into the header row of the screen - a panel
+  // along the top, about as wide as the display, at most 80 px high - when there is one, else onto the screen itself.
+  // It was put where the least was covered, mid-screen over a text display, not in the top band. -> its path
+  commBadgeHome() {
+    const scr = this.screen();
+    if (!scr || scr.flex) return [];
+    const { w: W } = this.display();
+    const i = (scr.children || []).findIndex(c => c && typeof c === 'object' && c.type === 'panel' && !c.hidden && !this.flag(c, 'group')
+      && ['top_left', 'top_mid', 'top_right'].includes(c.align === undefined ? 'top_left' : c.align) && !c.x && !c.y
+      && (c.w === '100%' || (typeof c.w === 'number' && c.w >= W * 0.9)) && typeof c.h === 'number' && c.h >= 24 && c.h <= 80);
+    return i < 0 ? [] : [i];
+  },
+  // A "comm_badge" put into home (a path; its content box W x H, the drawn widgets in it as { l, t, r, b }): at the top
+  // right - aligned there, so that it stays there - beside what is drawn (4 px apart), as high and then as far right as
+  // it can be; in a header row as high as the row (at most its 44 px), on the screen in the top band, 8 px in. Nothing
+  // free: where it covers the least. -> the widget
+  addCommBadge(home, W, H, obstacles) {
+    return this.mutate(() => {
+      const box = this.get(home);
+      box.children = box.children || [];
+      const w = this.newWidget('comm_badge'), ww = U.num(w.w, 56), hh = Math.min(U.num(w.h, 44), Math.max(16, Math.round(H)));
+      w.h = hh;
+      if (!box.flex) {
+        const m = home.length ? 0 : 8, top = home.length ? Math.max(0, Math.floor((H - hh) / 2)) : m, obs = obstacles || [];
+        const area = (x, y, g) => obs.reduce((a, o) => a + Math.max(0, Math.min(x + ww, o.r + g) - Math.max(x, o.l - g)) * Math.max(0, Math.min(y + hh, o.b + g) - Math.max(y, o.t - g)), 0);
+        let best = null;
+        for (let y = top; y <= Math.max(top, Math.min(H - hh, top + hh)) && !(best && best.f === 0); y += 4)
+          for (let x = Math.max(0, Math.floor(W - ww - m)); x >= 0; x--) {
+            const f = area(x, y, 4) > 0 ? 1 : 0, cover = area(x, y, 0);
+            if (!best || f < best.f || (f === best.f && cover < best.cover)) best = { x, y, f, cover };
+            if (f === 0) break;
+          }
+        const x = best ? best.x : 0, y = best ? best.y : top;
+        w.align = 'top_right';
+        const dx = Math.round(x + ww - W);
+        if (dx) w.x = dx;
+        if (y) w.y = y;
+      }
+      box.children.push(w);
+      this.st.sel = home.concat(box.children.length - 1);
+      return w;
+    });
+  },
+
   deleteWidget(path) {
     if (!path || !path.length) return;
     this.mutate(() => {
