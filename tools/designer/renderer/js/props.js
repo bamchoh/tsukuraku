@@ -8,7 +8,12 @@ const Props = {
 
   // ---- generic editors ---------------------------------------------------
   // fk = focus key, used by App.refresh() to restore the focus after a rebuild
-  setVal(obj, k, v) { M.mutate(() => { if (v === undefined || v === '' || v === null) delete obj[k]; else obj[k] = v; }); },
+  setVal(obj, k, v) {
+    // (flex switched on: the children's align / x / y stay in the file but the layout places them by order - say so)
+    const ign = k === 'flex' && v && !obj.flex ? M.flexIgnores(obj) : 0;
+    M.mutate(() => { if (v === undefined || v === '' || v === null) delete obj[k]; else obj[k] = v; });
+    if (ign) App.toast(I18N.f('{0} widget(s) in it have a place (align / x / y) that the flex layout ignores: it places them by their order', ign), 5000);
+  },
 
   // Editing shows on the canvas while typing or dragging in a colour picker, not only when
   // the field is left. The property panel itself is not rebuilt meanwhile (the field would
@@ -99,7 +104,7 @@ const Props = {
         return s;
       }
       case 'tag': return this.withAddTag(U.el('input', Object.assign(attrs, { type: 'text', list: 'dl-tags', value: v === undefined ? '' : v, placeholder: 'tag',
-        onchange: e => this.setVal(obj, k, e.target.value.trim()) })), v);
+        onchange: e => this.setVal(obj, k, e.target.value.trim()) })), v, f.mapRow);
       case 'size': {
         // a width or a height: pixels (not below 0), "50%", "content" or "full"; anything else is not taken
         const size = s => (s === '' ? '' : /^\d+(\.\d+)?$/.test(s) ? Number(s) : /^(\d+(\.\d+)?%|content|full)$/.test(s) ? s : undefined);
@@ -371,15 +376,16 @@ const Props = {
     if (dropped.length) App.toast(I18N.f('The new type has no: {0} (taken out; Undo puts it back)', dropped.join(', ')), 5000);
   },
   // A tag field with a name the project has no tag of: "+" beside it makes the tag, of the type its uses ask for (as the
-  // problems list does). It could be made only from the problems list or the Tags tab.
-  withAddTag(input, name) {
+  // problems list does) - or, in a row of a driver's map (mapRow: { driver, row }), of the type the row says; that row
+  // already connects it (round 6 M7: it was int, and the toast sent the user to the Tags tab, over the row).
+  withAddTag(input, name, mapRow) {
     const n = typeof name === 'string' ? name.trim() : '';
     if (!n || /^sys\./.test(n) || M.tagNames().includes(n)) return input;
-    const add = U.el('button', { class: 'mini', title: I18N.f('Add tag "{0}"', n), onclick: () => {
-      const pr = M.problems().find(p => p.addTag && p.addTag.name === n);
-      const type = pr ? pr.addTag.type : 'int';
+    const add = U.el('button', { class: 'mini', title: I18N.f('Add tag "{0}"', n), onclick: e => {
+      const type = M.newTagType(n, mapRow), at = e.currentTarget.getBoundingClientRect();
       M.addNamedTag(n, type);
-      App.toast(I18N.f('Tag "{0}" was added ({1}). Connect it to a device in the Tags tab', n, type), 4000);
+      if (mapRow) App.toast(I18N.f('Tag "{0}" was added ({1}), connected by this row', n, type), 4000, at);
+      else App.toast(I18N.f('Tag "{0}" was added ({1}). To connect it to a device, map it in the Drivers tab', n, type), 4000);
     } }, '+');
     return U.el('span', { class: 'inline tag-add' }, input, add);
   },

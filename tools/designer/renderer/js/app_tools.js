@@ -10,15 +10,16 @@ Object.assign(App, {
     if (n < 0) { this.toast(I18N.t('A tag name is letters, digits and _ (no dot, no space): left as it was'), 3500); this.doRefresh(); return; }
     if (n) this.toast(I18N.f('{0} place(s) that use the tag were changed with it', n), 2500);
   },
-  usesDialog(name) {
-    const uses = M.tagUses().get(name) || [];
+  // (text: name is the id of a text, "@name" in the project)
+  usesDialog(name, text) {
+    const uses = (text ? M.textUses() : M.tagUses()).get(name) || [];
     const body = U.el('div', { class: 'prob-list' });
     let close = null;
     for (const u of uses) {
       body.append(U.el('div', { class: 'item', onclick: () => { close(); this.gotoProblem(u.loc); } },
         U.el('div', null, this.whereText(u.loc)), U.el('div', { class: 'where' }, I18N.label(u.what))));
     }
-    close = this.modal({ title: I18N.f('Tag "{0}" is used here ({1})', name, uses.length), body, buttons: [{ label: 'Close' }] });
+    close = this.modal({ title: I18N.f(text ? 'Text "{0}" is used here ({1})' : 'Tag "{0}" is used here ({1})', name, uses.length), body, buttons: [{ label: 'Close' }] });
   },
   // a place in the project, in words: Screen "main" › label "x" / Drivers
   whereText(pr) {
@@ -234,13 +235,24 @@ Object.assign(App, {
     if (!list.length && !usab.length) return;
     const body = U.el('div', { class: 'prob-list' });
     let close = null;
+    // (the defined tag a misspelled name means: looked for here, once per name, not in problems() - it runs after every edit)
+    const closeTags = new Map(), closeTag = n => { if (!closeTags.has(n)) closeTags.set(n, M.closeTag(n)); return closeTags.get(n); };
     for (const pr of list) {
       const where = this.whereText(pr);
       // (a tag that is used but not defined: made here, without going to the Tags tab)
       const add = pr.addTag ? U.el('button', { class: 'mini', onclick: e => { e.stopPropagation(); close(); M.addNamedTag(pr.addTag.name, pr.addTag.type);
-        this.toast(I18N.f('Tag "{0}" was added ({1}). Connect it to a device in the Tags tab', pr.addTag.name, pr.addTag.type), 4000); } }, I18N.f('Add tag "{0}"', pr.addTag.name)) : null;
+        this.toast(I18N.f('Tag "{0}" was added ({1}). To connect it to a device, map it in the Drivers tab', pr.addTag.name, pr.addTag.type), 4000); } }, I18N.f('Add tag "{0}"', pr.addTag.name)) : null;
+      // (a misspelled name: the tag it is close to, first - "Add tag" made a second tag that never changes. round 6, H4)
+      const to = pr.useTag ? closeTag(pr.useTag.from) : '';
+      const use = to ? U.el('button', { class: 'mini', onclick: e => { e.stopPropagation(); close();
+        if (M.useTagAt(Object.assign({ to }, pr.useTag))) this.toast(I18N.f('"{0}" was changed to the tag "{1}" (Undo puts it back)', pr.useTag.from, to), 4000);
+        else this.toast(I18N.t('Nothing was changed: the project changed since'), 3000); } }, I18N.f('Use "{0}"', to)) : null;
+      // (a Modbus driver without write_ranges: the ranges its map writes, one click - M.writeRangesFromMap)
+      const fill = pr.writeRangesFrom !== undefined ? U.el('button', { class: 'mini', onclick: e => { e.stopPropagation(); close();
+        const list = M.fillWriteRanges(pr.writeRangesFrom);
+        this.toast(I18N.f('write_ranges is now {0}. Add a range in the Drivers tab when the HMI writes more', list.join(', ')), 5000); } }, I18N.t('Make write_ranges from the map')) : null;
       body.append(U.el('div', { class: 'item' + (pr.advice ? ' advice' : ''), onclick: () => { close(); this.gotoProblem(pr); } },
-        U.el('div', null, pr.advice ? I18N.t('Advice') + ': ' : null, I18N.t(pr.text)), U.el('div', { class: 'where' }, where, add ? ' ' : null, add)));
+        U.el('div', null, pr.advice ? I18N.t('Advice') + ': ' : null, I18N.t(pr.text)), U.el('div', { class: 'where' }, where, use ? ' ' : null, use, add ? ' ' : null, add, fill ? ' ' : null, fill)));
     }
     // (the usability check, while it is on: by widget, dangerous ones first - the order of the runtime)
     if (usab.length) {
