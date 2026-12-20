@@ -647,7 +647,7 @@ const SCHEMA = {
                { k: 'write_ranges', t: 'csv', placeholder: 'e.g. holding:100-199, coil:0-15', hint: 'only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map)' }, { k: 'default_swap_words', t: 'bool', hint: 'the device sends the LOW word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json)' }],
       table: { key: 'map', label: 'Register map', columns: [
         { k: 'tag', t: 'tag' }, { k: 'area', t: 'select', o: ['holding', 'input', 'coil', 'discrete'], d: 'holding', alias: { hr: 'holding', ir: 'input', di: 'discrete' }, nocase: true, out: 'problem', note: 'it is taken as holding' }, { k: 'addr', t: 'number', hint: 'the register number from 0 in its area (40001 = holding 0, 30001 = input 0)' },
-        { k: 'dtype', t: 'select', o: ['', 'int16', 'uint16', 'int32', 'uint32', 'float', 'bool'] },
+        { k: 'dtype', t: 'select', o: ['', 'int16', 'uint16', 'int32', 'uint32', 'float', 'bool'], empty: 'uint16 (default)' },
         { k: 'scale', t: 'number', d: 1 }, { k: 'offset', t: 'number', d: 0 }, { k: 'access', t: 'select', ...SPEC_DRV.access, dNote: 'rw; ro for an input register or a discrete input' },
         { k: 'unit_id', t: 'number', opt: true, ...SPEC_DRV.byte(1, 255), dNote: 'the unit_id of the driver' }, { k: 'swap_words', t: 'bool', opt: true, hint: 'the low word of this 32-bit value comes first (also when the driver does not say so)' }] },
     },
@@ -671,7 +671,7 @@ const SCHEMA = {
                { k: 'host', t: 'text', hint: 'serial gateway: its address (only without device)' }, { k: 'port', t: 'number', ...SPEC_DRV.port(502), hint: 'serial gateway: its TCP port' }],
       table: { key: 'map', label: 'Register map', columns: [
         { k: 'tag', t: 'tag' }, { k: 'area', t: 'select', o: ['holding', 'input', 'coil', 'discrete'], d: 'holding', alias: { hr: 'holding', ir: 'input', di: 'discrete' }, nocase: true, out: 'problem', note: 'it is taken as holding' }, { k: 'addr', t: 'number', hint: 'the register number from 0 in its area (40001 = holding 0, 30001 = input 0)' },
-        { k: 'dtype', t: 'select', o: ['', 'int16', 'uint16', 'int32', 'uint32', 'float', 'bool'] },
+        { k: 'dtype', t: 'select', o: ['', 'int16', 'uint16', 'int32', 'uint32', 'float', 'bool'], empty: 'uint16 (default)' },
         { k: 'scale', t: 'number', d: 1 }, { k: 'offset', t: 'number', d: 0 }, { k: 'access', t: 'select', ...SPEC_DRV.access, dNote: 'rw; ro for an input register or a discrete input' },
         { k: 'unit_id', t: 'number', opt: true, ...SPEC_DRV.byte(1, 247), dNote: 'the unit_id of the driver' }, { k: 'swap_words', t: 'bool', opt: true, hint: 'the low word of this 32-bit value comes first (also when the driver does not say so)' }] },
     },
@@ -695,7 +695,7 @@ const SCHEMA = {
                { k: 'host', t: 'text', hint: 'serial gateway: its address (only without device)' }, { k: 'port', t: 'number', ...SPEC_DRV.port(502), hint: 'serial gateway: its TCP port' }],
       table: { key: 'map', label: 'Register map', columns: [
         { k: 'tag', t: 'tag' }, { k: 'area', t: 'select', o: ['holding', 'input', 'coil', 'discrete'], d: 'holding', alias: { hr: 'holding', ir: 'input', di: 'discrete' }, nocase: true, out: 'problem', note: 'it is taken as holding' }, { k: 'addr', t: 'number', hint: 'the register number from 0 in its area (40001 = holding 0, 30001 = input 0)' },
-        { k: 'dtype', t: 'select', o: ['', 'int16', 'uint16', 'int32', 'uint32', 'float', 'bool'] },
+        { k: 'dtype', t: 'select', o: ['', 'int16', 'uint16', 'int32', 'uint32', 'float', 'bool'], empty: 'uint16 (default)' },
         { k: 'scale', t: 'number', d: 1 }, { k: 'offset', t: 'number', d: 0 }, { k: 'access', t: 'select', ...SPEC_DRV.access, dNote: 'rw; ro for an input register or a discrete input' },
         { k: 'unit_id', t: 'number', opt: true, ...SPEC_DRV.byte(1, 247), dNote: 'the unit_id of the driver' }, { k: 'swap_words', t: 'bool', opt: true, hint: 'the low word of this 32-bit value comes first (also when the driver does not say so)' }] },
     },
