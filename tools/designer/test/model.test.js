@@ -5408,11 +5408,11 @@ test('M advice: a keyboard on a screen with no field to type into (round 6 L7)',
   const I18N = vm.runInContext('I18N', ctx);
   I18N.set('ja');
   assert.match(I18N.t(said()[0].text), /キーボード/);
-  // the shipped projects (not projects/demo, the user's own work): no keyboard without a field
+  // the shipped projects: no keyboard without a field
   const root = path.join(__dirname, '..', '..', '..', 'projects');
   for (const name of fs.readdirSync(root)) {
     const dir = path.join(root, name), pj = path.join(dir, 'project.json');
-    if (name === 'demo' || !fs.existsSync(pj)) continue;
+    if (!fs.existsSync(pj)) continue;
     const { M: P, U } = load();
     const text = fs.readFileSync(pj, 'utf8'), project = U.parseLooseJson(text);
     const screens = (project.screens || []).map(s => typeof s === 'string' ? { file: s, text: fs.readFileSync(path.join(dir, s), 'utf8') } : { inline: true });
