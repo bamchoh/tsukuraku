@@ -74,6 +74,11 @@ Object.assign(M, {
       };
       visit(s.data, []);
     });
+    // a tag made from other tags ("from": ["flow1", "flow2"]): soft - a name that is no tag is said by fromFindings
+    (Array.isArray(p.tags) ? p.tags : []).forEach((t, i) => {
+      if (t && typeof t === 'object' && Array.isArray(t.from))
+        t.from.forEach((x, j) => { if (typeof x === 'string' && x) cb(x, n => { t.from[j] = n; }, { view: 'tags', index: i }, 'tag_from', true); });
+    });
     // transfers: from, to, and the tags of the condition
     (Array.isArray(p.transfers) ? p.transfers : []).forEach((t, i) => {
       if (!t || typeof t !== 'object') return;
@@ -302,7 +307,7 @@ Object.assign(M, {
       if (isTags && opt.createTags) {
         const byName = new Map(tags.map(t => [t && t.name, t]));
         for (const c of todo) {
-          if (c.loc.view === 'tags' || !c.after || byName.has(c.after) || /^sys\./.test(c.after)) continue;
+          if ((c.loc.view === 'tags' && c.what === 'tag') || !c.after || byName.has(c.after) || /^sys\./.test(c.after)) continue;
           const src = byName.get(c.before);
           if (!src) continue;
           const copy = Object.assign(U.clone(src), { name: c.after });
