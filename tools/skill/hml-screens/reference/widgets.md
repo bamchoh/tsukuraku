@@ -15,8 +15,8 @@ How to use bindings, actions, popups and the special widgets (alarm list, trend,
 | `label` | Label | `text` (text), `long_mode` (`wrap` / `dots` / `scroll` / `circular` / `clip`) | `{"text":"Label"}` |
 | `button` | Button | `text` (text), `checkable` (true / false) | `{"text":"Button","w":100,"h":48}` |
 | `switch` | Switch | `checked` (true / false) | `{"w":96,"h":48}` |
-| `checkbox` | Checkbox | `text` (text), `checked` (true / false) | `{"text":"Check","h":48}` |
-| `slider` | Slider | `min` (number — default 0), `max` (number — default 100), `value` (number — default 0), `write_on` (`release` / `change` — default release) | `{"w":200,"h":48,"min":0,"max":100}` |
+| `checkbox` | Checkbox | `text` (text), `checked` (true / false) | `{"text":"Check"}` |
+| `slider` | Slider | `min` (number — default 0), `max` (number — default 100), `value` (number — default 0), `write_on` (`release` / `change` — default release) | `{"w":200,"min":0,"max":100}` |
 | `bar` | Bar | `min` (number — default 0), `max` (number — default 100), `value` (number — default 0) | `{"w":200,"h":10,"min":0,"max":100}` |
 | `arc` | Arc | `min` (number — default 0), `max` (number — default 100), `value` (number — default 0), `start_angle` (number — default 135), `end_angle` (number — default 45), `rotation` (number — default 0), `adjustable` (true / false), `write_on` (`release` / `change` — default release) | `{"w":130,"h":130,"min":0,"max":100}` |
 | `led` | LED | `color` (color), `on` (true / false) | `{"w":26,"h":26,"color":"#4caf50"}` |

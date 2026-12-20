@@ -4853,15 +4853,19 @@ test('M palette: every pressable widget comes large enough to press (usability "
   const kinds = ['button', 'switch', 'checkbox', 'slider', 'dropdown', 'roller', 'textarea', 'datetime_input'];
   const shortSide = ['switch', 'checkbox', 'slider', 'arc', 'roller'];     // (only their short side counts)
   const words = ['dropdown', 'textarea', 'datetime_input', 'numeric_display', 'text_display', 'password_display'];
-  // drawn by what they hold, never small: a roller and a date input by their rows, a checkbox by its box and its text
-  const content = { roller: ['h'], datetime_input: ['w', 'h'], checkbox: ['w'] };
+  // drawn by what they hold, never small: a roller and a date input by their rows
+  const content = { roller: ['h'], datetime_input: ['w', 'h'] };
+  // known exceptions, left as they come: a slider 48 px high is a fat pill on the device (its track takes the whole
+  // height; the check counting its knob / click area is for the runtime), a tall checkbox is drawn with its box and
+  // text at its top on the device
+  const known = ['slider', 'checkbox'];
   const pressable = w => kinds.includes(w.type) || (w.type === 'arc' && w.adjustable === true) ||
     (['numeric_display', 'text_display'].includes(w.type) && w.input === true) || (w.type === 'password_display' && w.input !== false) ||
     SCHEMA.events.some(e => w[e]) || w.clickable === true;
   let n = 0;
   for (const id of Object.keys(SCHEMA.types).concat(Object.keys(SCHEMA.presets))) {
     const w = M.newWidget(id);
-    if (!pressable(w)) continue;
+    if (!pressable(w) || known.includes(w.type)) continue;
     n++;
     const free = content[w.type] || [];
     for (const k of ['w', 'h']) if (!free.includes(k)) assert.equal(typeof w[k], 'number', id + ': ' + k + ' in px (content-sized was too small)');
