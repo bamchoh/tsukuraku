@@ -199,6 +199,7 @@ const Panels = {
     const tbl = U.el('table', { class: 'grid' });
     tbl.append(U.el('tr', null, ...['#', 'name', 'type', 'connected', 'init', 'min', 'max', 'retain', 'used', ''].map(h => U.el('th', h === 'retain' ? { title: I18N.t(this.RETAIN_HINT) } : null, I18N.label(h)))));
     const uses = M.tagUses(), addrs = M.tagAddresses();
+    const addrText = a => a.status ? a.status + ': ' + I18N.t('connection status') : a.text;
     const shown = [];                                             // the tags the filter lets through, by their place in the list
     tags.forEach((t, i) => { if (!q || (t.name || '').toLowerCase().includes(q)) shown.push(i); });
     this.tagsShown = shown;
@@ -211,8 +212,10 @@ const Panels = {
         U.el('td', { style: { width: '110px' } }, U.el('select', { dataset: { fk: fk + '.type' }, onchange: e => M.setTagType(t, e.target.value) },
           ...SCHEMA.tagTypes.map(ty => U.el('option', { value: ty, selected: (t.type || 'float') === ty }, ty)))),
         // where it is connected (a driver's row): a click opens that driver; none: a value of the HMI only
-        U.el('td', { class: 'addr' }, ...((addrs.get(t.name) || []).length ? addrs.get(t.name).map(a => U.el('button', { class: 'mini', title: a.text + ' - ' + I18N.t('Open the driver'),
-          onclick: () => { Panels.driverSel = a.driver; Panels.showView('drivers'); } }, a.text))
+        // (the whole list in the cell's tooltip: a long one is cut at the cell's right side)
+        U.el('td', { class: 'addr', title: (addrs.get(t.name) || []).map(addrText).join(String.fromCharCode(10)) },
+          ...((addrs.get(t.name) || []).length ? addrs.get(t.name).map(a => U.el('button', { class: 'mini', title: addrText(a) + ' - ' + I18N.t('Open the driver'),
+          onclick: () => { Panels.driverSel = a.driver; Panels.showView('drivers'); } }, addrText(a)))
           : [U.el('span', { class: 'dim', title: I18N.t('Not connected to a device: a value of the HMI only') }, '—')])),
         U.el('td', null, U.el('input', { type: 'text', value: t.init === undefined ? '' : String(t.init), dataset: { fk: fk + '.init' }, onchange: e => {
           // a number tag takes a number only (it was saved as null): what is not one is left as it was

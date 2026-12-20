@@ -4816,7 +4816,7 @@
       eq(rows[0].title, 'critical', 'its key in the tooltip');
     } finally { M.screen().children.pop(); M.st.sel = null; I18N.set(lang); App.doRefresh(); }
   });
-  await test('the designer starts with the project used last; one that is gone gives an empty project and a note', async () => {
+  await test('the designer starts with the project used last; one that is gone gives an empty project and a note, once', async () => {
     const recent = App.recent.slice(), was = M.st.path, offerWas = App.offerRecovery, localWas = App.loadLocal;
     App.offerRecovery = App.loadLocal = async () => {};   // (a copy of unsaved work, left by another test, would ask in a box)
     try {
@@ -4830,13 +4830,19 @@
       ok(M.st.project && !M.st.path, 'an empty project');
       ok(document.getElementById('modal').hidden, 'no box for it');
       ok(document.getElementById('toast').textContent.includes('gone_here'), 'a note names it: ' + document.getElementById('toast').textContent);
+      const locks = [], lock0 = host.projectLock;
+      host.projectLock = key => { locks.push(key); return lock0(key); };
+      document.getElementById('toast').textContent = '';
+      try { await App.startProject(undefined); } finally { host.projectLock = lock0; }
+      eq(document.getElementById('toast').textContent, '', 'the same one gone at the next start: no note again');
+      eq(locks[locks.length - 1], '', 'and its lock let go');
       const lockWas = host.projectLock;
       host.projectLock = key => Promise.resolve({ ok: true, other: !!key });       // (as if another window had it open)
       try { App.recent = [was]; await App.startProject(undefined); } finally { host.projectLock = lockWas; }
       ok(M.st.project && !M.st.path && !App.second, 'open in another window: the empty project, not a second window on it');
       ok(document.getElementById('modal').hidden, 'and no box');
     } finally {
-      App.recent = recent; closeModal(); if (M.st.path !== was) { M.st.dirty = false; await App.open(was); closeModal(); }
+      App.recent = recent; App.startSettings({ startFailed: '' }); closeModal(); if (M.st.path !== was) { M.st.dirty = false; await App.open(was); closeModal(); }
       App.offerRecovery = offerWas; App.loadLocal = localWas;
       await pause(150);                          // (an opened project fits its zoom 50 ms later: not in the next test)
     }
@@ -4878,7 +4884,7 @@
     }
   });
   await test('the Tags tab says where each tag is connected; a click opens its driver', async () => {
-    const drivers = M.st.project.drivers, tags = M.st.project.tags;
+    const drivers = M.st.project.drivers, tags = M.st.project.tags, lang = I18N.lang;
     try {
       M.st.project.tags = [ { name: 'speed', type: 'int' }, { name: 'memo', type: 'int' } ];
       M.st.project.drivers = [ { type: 'modbus_tcp', name: 'plc1', host: '127.0.0.1', map: [ { tag: 'speed', area: 'holding', addr: 100 } ] } ];
@@ -4888,7 +4894,13 @@
       document.querySelector('#view-tags td.addr button').click(); await frame();
       eq(Panels.driverSel, 0, 'the driver is opened');
       ok(!document.getElementById('view-drivers').hidden, 'the Drivers tab is shown');
-    } finally { M.st.project.drivers = drivers; M.st.project.tags = tags; Panels.showView('screen'); }
+      // an OPC UA server with all the tags: after the device's rows; a status tag: in the designer's language
+      M.st.project.drivers = [ { type: 'opcua_server', port: 4840, tags: [] }, Object.assign({}, M.st.project.drivers[0], { status_tag: 'memo' }) ];
+      I18N.set('ja'); Panels.showView('tags'); await frame();
+      const td = [...document.querySelectorAll('#view-tags td.addr')];
+      eq(td.map(c => [...c.querySelectorAll('button')].map(b => b.textContent)), [['plc1: holding:100', 'opcua_server'], ['plc1: 接続状態', 'opcua_server']], 'the order and the words');
+      eq(td[0].title, 'plc1: holding:100' + String.fromCharCode(10) + 'opcua_server', 'the whole list in the tooltip of the cell');
+    } finally { I18N.set(lang); M.st.project.drivers = drivers; M.st.project.tags = tags; Panels.showView('screen'); }
   });
   await test('the usability check: the switch runs hml_runtime on the saved project, marks on the canvas, a group in the list that goes to the widget (#368)', async () => {
     const b = document.getElementById('b-usability');
