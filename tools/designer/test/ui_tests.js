@@ -1859,6 +1859,25 @@
     Panels.show('widgets');
   });
 
+  await test('texts: a filter and a use count on the Texts page; the canvas language above the canvas (M16)', async () => {
+    Panels.showView('texts'); App.doRefresh();
+    const rows = () => document.querySelectorAll('#view-texts table.grid tr').length - 1;
+    const all = rows();
+    const f = document.querySelector('#view-texts [data-fk="textfilter"]');
+    ok(f, 'a filter box');
+    f.value = 'ポンプ'; f.dispatchEvent(new Event('input'));
+    ok(rows() > 0 && rows() < all, 'the filter keeps some rows (' + rows() + ' of ' + all + ')');
+    eq(document.activeElement && document.activeElement.dataset.fk, 'textfilter', 'typing goes on in the box');
+    ok(document.querySelector('#view-texts td.uses'), 'a use count per text');
+    f.value = ''; f.dispatchEvent(new Event('input'));
+    Panels.showView('screen'); App.doRefresh(); await frame();
+    const sel = document.querySelector('#screen-tabs select.stab-lang');
+    ok(sel && [...sel.options].some(o => o.value === 'en'), 'the language switch above the canvas');
+    sel.value = 'en'; sel.dispatchEvent(new Event('change')); await frame();
+    eq(M.previewLanguage(), 'en', 'the canvas in English');
+    M.st.previewLang = null; App.doRefresh();
+  });
+
   await test('the Project settings are a page of the centre tabs; the palette and the screens only with the canvas (#702)', async () => {
     Panels.show('widgets'); App.doRefresh();
     eq([...document.querySelectorAll('#left-tabs button')].map(b => b.dataset.tab), ['widgets', 'screens'], 'two tabs at the left');

@@ -2345,6 +2345,38 @@ test('M texts: @id in the preview language, checks, renames, CSV both ways', () 
   assert.equal(Object.keys(p.texts).length, 5);                        // nothing replaced by the bad ones
 });
 
+test('M texts: where each "@id" is used, and the filter of the Texts view (id or any language)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  const p = M.st.project;
+  p.languages = ['en', 'ja'];
+  p.texts = { title: { en: 'Pump station', ja: 'ポンプ場' }, stop: { en: 'Stop', ja: '停止' }, unused: { en: 'Spare' } };
+  M.screen().children = [{ type: 'label', text: '@title' },
+    { type: 'panel', children: [{ type: 'dropdown', options: ['@stop', 'x', '@title'] }, { type: 'label', text: '@@title' }] },
+    { type: 'label', text: { tag: 'state', map: { 0: '@stop', 1: 'Run' } } }];
+  p.alarms = { items: [{ tag: 'a', message: '@stop' }] };
+  const uses = M.textUses();
+  assert.equal((uses.get('title') || []).length, 2, '"@@title" is a text that begins with @');
+  assert.equal((uses.get('stop') || []).length, 3, 'an option, a map value, an alarm message');
+  assert.equal(uses.has('unused'), false);
+  deq(plain(uses.get('title').map(u => u.loc)), [{ screen: 0, path: [0] }, { screen: 0, path: [1, 0] }]);
+  assert.ok(uses.get('stop').some(u => u.loc.view === 'logs' && u.what === 'alarms'));
+  assert.ok(uses.get('stop').some(u => u.what === 'text' && u.loc.path && u.loc.path[0] === 2));
+  // the count of the delete question is the same count
+  assert.equal(M.textUseCount('stop'), 3);
+  assert.equal(M.textUseCount('unused'), 0);
+  // the filter: the id, or the text in any language, case does not matter
+  deq(M.filterTexts(''), ['title', 'stop', 'unused']);
+  deq(M.filterTexts('PUMP'), ['title']);
+  deq(M.filterTexts('停止'), ['stop']);
+  deq(M.filterTexts('st'), ['title', 'stop']);
+  deq(M.filterTexts('nothing'), []);
+  // a screen written inside project.json ("screens": [{...}]) is counted once, as a screen (not again as the project)
+  M.st.project.screens = [M.st.screens[0].data];
+  assert.equal(M.textUseCount('title'), 2);
+  assert.ok(!M.textUses().get('title').some(u => u.loc.view), 'no "Project" entry');
+});
+
 test('M linkedText: "@id" in the table is edited as the text of the preview language, the widget keeps "@id" (one undo step)', () => {
   const { M } = load();
   M.newProject('T', 800, 480);
