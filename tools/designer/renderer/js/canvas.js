@@ -86,7 +86,7 @@ const Canvas = {
     const padX = r.width < 30 ? 8 / z : 0, padY = r.height < 30 ? 8 / z : 0;
     Object.assign(box.style, { left: (r.left - rr.left) / z - padX + 'px', top: (r.top - rr.top) / z - padY + 'px',
       width: r.width / z + 2 * padX + 'px', height: r.height / z + 2 * padY + 'px' });
-    for (const dir of h.free ? ['se', 'e', 's', 'ne', 'n', 'nw', 'w', 'sw'] : ['se', 'e', 's'])
+    for (const dir of h.dirs)
       box.append(U.el('div', { class: 'hd-rs hd-rs-' + dir, dataset: { dir }, title: 'drag to resize' }));
     this.root.append(box);
     if (h.points) this.placeVertices(h);

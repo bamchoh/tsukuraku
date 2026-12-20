@@ -153,8 +153,10 @@ Object.assign(Canvas, {
       const path = U.pathArr(e.target.parentElement.dataset.hpath), w = M.get(path);
       const el = this.root.querySelector('[data-path="' + e.target.parentElement.dataset.hpath + '"]');
       if (!el || !w) return;
-      this.drag = { mode: 'resize', dir: e.target.dataset.dir || 'se', path, w, sx: e.clientX, sy: e.clientY, w0: el.offsetWidth, h0: el.offsetHeight,
-                    x0: U.num(w.x, 0), y0: U.num(w.y, 0), pushed: false, snap: this.snapInfo([path]) };
+      // (in a flex panel the layout places it: x / y are not read, and not written - the size is measured from 0)
+      const parent = M.parent(path), flex = !!(parent && parent.flex) && w.type !== 'keyboard';
+      this.drag = { mode: 'resize', dir: e.target.dataset.dir || 'se', path, w, flex, sx: e.clientX, sy: e.clientY, w0: el.offsetWidth, h0: el.offsetHeight,
+                    x0: flex ? 0 : U.num(w.x, 0), y0: flex ? 0 : U.num(w.y, 0), pushed: false, snap: this.snapInfo([path]) };
       e.preventDefault(); e.stopPropagation(); return;
     }
     // a point of the selected line / polygon: drag it; Ctrl + click takes it out (#622)
@@ -214,7 +216,7 @@ Object.assign(Canvas, {
     // out of place - a full card could be moved only by its few px of padding); a click without a drag selects that widget.
     let inner = null;
     { const sp = M.st.sel, one = M.selection().length === 1;
-      if (one && sp && sp.length && path.length > sp.length && U.samePath(path.slice(0, sp.length), sp) && M.isContainer(M.get(sp))) { inner = path; path = sp; } }
+      if (one && sp && sp.length && path.length > sp.length && U.samePath(path.slice(0, sp.length), sp) && (M.isContainer(M.get(sp)) || M.clickHolder(M.get(sp)))) { inner = path; path = sp; } }
     // a click on one of several selected widgets keeps them selected, so that they can be dragged together
     const sels = M.selection(), together = sels.length > 1 && sels.some(p => U.samePath(p, path));
     // A drag from the background of a panel with widgets in it, not selected: a rectangle that selects widgets in it,
@@ -279,7 +281,7 @@ Object.assign(Canvas, {
     while (into.length && M.flag(M.get(into), 'group')) into = M.containerPathFor(into.slice(0, -1));
     const host = this.root.querySelector('[data-path="' + U.pathStr(into) + '"]') || this.root;
     const r = host.getBoundingClientRect(), z = M.st.zoom, cs = getComputedStyle(host);
-    const def = (SCHEMA.types[type] || {}).def || {};
+    const def = M.newWidget(type);                                                 // (a ready-made one of the palette too)
     const hw = typeof def.w === 'number' ? def.w / 2 : 40, hh = typeof def.h === 'number' ? def.h / 2 : 15;   // the mouse is at its middle
     M.st.sel = into;
     M.addWidget(type, into, { x: (e.clientX - r.left) / z - parseFloat(cs.paddingLeft || 0) - parseFloat(cs.borderLeftWidth || 0) - hw,
@@ -336,19 +338,8 @@ Object.assign(Canvas, {
     }
     return path;
   },
-  // the outermost group round `path` that the selection is not in (path itself when there is none)
-  // (mod: Ctrl / Shift - a group that is one of the widgets selected is the one meant: taken out of the selection again;
-  // it went into it, and the selection started again with the widget there)
-  groupOf(path, mod) {
-    const sel = M.st.sel || [], sels = mod ? M.selection() : [];
-    for (let k = 1; k < path.length; k++) {
-      const pre = path.slice(0, k);
-      if (!M.flag(M.get(pre), 'group')) continue;
-      if (sels.some(s => U.samePath(s, pre))) return pre;
-      if (!(sel.length >= k && U.samePath(sel.slice(0, k), pre))) return pre;
-    }
-    return path;
-  },
+  // a group, or a button with widgets in it, whole (M.clickTarget)
+  groupOf(path, mod) { return M.clickTarget(path, mod); },
   // where a widget is drawn, in screen pixels relative to its parent's content (for lining up)
   rect(path) {
     const el = this.root.querySelector('[data-path="' + U.pathStr(path) + '"]');
@@ -415,7 +406,7 @@ Object.assign(Canvas, {
       }
     } else {
       // e / s grow to the right and down; w / n move the left / top edge (the other edge stays where it is)
-      const dir = d.dir || 'se', free = d.w.align === undefined || d.w.align === 'top_left';
+      const dir = d.dir || 'se', free = d.flex || d.w.align === undefined || d.w.align === 'top_left';
       const gs = this.grid > 0 && !e.altKey && free ? v => this.snapGrid(v) : v => v;
       // (on a grid the moved edge goes to a line of it)
       // ... and then to an edge or the middle of a neighbour, or the edge of the parent, close by (as a move does; the

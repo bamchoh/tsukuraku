@@ -22,7 +22,7 @@ Object.assign(I18N.TEXT_JA, {
 
   // ---- screens / tags
   'start screen': '開始画面', 'rename': '名前の変更', 'delete': '削除', 'remove': '削除', 'filter by name': '名前で絞り込み', '+ Add tag': '+ タグを追加',
-  'Screen name': '画面の名前', 'New screen name': '新しい画面の名前', 'name already used or invalid': 'その名前はすでに使われているか、使えない名前です',
+  'Screen name': '画面の名前', 'New screen name': '新しい画面の名前', 'A screen name is letters A-Z, digits, _ and - only (it is the file name)': '画面の名前に使えるのは、半角の英字・数字・_・- だけです（ファイル名になるため）', 'Another screen has this name': 'この名前の画面がもうあります', 'Type a name': '名前を入れてください', 'Use "{0}"': '「{0}」にする', 'name already used or invalid': 'その名前はすでに使われているか、使えない名前です',
   'Discard unsaved changes?': '保存していない変更を破棄しますか？',
 
   // ---- property panel
@@ -620,7 +620,7 @@ Object.assign(I18N.TEXT_JA, { 'Replace': '置換', 'Find and replace tag names a
 Object.assign(I18N.KEYS_JA, { transfers: 'データ転送', transfer_from: '転送元', tag_from: '元のタグ (from)', transfer_to: '転送先', trigger: 'きっかけ', every_ms: '周期 (ms)', out_of_range: '範囲外の値', transfer_when: '条件' });
 Object.assign(I18N.TEXT_JA, { 'Transfers': 'データ転送', '(on change)': '(変化したとき)', '(not written)': '(書かない)', 'values copied from one tag to another': 'タグの値を別のタグに写す',
   'the tag the value is taken from': '値を取るタグ', 'the tag the value is written to': '値を書くタグ',
-  'Vertical bar': '縦バー',
+  'Vertical bar': '縦バー', 'Numeric input': '数値入力',
   'on change: when the source changes. cyclic: also every period (sets the destination right again when it was changed elsewhere)': '変化したとき: 転送元が変わったとき。cyclic: 周期ごとにも書く（転送先がほかで書き換えられても元に戻す）',
   'cyclic: the period in ms': 'cyclic のときの周期 ms', 'the value is multiplied by this': '値にこれを掛ける', '... and this is added': '…さらにこれを足す',
   'a value outside the limits of the destination tag: not written, or the nearest limit is written (clamp)': '転送先のタグの上下限を外れた値: 書かない、または近いほうの限界値を書く（clamp）',
@@ -868,6 +868,7 @@ Object.assign(I18N.KEYS_JA, { fit: '大きさの合わせ方', bg_image: '背景
 Object.assign(I18N.VALUES_JA, { contain: '全体が入るように', stretch: '引き伸ばす', tile: '敷き詰める' });
 Object.assign(I18N.TEXT_JA, {
   '(its own size)': '（元の大きさ）',
+  'uint16 (default)': 'uint16（既定）',
   'how the picture fills w / h: contain (whole picture, proportions kept), stretch, tile (repeated), center. PNG only: a JPEG / BMP is shown in its own size': '画像を w / h にどう合わせるか: contain（比率を保って全体が入る）、stretch（引き伸ばす）、tile（敷き詰める）、center（中央に元の大きさで）。PNG だけ（JPEG / BMP は元の大きさで表示されます）',
   'choose an image: PNG, JPEG, BMP or GIF (copied into the project)': '画像を選ぶ: PNG、JPEG、BMP、GIF（プロジェクトにコピーされます）',
 });
@@ -925,6 +926,8 @@ Object.assign(I18N.TEXT_JA, {
 I18N.PATTERNS_JA.push(
   [/^(.*): map row (\d+): no tag \(the row is skipped\)$/, '$1: 割り付けの $2 行目: タグがありません（この行は読み飛ばされます）'],
   [/^(.*): map row (\d+): no address \(the row is skipped\)$/, '$1: 割り付けの $2 行目: アドレスがありません（この行は読み飛ばされます）'],
+  [/^(.*): map row (\d+): tag "(.*)" is float, the register is read as a 16-bit integer \((.*)\): a real number of the PLC needs "dtype": "float" \(two registers\); a value in tenths needs a "scale"$/,
+   '$1: 割り付けの $2 行目: タグ「$3」は float ですが、レジスタは 16 ビットの整数として読まれます（$4）。PLC の実数なら "dtype": "float"（2 レジスタ）に、0.1 単位の値なら "scale" を指定してください'],
   [/^alarm (\d+) has no name \(the runtime skips it\)$/, 'アラーム $1 に名前がありません（ランタイムは読み飛ばします）'],
   [/^data log group (\d+) has no name \(the runtime skips it\)$/, '変数ロギングのグループ $1 に名前がありません（ランタイムは読み飛ばします）'],
 );
@@ -968,7 +971,11 @@ Object.assign(I18N.TEXT_JA, {
   'trend: choose a data log group (group), or enter the tags and press "New log group for these tags": it records the tags the trend shows': 'トレンド: ロギンググループ（group）を選ぶか、タグを入れて「このタグのロギンググループを作る」を押してください。トレンドに出すタグを記録するものです',
   'bar_chart: choose a data log group (group), or enter the tag and press "New log group for these tags": it records the tag the chart shows': '棒グラフ: ロギンググループ（group）を選ぶか、タグを入れて「このタグのロギンググループを作る」を押してください。グラフに出すタグを記録するものです',
   'Add tag "{0}"': 'タグ「{0}」を追加',
-  'Tag "{0}" was added ({1}). Connect it to a device in the Tags tab': 'タグ「{0}」を追加しました（{1}）。機器とのつなぎ方は「タグ」タブで設定します',
+  'Tag "{0}" was added ({1}). To connect it to a device, map it in the Drivers tab': 'タグ「{0}」を追加しました（{1}）。機器への割り付けは「ドライバー」タブで行います',
+  'Tag "{0}" was added ({1}), connected by this row': 'タグ「{0}」を追加しました（{1}）。この行で機器に割り付け済みです',
+  'Use "{0}"': '「{0}」に直す',
+  '"{0}" was changed to the tag "{1}" (Undo puts it back)': '「{0}」をタグ「{1}」に直しました（元に戻すで戻せます）',
+  'Nothing was changed: the project changed since': '変更していません: その後にプロジェクトが変わっています',
 });
 Object.assign(I18N.TEXT_JA, {
   'no data log group "{0}"': 'ロギンググループ「{0}」がありません',

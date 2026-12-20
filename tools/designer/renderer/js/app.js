@@ -454,9 +454,12 @@ const App = {
     if (M.st.path) s += '  |  ' + M.st.path;
     el.textContent = s;
   },
-  toast(msg, ms) {
+  // avoid: a rect (getBoundingClientRect) the toast must not cover - the row just edited: then it is shown at the top
+  toast(msg, ms, avoid) {
     const t = document.getElementById('toast');
     t.textContent = I18N.t(msg); t.hidden = false;
+    t.classList.remove('top');
+    if (avoid) { const r = t.getBoundingClientRect(); if (r.top < avoid.bottom + 8 && r.bottom > avoid.top - 8) t.classList.add('top'); }
     clearTimeout(this._toast); this._toast = setTimeout(() => { t.hidden = true; }, ms || 3500);
   },
 
@@ -582,12 +585,26 @@ const App = {
     const k = e.key.toLowerCase();
     if (e.key === 'F1' || (ctrl && (['s', 'o', 'n'].includes(k) || /^[0-9]$/.test(e.key) || e.key === 'Tab' || e.key === 'PageDown' || e.key === 'PageUp'))) e.preventDefault();
   },
-  prompt(title, def) {
+  // `check(text)`: null when the text can be taken, else { error, suggest }: the box stays open with the error under the
+  // field (and a button that puts `suggest` in), and OK does nothing until the text can be taken
+  prompt(title, def, check) {
     return new Promise(resolve => {
-      const inp = U.el('input', { type: 'text', value: def || '', style: { width: '100%' } });
+      const err = U.el('div', { class: 'warn', hidden: true });
+      const show = r => {
+        err.replaceChildren(); err.hidden = !r;
+        if (!r) return;
+        err.append(I18N.t(r.error));
+        if (r.suggest) err.append(' ', U.el('button', { class: 'mini', onclick: () => { inp.value = r.suggest; show(null); inp.focus(); } }, I18N.f('Use "{0}"', r.suggest)));
+      };
+      const inp = U.el('input', { type: 'text', value: def || '', style: { width: '100%' }, oninput: () => show(null) });
       let done = false;
       const answer = v => { if (!done) { done = true; resolve(v); } };
-      this.modal({ title, body: inp, buttons: [{ label: 'Cancel', onclick: () => answer(null) }, { label: 'OK', primary: true, onclick: () => answer(inp.value.trim() || null) }] });
+      const ok = () => {
+        const v = inp.value.trim(), r = check ? check(v) : null;
+        if (r) { show(r); inp.focus(); return false; }
+        answer(v || null);
+      };
+      this.modal({ title, body: check ? U.el('div', null, inp, err) : inp, buttons: [{ label: 'Cancel', onclick: () => answer(null) }, { label: 'OK', primary: true, onclick: ok }] });
     });
   },
 
