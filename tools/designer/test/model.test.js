@@ -1239,6 +1239,29 @@ test('M tagUses: every place that names a tag', () => {
   assert.ok(pr.every(t => /unknown tag "run"/.test(t)));
 });
 
+test('M tagUses: each place names its item - the alarm, the log group, the row of a driver, the simulation item (round 6, L5)', () => {
+  const { M, p } = tagProject();
+  p.alarms.items.push({ name: 'temp_low', tag: 'temp', condition: 'lt', value: 5 });
+  p.alarms.items.push({ message: 'too hot', tag: 'temp', condition: 'gt', value: 90 });
+  p.simulation = { items: [{ tag: 'spare', mode: 'sine' }, { tag: 'temp', mode: 'follow', target: 'run' }] };
+  p.transfers = [{ name: 'copy1', from: 'temp', to: 'spare' }];
+  p.recipes = { books: [{ name: 'book1', items: ['temp'], recipes: [] }] };
+  const items = M.tagUses().get('temp').filter(u => u.loc.screen === undefined && u.loc.view !== 'scripts').map(u => [u.loc.view, u.what, u.loc.item]);
+  deq(items, [
+    ['project', 'transfer', 'copy1'],
+    ['drivers', 'map', '#1 0'], ['drivers', 'tags', '#1'],
+    ['logs', 'data_log', 'g'],
+    ['logs', 'alarms', 'a'], ['logs', 'value_tag', 'a'], ['logs', 'alarms', 'temp_low'], ['logs', 'alarms', 'too hot'],
+    ['drivers', 'simulation', '#2 follow'],
+    ['recipes', 'items', 'book1'],
+  ]);
+  deq(M.tagUses().get('run').find(u => u.what === 'trigger').loc, { view: 'scripts', index: 0 }, 'a script: its name is said by its index already');
+  // a rename still reaches every one of them
+  M.renameTag(0, 'temp_pv');
+  deq([p.drivers[0].map[0].tag, p.drivers[1].tags[0], p.simulation.items[1].tag, p.alarms.items[2].tag, p.transfers[0].from, p.recipes.books[0].items[0]],
+    ['temp_pv', 'temp_pv', 'temp_pv', 'temp_pv', 'temp_pv', 'temp_pv']);
+});
+
 test('M renameTag: everything that uses the tag follows, in one undo step', () => {
   const { M, p } = tagProject();
   const before = JSON.stringify(M.st.screens) + JSON.stringify(p);

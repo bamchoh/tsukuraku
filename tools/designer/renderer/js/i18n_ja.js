@@ -310,7 +310,7 @@ Object.assign(I18N.TEXT_JA, {
 });
 
 // ---- screen tabs, context menu, tag uses
-Object.assign(I18N.KEYS_JA, { visible: '表示', used: '使用箇所', lua: 'Lua コード', bind: '連動', data_log: '変数ロギング', alarms: 'アラーム', items: '項目' });
+Object.assign(I18N.KEYS_JA, { visible: '表示', used: '使用箇所', lua: 'Lua コード', bind: '連動', data_log: '変数ロギング', alarms: 'アラーム', items: '項目', simulation: 'シミュレーション' });
 Object.assign(I18N.TEXT_JA, {
   'Close the tab (the screen stays in the project)': 'タブを閉じる（画面はプロジェクトに残ります）', 'Open another screen in a tab': '別の画面をタブで開く',
   'Cut': '切り取り', 'Copy': 'コピー', 'Paste': '貼り付け', 'Bring to front': '最前面へ', 'Send to back': '最背面へ', 'Select all in this panel': 'このパネル内をすべて選択', 'Add point': '頂点の追加', 'Delete point': '頂点の削除', 'Ctrl+click': 'Ctrl+クリック',

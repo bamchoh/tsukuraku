@@ -904,13 +904,21 @@
     try {
       M.mutate(() => { M.screen().children = [{ type: 'button', x: 50, y: 60, w: 100, h: 40, text: 'GO', on_click: { action: 'set', tag: 'ui_new_run', value: true } }]; });
       M.st.sel = [0]; App.doRefresh(); await frame();
-      const plus = [...document.querySelectorAll('#props .tag-add button')];
+      const plus = [...document.querySelectorAll('#props .tag-add button:not(.tag-uses)')];
       eq(plus.length, 1, 'one "+" beside the tag field');
       plus[0].click(); await frame();
       const t = M.st.project.tags.find(x => x.name === 'ui_new_run');
       ok(t, 'the tag is made');
       eq(t && t.type, 'bool', 'of the type its use asks for');
-      eq(document.querySelectorAll('#props .tag-add button').length, 0, 'no "+" any more');
+      eq(document.querySelectorAll('#props .tag-add button:not(.tag-uses)').length, 0, 'no "+" any more');
+      // now a tag of the list: beside the field, the number of places that use it, which lists them (round 6, L5)
+      const uses = document.querySelector('#props .tag-uses');
+      ok(uses, 'a "where used" button beside the tag field');
+      eq(uses && uses.textContent, '1', 'used once');
+      uses.click(); await frame();
+      const m = document.getElementById('modal');
+      ok(!m.hidden && m.textContent.includes('ui_add_tag'), 'the dialog lists the place: ' + m.textContent);
+      document.querySelector('#modal-buttons button').click(); await frame();
       M.undo();
     } finally { App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });

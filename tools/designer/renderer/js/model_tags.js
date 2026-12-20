@@ -7,6 +7,8 @@ Object.assign(M, {
   // Calls cb(name, set, loc, what, soft) for every place that names a tag. set(newName) changes
   // it there; loc is { screen, path } or { view, index }; what says which property. soft: found
   // in Lua code (tag.name) - renamed with the tag, but not reported when the tag is unknown.
+  // loc.item, where loc alone does not say which one: the name of the alarm, the log group, the transfer ..., or the
+  // row of a driver's table ("#3 holding:100"), for the "used here" list (App.whereText).
   // cb(name, set, loc, what, soft, written): written = the constant an action writes into the tag ("set", a popup's
   // "set"), undefined for every other use
   eachTagRef(cb) {
@@ -21,6 +23,9 @@ Object.assign(M, {
       if (typeof c === 'string') one(o, k);
       else if (c && typeof c === 'object') { one(c, 'tag'); for (const op of ['eq', 'ne', 'gt', 'lt', 'ge', 'le']) if (c[op] && typeof c[op] === 'object') one(c[op], 'tag'); }
     };
+    // loc with the name of its item (none: as it was), loc with the row of a table: "#3 holding:100"
+    const named = (loc, name) => (typeof name === 'string' && name !== '' ? Object.assign(loc, { item: name }) : loc);
+    const rowLoc = (loc, ri, at) => Object.assign({}, loc, { item: '#' + (ri + 1) + (at !== undefined && at !== '' ? ' ' + at : '') });
     const lua = (o, k, loc) => {
       if (!o) return;
       if (Array.isArray(o[k])) { o[k].forEach((line, i) => lua(o[k], i, loc)); return; }     // code as a list of lines
@@ -82,7 +87,7 @@ Object.assign(M, {
     // transfers: from, to, and the tags of the condition
     (Array.isArray(p.transfers) ? p.transfers : []).forEach((t, i) => {
       if (!t || typeof t !== 'object') return;
-      const loc = { view: 'project', index: i };
+      const loc = named({ view: 'project', index: i }, t.name);
       prop(t, 'from', loc, 'transfer');
       prop(t, 'to', loc, 'transfer');
       cond(t, 'when', loc, 'transfer', false);
@@ -90,7 +95,7 @@ Object.assign(M, {
     // what a schedule does: the actions of a screen
     (Array.isArray(p.schedules) ? p.schedules : []).forEach((sc, i) => {
       if (!sc || typeof sc !== 'object') return;
-      const loc = { view: 'project', index: i };
+      const loc = named({ view: 'project', index: i }, sc.name);
       for (const act of Array.isArray(sc.do) ? sc.do : [sc.do]) {
         if (!act || typeof act !== 'object') continue;
         if (['set', 'toggle', 'inc', 'dec'].includes(act.action)) prop(act, 'tag', loc, act.action === 'toggle' ? 'toggle' : 'schedule', act.action === 'set' ? act.value : undefined);
@@ -111,13 +116,17 @@ Object.assign(M, {
       const loc = { view: 'drivers', index: i };
       for (const [k, v] of Object.entries(d || {})) {
         if (!Array.isArray(v)) continue;
-        if (k === 'tags' || k === 'publish' || k === 'subscribe') list(v, loc, k);
-        for (const row of v) if (row && typeof row === 'object') {
-          prop(row, 'tag', loc, k);
-          cond(row, 'when', loc, k, false);                 // (sim driver rows move only "when" ...)
+        if (k === 'tags' || k === 'publish' || k === 'subscribe') v.forEach((x, ri) => { if (typeof x === 'string' && x) cb(x, n => { v[ri] = n; }, rowLoc(loc, ri), k, false); });
+        v.forEach((row, ri) => {
+          if (!row || typeof row !== 'object') return;
+          const at = [row.area, row.addr !== undefined ? row.addr : row.node !== undefined ? row.node : row.topic !== undefined ? row.topic : row.mode]
+            .filter(x => x !== undefined && x !== '').join(':');
+          const rl = rowLoc(loc, ri, at);
+          prop(row, 'tag', rl, k);
+          cond(row, 'when', rl, k, false);                  // (sim driver rows move only "when" ...)
           // a JSON message (mqtt): "fields": { "/pointer": "tag" }
-          if (row.fields && typeof row.fields === 'object') for (const f of Object.keys(row.fields)) prop(row.fields, f, loc, k);
-        }
+          if (row.fields && typeof row.fields === 'object') for (const f of Object.keys(row.fields)) prop(row.fields, f, rl, k);
+        });
       }
       prop(d, 'status_tag', loc);
       prop(d, 'heartbeat_tag', loc, 'heartbeat_tag', true);
@@ -127,27 +136,26 @@ Object.assign(M, {
       if (!sc) return;
       list(sc.tags, loc, 'trigger'); prop(sc, 'tag', loc, 'trigger'); lua(sc, 'code', loc);
     });
-    const logs = { view: 'logs' };
-    for (const g of (p.data_log && p.data_log.groups) || []) { if (!g) continue; list(g.tags, logs, 'data_log'); prop(g, 'trigger_tag', logs); }
-    for (const al of (p.alarms && p.alarms.items) || []) { if (!al) continue; prop(al, 'tag', logs, 'alarms'); prop(al, 'value_tag', logs); prop(al, 'suppress_tag', logs); }
-    if (p.operation_log) prop(p.operation_log, 'user_tag', logs);
+    for (const g of (p.data_log && p.data_log.groups) || []) { if (!g) continue; const logs = named({ view: 'logs' }, g.name); list(g.tags, logs, 'data_log'); prop(g, 'trigger_tag', logs); }
+    for (const al of (p.alarms && p.alarms.items) || []) { if (!al) continue; const logs = named({ view: 'logs' }, al.name || al.message); prop(al, 'tag', logs, 'alarms'); prop(al, 'value_tag', logs); prop(al, 'suppress_tag', logs); }
+    if (p.operation_log) prop(p.operation_log, 'user_tag', { view: 'logs' });
     // the tags of the equipment (names only: #491 stage 3): fault may be a list
     (Array.isArray(p.equipment) ? p.equipment : []).forEach((e, i) => {
       if (!e || typeof e !== 'object' || !e.tags || typeof e.tags !== 'object' || Array.isArray(e.tags)) return;
-      const loc = { view: 'project', index: i };
+      const loc = named({ view: 'project', index: i }, e.name || e.id);
       for (const role of Object.keys(e.tags)) {
         if (Array.isArray(e.tags[role])) list(e.tags[role], loc, 'equipment');
         else prop(e.tags, role, loc, 'equipment');
       }
     });
     // the values moved without devices: the tag, its condition, a target that is a tag
-    ((p.simulation && Array.isArray(p.simulation.items)) ? p.simulation.items : []).forEach(it => {
+    ((p.simulation && Array.isArray(p.simulation.items)) ? p.simulation.items : []).forEach((it, ii) => {
       if (!it || typeof it !== 'object') return;
-      const loc = { view: 'drivers' };
+      const loc = rowLoc({ view: 'drivers' }, ii, it.mode);
       prop(it, 'tag', loc, 'simulation'); cond(it, 'when', loc, 'simulation', false); prop(it, 'target', loc, 'simulation');
     });
     this.recipeBooks().forEach((b, bi) => {
-      const loc = { view: 'recipes', index: bi };
+      const loc = named({ view: 'recipes', index: bi }, b.name);
       list(b.items, loc, 'items');
       // (an item may also be { "tag", "label", "unit" })
       for (const it of Array.isArray(b.items) ? b.items : []) if (it && typeof it === 'object') prop(it, 'tag', loc, 'items');
