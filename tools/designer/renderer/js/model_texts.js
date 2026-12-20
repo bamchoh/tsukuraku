@@ -103,7 +103,8 @@ Object.assign(M, {
       visit(s.data, []);
     });
     const views = { alarms: 'logs', data_log: 'logs', operation_log: 'logs', drivers: 'drivers', scripts: 'scripts', users: 'users', recipes: 'recipes' };
-    for (const [k, v] of Object.entries(p)) if (k !== 'texts') scan(v, { view: views[k] || 'project' }, k);
+    // (not "screens": a screen written inside project.json is there too, and was counted above)
+    for (const [k, v] of Object.entries(p)) if (k !== 'texts' && k !== 'screens') scan(v, { view: views[k] || 'project' }, k);
     return m;
   },
   // the ids of the Texts view a filter lets through: the id, or the text in any language, holds it (case does not matter)

@@ -674,7 +674,7 @@ const Panels = {
     page.append(U.el('div', { class: 'page-head' }, U.el('h3', { style: { margin: 0 } }, 'Texts'), U.el('span', { class: 'dim' }, Object.keys(texts).length + ' texts'),
       U.el('span', { class: 'grow' }), filter, langs.length ? U.el('label', null, 'Preview in', ' ', preview) : null,
       U.el('button', { onclick: () => App.textsCsvDialog() }, 'Import / export …'),
-      U.el('button', { class: 'primary', onclick: async () => { const id = await App.prompt('Text id (letters, digits, _ . -)', 'text' + (Object.keys(texts).length + 1)); if (id && !M.addText(id)) App.toast('name already used or invalid'); } }, '+ Add text')));
+      U.el('button', { class: 'primary', onclick: async () => { const id = await App.prompt('Text id (letters, digits, _ . -)', 'text' + (Object.keys(texts).length + 1)); if (!id) return; this.textFilter = ''; if (!M.addText(id)) { App.toast('name already used or invalid'); this.renderTexts(); } } }, '+ Add text')));
     page.append(U.el('div', { class: 'hint' }, 'Write "@id" as the text of a widget (text, placeholder, options, labels) or as an alarm message: the device shows the text in its language. The language is the tag sys.lang; switch it with the action "language" (or a widget bound to sys.lang). Japanese, Chinese ... need a font that has them: Project tab > Font.'));
     page.append(U.el('div', { class: 'drv-fields' },
       Props.row('languages', Props.editor(p, 'languages', { t: 'csv' }, fk), 'language codes, the first is the default (and what a missing translation falls back to), e.g. ja, en'),
