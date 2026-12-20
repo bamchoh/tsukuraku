@@ -284,7 +284,7 @@ const Panels = {
     side.append(U.el('h3', null, 'Simulation'), U.el('div', { class: 'list' }, U.el('div', { class: 'item' + (this.driverSel === 'simulation' ? ' sel' : ''), onclick: () => { this.driverSel = 'simulation'; this.renderDrivers(); } },
       U.el('input', { type: 'checkbox', checked: !!p.simulation && p.simulation.enabled !== false, title: 'enabled', onclick: e => e.stopPropagation(),
         onchange: e => M.mutate(() => { if (e.target.checked) { p.simulation = p.simulation || { items: [] }; delete p.simulation.enabled; } else if (p.simulation) p.simulation.enabled = false; }) }),
-      U.el('span', { class: 'grow' }, 'simulation', U.el('span', { class: 'dim' }, ' ' + (p.simulation ? (p.simulation.items || []).length + ' items' : 'none'))))));
+      U.el('span', { class: 'grow' }, 'simulation', U.el('span', { class: 'dim' }, ' ' + (p.simulation ? I18N.f('{0} items', (p.simulation.items || []).length) : I18N.t('(none yet)')))))));
     if (this.driverSel === 'simulation') {
       // (only looking at it must not add "simulation" to the project - the runtime would take it as
       // on: the section is made by the first row added or imported)
@@ -454,7 +454,7 @@ const Panels = {
         if (used && !used.includes(c.k) && !(tdef.always || []).includes(c.k)) {
           const filled = it[c.k] !== undefined && it[c.k] !== '' && !(Array.isArray(it[c.k]) && !it[c.k].length);
           td.className = filled ? 'ignored' : 'unused';
-          td.title = I18N.f(filled ? 'Ignored with {0} "{1}"' : 'Not used with {0} "{1}"', I18N.label(tdef.by), I18N.value(it[tdef.by] === undefined ? '' : it[tdef.by]));
+          td.title = I18N.f(filled ? 'Ignored with {0} "{1}"' : 'Not used with {0} "{1}"', I18N.label(tdef.by), I18N.value(it[tdef.by] === undefined ? '' : it[tdef.by], (tdef.columns.find(x => x.k === tdef.by) || {}).vin));
         }
         return td;
       });
@@ -835,7 +835,7 @@ const Panels = {
     };
     section('data_log', 'Data log', 'Tag values over time, in groups, for trends and bar charts. A group is recorded at a fixed interval, when one of its tags changes, when a tag turns on, or only when a button asks for it. To take the records out as a CSV file, put the action call data_log.export on a button.',
       (o, fk) => [U.el('div', { class: 'drv-fields' }, ...Props.fields(o, this.LOG_DB_FIELDS('data_log'), fk)),
-        this.tableEditor(o, { key: 'groups', label: 'Groups', onRename: (a, b) => M.renameDataLogGroupRefs(a, b), columns: Props.withSpecs('data_log.groups', [{ k: 'name', t: 'text' }, { k: 'trigger', t: 'select', o: SCHEMA.dataLogTriggers },
+        this.tableEditor(o, { key: 'groups', label: 'Groups', onRename: (a, b) => M.renameDataLogGroupRefs(a, b), columns: Props.withSpecs('data_log.groups', [{ k: 'name', t: 'text' }, { k: 'trigger', t: 'select', o: SCHEMA.dataLogTriggers, vin: 'data_log.trigger' },
           { k: 'interval_ms', t: 'number', opt: true }, { k: 'tags', t: 'csv', opt: true }, { k: 'trigger_tag', t: 'tag', opt: true }]) }, fk)]);
     section('alarms', 'Alarms', 'A condition on a tag: while it holds, the alarm is raised; every raise and clear is recorded. "true" means the tag is on; the others compare the tag with a value, or with another tag. To take the records out as a CSV file, put the action call alarm_log.export on a button.',
       // (the table first: the settings of acknowledging, shelving, floods and the database came before it, eleven fields)
