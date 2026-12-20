@@ -510,6 +510,25 @@ test('M undo / redo restore snapshots and cap the history', () => {
   assert.equal(M.st.undo.length, 100);
 });
 
+// A name typed into the "new screen" / rename dialog is checked there (Japanese was refused only after the dialog had
+// closed: the name and the screen were lost); a name that can be used is offered
+test('M.screenNameProblem / M.freeScreenName: what is wrong with a screen name, and a name that is free', () => {
+  const { M } = load();
+  M.newProject('T');
+  M.addScreen('screen2');
+  M.selectScreen(0);
+  assert.equal(M.screenNameProblem('tank_01-a'), '');
+  assert.equal(M.screenNameProblem('  tank  '), '', 'spaces around are dropped (as addScreen does)');
+  assert.equal(M.screenNameProblem('詳細'), 'chars');
+  assert.equal(M.screenNameProblem('Set up'), 'chars');
+  assert.equal(M.screenNameProblem('MAIN'), 'taken', 'also in other case letters');
+  assert.equal(M.screenNameProblem('main', 0), '', 'its own name (a rename that keeps it)');
+  assert.equal(M.screenNameProblem('   '), 'empty');
+  assert.equal(M.freeScreenName(), 'screen3', 'the number after the count of screens');
+  M.addScreen('screen3');
+  assert.equal(M.freeScreenName(), 'screen4');
+});
+
 test('M screens: add, remove, rename, select', () => {
   const { M, refreshes } = load();
   M.newProject('T');
@@ -2285,6 +2304,28 @@ test('M texts: @id in the preview language, checks, renames, CSV both ways', () 
   assert.equal(Object.keys(p.texts).length, 5);                        // nothing replaced by the bad ones
 });
 
+test('M linkedText: "@id" in the table is edited as the text of the preview language, the widget keeps "@id" (one undo step)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  const p = M.st.project;
+  p.languages = ['en', 'ja', 'zh'];
+  p.texts = { auto: { en: 'Auto', ja: '自動', zh: '自动' }, only_en: { en: 'Only' } };
+  M.screen().children = [{ type: 'label', text: '@auto' }];
+  M.st.previewLang = 'ja';
+  deq(M.linkedText('@auto'), { id: 'auto', lang: 'ja', value: '自動' });
+  deq(M.linkedText('@only_en'), { id: 'only_en', lang: 'ja', value: '' });      // (no ja yet: typed text becomes the ja)
+  for (const s of ['@nope', '@@auto', 'auto', '', undefined, 5]) assert.equal(M.linkedText(s), null, String(s));
+  const undo = M.st.undo.length;
+  M.setLinkedText('auto', 'ja', 'オート');
+  assert.equal(M.screen().children[0].text, '@auto');
+  deq(p.texts.auto, { en: 'Auto', ja: 'オート', zh: '自动' });
+  assert.equal(M.st.undo.length, undo + 1);
+  M.undo();
+  assert.equal(M.st.project.texts.auto.ja, '自動');
+  M.setLinkedText('auto', 'ja', '');                                           // (empty: that language has no text)
+  deq(M.st.project.texts.auto, { en: 'Auto', zh: '自动' });
+});
+
 test('M mqtt driver: missing host, no TLS, password in the project, wildcards; tag renames follow', () => {
   const { M } = load();
   M.newProject('T', 800, 480);
@@ -2446,6 +2487,29 @@ test('M presets: a ready-made button comes with what it does', () => {
   assert.equal(M.newWidget('button').on_click, undefined);
   // and nothing of it is a problem
   deq(M.problems().filter(p => /on_click|button/.test(JSON.stringify(p))), []);
+});
+
+test('M presets: "Numeric input" places a numeric display one can type into, and the palette finds it', () => {
+  const { M, SCHEMA } = load();
+  M.newProject('T', 800, 480);
+  const w = M.addWidget('numeric_input', []);
+  assert.equal(w.type, 'numeric_display');
+  assert.equal(w.input, true);
+  assert.equal(w.h, 48);                                                     // (a finger's height: --usability asks 48)
+  assert.equal(SCHEMA.presets.numeric_input.after, 'numeric_display');      // (beside the numeric display in the palette)
+  // the search words of the palette, in English and in Japanese
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  vm.runInContext(fs.readFileSync(path.join(JS_DIR, 'i18n.js'), 'utf8'), ctx, { filename: 'i18n.js' });
+  vm.runInContext(fs.readFileSync(path.join(JS_DIR, 'i18n_ja.js'), 'utf8'), ctx, { filename: 'i18n_ja.js' });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  const find = SCHEMA.paletteFind('numeric_input', s => I18N.t(s));
+  for (const q of ['numeric input', 'setpoint', '数値入力', '入力', '設定値']) assert.ok(find.includes(q), q + ' in ' + find);
+  // a widget type is found by its name and its label, as before; the search words are no translation of other texts
+  assert.equal(I18N.t('setpoint'), 'setpoint');
+  assert.equal(I18N.t('entry'), 'entry');
+  assert.ok(SCHEMA.paletteFind('numeric_display', s => I18N.t(s)).includes('数値表示'));
+  deq(M.problems().filter(p => /numeric/.test(JSON.stringify(p))), []);
 });
 
 test('problems: letters the built-in font does not have, in a project without a font', () => {
@@ -4645,6 +4709,26 @@ test('points: add, remove (not below 2 / 3), the box takes the points in, one un
   assert.equal(M.hasPoints({ type: 'shape', shape: 'rect' }), false);
 });
 
+test('M.resizeDirs: a child of a flex panel gets the right / bottom handles only (they write w / h, the layout places it)', () => {
+  const { M } = load();
+  const dirs = (w, p) => plain(M.resizeDirs(w, p));
+  const all = ['se', 'e', 's', 'ne', 'n', 'nw', 'w', 'sw'], rb = ['se', 'e', 's'];
+  deq(dirs({ type: 'button' }, null), all);
+  deq(dirs({ type: 'button', align: 'top_left' }, { type: 'panel' }), all);
+  deq(dirs({ type: 'button', align: 'center' }, null), rb);
+  assert.equal(M.resizeDirs({ type: 'button', designer: { locked: true } }, null), null);
+  // in a flex panel: not the left / top ones (they would write x / y, which the layout does not read), even with an align
+  deq(dirs({ type: 'button' }, { type: 'panel', flex: 'row' }), rb);
+  deq(dirs({ type: 'button', align: 'center' }, { type: 'panel', flex: 'column_wrap' }), rb);
+  assert.equal(M.resizeDirs({ type: 'button', designer: { locked: true } }, { type: 'panel', flex: 'row' }), null);
+  // flex_grow sets the size along the row / the column: that side's handle (and the corner) would do nothing
+  deq(dirs({ type: 'button', flex_grow: 1 }, { type: 'panel', flex: 'row' }), ['s']);
+  deq(dirs({ type: 'button', flex_grow: 1 }, { type: 'panel', flex: 'row_reverse' }), ['s']);
+  deq(dirs({ type: 'button', flex_grow: 2 }, { type: 'panel', flex: 'column' }), ['e']);
+  // a keyboard in a flex panel is not in its flow (#962): resized as anywhere
+  deq(dirs({ type: 'keyboard' }, { type: 'panel', flex: 'row' }), all);
+});
+
 test('M.paste: a widget with no h is kept inside the room by the size it was drawn at', () => {
   const { M } = load();
   M.newProject('T');
@@ -4840,8 +4924,78 @@ test('M groups: only a group the operation took from, and only as "Group into a 
   assert.ok(M.flag(M.get([0]), 'group'), 'front: the group of one stays');
 });
 
-// Round 6 M9: a widget placed from the palette as it comes is large enough to press (src/usability.cpp "small", at the
-// default dpi): it was content-sized - a button 40 px high, "Next" 79 px wide, a switch 30 px, a dropdown 44 px.
+test('"+" beside a tag of a driver map row makes the tag of the type the row says, not of its widget uses (round 6 M7)', () => {
+  const { M } = load();
+  M.newProject('T');
+  // a widget that shows the tag as a number asks for an int: the row wins
+  M.st.screens[0].data.children = [{ type: 'numeric_display', bind: 'c1' }, { type: 'switch', bind: 'f1' }];
+  const t = (drv, row) => M.newTagType(row.tag, { driver: drv, row });
+  deq(t('modbus_tcp', { tag: 'c1', area: 'coil', addr: 0 }), 'bool', 'a coil');
+  deq(t('modbus_rtu', { tag: 'd1', area: 'DI', addr: 0 }), 'bool', 'a discrete input (alias, any case)');
+  deq(t('modbus_tcp', { tag: 'f1', area: 'holding', addr: 0, dtype: 'float' }), 'float', 'a float holding register');
+  deq(t('modbus_tcp', { tag: 'h1', addr: 0 }), 'int', 'a holding register');
+  deq(t('modbus_tcp', { tag: 'h2', addr: 0, scale: 0.1 }), 'float', 'a scale with a fraction');
+  deq(t('slmp', { tag: 's1', addr: 'M0' }), 'bool', 'SLMP bit device');
+  deq(t('slmp', { tag: 's2', addr: 'D10.3' }), 'bool', 'SLMP bit of a word');
+  deq(t('slmp', { tag: 's3', addr: 'D100', dtype: 'string', length: 8 }), 'string', 'SLMP string');
+  deq(t('slmp', { tag: 's4', addr: 'D100', dtype: 'int32' }), 'int', 'SLMP int32');
+  deq(t('fins', { tag: 'f2', addr: 'W0.00' }), 'bool', 'FINS bit');
+  deq(t('fins', { tag: 'f3', addr: 'D100', dtype: 'bcd16' }), 'int', 'FINS bcd');
+  deq(t('s7', { tag: 'p1', addr: 'DB1.DBX0.0' }), 'bool', 'S7 bit');
+  deq(t('s7', { tag: 'p2', addr: 'DB1.DBD6', dtype: 'float' }), 'float', 'S7 float');
+  deq(t('enip', { tag: 'e1', addr: 'Line.Speed', dtype: 'REAL' }), 'float', 'EtherNet/IP REAL');
+  deq(t('enip', { tag: 'e2', addr: 'Run', dtype: 'bool' }), 'bool', 'EtherNet/IP BOOL');
+  deq(t('enip', { tag: 'e3', addr: 'Name', dtype: 'string' }), 'string', 'EtherNet/IP STRING');
+  deq(t('opcua_client', { tag: 'o1', node: 'ns=2;s=Temp' }), 'int', 'OPC UA: known from the server only');
+  // a row that says nothing of the type: what the uses ask for (a text display, a switch)
+  M.st.screens[0].data.children.push({ type: 'text_display', bind: 'o2' }, { type: 'switch', bind: 'h3' }, { type: 'led', bind: 'm1' });
+  deq(t('opcua_client', { tag: 'o2', node: 'ns=2;s=Name' }), 'string', 'OPC UA node shown as a text');
+  deq(t('modbus_tcp', { tag: 'h3', addr: 5 }), 'bool', 'a holding register with no dtype, bound to a switch');
+  deq(t('mqtt', { tag: 'm1', topic: 'x' }), 'bool', 'an MQTT row');
+  deq(t('slmp', { tag: 'h3', addr: 'D5', dtype: 'int16' }), 'int', 'a dtype says int: the row wins');
+  // without a row: what the widget uses ask for (as the problems list)
+  deq(M.newTagType('f1'), 'bool', 'no row: the switch asks for a bool');
+  deq(M.newTagType('nothing'), 'int');
+});
+
+test('problems: a misspelled tag offers the close tag first ("use"), at that place only, one undo step', () => {
+  // (round 6, H4: "Level_sp" in a data_log group offered only "Add tag", a second tag that never changes)
+  const { M } = load();
+  M.st.project = { tags: [{ name: 'level_sp', type: 'float' }, { name: 'motor_speed', type: 'int' }], screens: ['screens/a.json'],
+    data_log: { groups: [{ name: 'g', tags: ['Level_sp', 'level_sp'] }] } };
+  M.st.screens = [{ file: 'screens/a.json', data: { name: 'a', children: [
+    { type: 'label', bind: 'motor_sped' }, { type: 'label', bind: 'Level_sp' }, { type: 'label', bind: 'xyz' }, { type: 'label', bind: 'abc' } ] } }];
+  M.st.undo = []; M.st.redo = [];
+  // (problems() runs after every edit: it does not look for the close tag - the dialog does, review of #974)
+  const closeTag = M.closeTag;
+  M.closeTag = () => { throw new Error('problems() called closeTag'); };
+  const unknown = M.problems().filter(p => /^unknown tag/.test(p.text));
+  M.closeTag = closeTag;
+  const use = Object.fromEntries(unknown.map(p => [p.text, p.useTag ? M.closeTag(p.useTag.from) || null : null]));
+  deq(use, { 'unknown tag "motor_sped" (bind)': 'motor_speed', 'unknown tag "Level_sp" (bind)': 'level_sp',
+    'unknown tag "xyz" (bind)': null, 'unknown tag "abc" (bind)': null, 'unknown tag "Level_sp" (data_log)': 'level_sp' });
+  // "Add tag" stays as the second choice
+  assert.ok(unknown.find(p => p.text === 'unknown tag "motor_sped" (bind)').addTag);
+  // using it changes that place only, in one undo step
+  const pr = unknown.find(p => p.text === 'unknown tag "Level_sp" (data_log)');
+  assert.equal(M.useTagAt(Object.assign({ to: 'level_sp' }, pr.useTag)), true);
+  deq(M.st.project.data_log.groups[0].tags, ['level_sp', 'level_sp']);
+  assert.equal(M.st.screens[0].data.children[1].bind, 'Level_sp', 'the other place is not changed');
+  assert.equal(M.st.undo.length, 1);
+  M.undo();
+  deq(M.st.project.data_log.groups[0].tags, ['Level_sp', 'level_sp']);
+  // a stale offer (the place changed since) changes nothing
+  M.st.project.data_log.groups[0].tags[0] = 'other';
+  assert.equal(M.useTagAt(Object.assign({ to: 'level_sp' }, pr.useTag)), false);
+  deq(M.st.project.data_log.groups[0].tags, ['other', 'level_sp']);
+  // a name that differs in its numbers is another machine, not a typo; a case-only match still wins
+  M.st.project.tags = [{ name: 'pump2_run' }, { name: 'temp' }, { name: 'Pump1_Run' }, { name: 'tank_12' }];
+  assert.equal(M.closeTag('pump1_run'), 'Pump1_Run');
+  assert.equal(M.closeTag('pump3_run'), '');
+  assert.equal(M.closeTag('temp1'), '');
+  assert.equal(M.closeTag('tank_1'), '');
+  assert.equal(M.closeTag('tnak_12'), 'tank_12');
+});
 test('M palette: every pressable widget comes large enough to press (usability "small" at the default dpi)', () => {
   const { M, SCHEMA } = load();
   M.newProject('T', 800, 480);
@@ -4879,4 +5033,24 @@ test('M palette: every pressable widget comes large enough to press (usability "
     }
   }
   assert.ok(n >= 10, 'pressable palette entries: ' + n);
+});
+test('problems: a float tag on a Modbus register read as a 16-bit integer is advice, like --check (round 6 H3)', () => {
+  const { M } = load();
+  M.newProject('T');
+  M.st.project.tags = [{ name: 'level', type: 'float' }, { name: 'sp', type: 'float' }, { name: 'real', type: 'float' }, { name: 'tenths', type: 'float' }, { name: 'plain' }, { name: 'count', type: 'int' }];
+  M.st.project.drivers = [{ type: 'modbus_tcp', host: 'h', write_ranges: ['holding:0-99'], map: [
+    { tag: 'level', addr: 0 }, { tag: 'sp', addr: 2, dtype: 'int16' }, { tag: 'real', addr: 4, dtype: 'float' }, { tag: 'tenths', addr: 6, scale: 0.1 },
+    { tag: 'plain', addr: 7 }, { tag: 'count', addr: 8 }, { tag: 'level', area: 'DI', addr: 1 }, { tag: 'sp', area: 'Coil', addr: 2 }, { tag: 'level', addr: 9, dtype: 16 }] }];
+  assert.ok(!M.problems().some(p => /is float, the register/.test(p.text)));
+  const said = M.advice().filter(p => /is float, the register is read as a 16-bit integer/.test(p.text));
+  deq(said.map(p => p.row), [0, 1, 8]);   // (DI / Coil are bits; a dtype that is not a text is uint16, as the driver reads it)
+  assert.ok(said.every(p => p.advice), 'advice, not a problem: the register may hold a whole number on purpose');
+  assert.match(said[0].text, /map row 1: tag "level" is float, the register is read as a 16-bit integer \(no "dtype": uint16\)/);
+  assert.match(said[1].text, /\("dtype": int16\)/);
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  assert.match(I18N.t(said[0].text), /16 ビットの整数/);
+  assert.equal(I18N.t('uint16 (default)'), 'uint16（既定）');
 });
