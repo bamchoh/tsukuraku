@@ -4867,3 +4867,22 @@ test('M.paste: a widget copied out of a flex panel (no x / y) goes where it was 
   const k = M.screen().children[5];
   deq([k.x, k.y], [30, 300]);
 });
+
+test('M.paste: a widget of a panel that does not lay out, with no y, keeps y 0 (no drawn position is recorded for it)', () => {
+  const { M } = load();
+  M.newProject('T');
+  M.mutate(() => { M.screen().children = [
+    { type: 'panel', x: 100, y: 200, w: 300, h: 150, children: [{ type: 'button', x: 20, w: 80, h: 30 }] },
+    { type: 'panel', x: 0, y: 0, w: 400, h: 100, flex: 'row', children: [{ type: 'button', w: 80, h: 30 }] }] });
+  assert.equal(M.layoutPlaced([0, 0]), false, 'not placed by a layout');
+  assert.equal(M.layoutPlaced([1, 0]), true, 'placed by the flex panel');
+  assert.equal(M.layoutPlaced([1]), false);
+  // copied as App.copy does: a size, and no x / y (its panel does not lay out); pasted into the same panel
+  M.st.sel = [0, 0]; M.st.more = [];
+  const clip = M.copySelection();
+  M.paste(clip, { w: 300, h: 150 }, [{ w: 80, h: 30 }], null, [0]);
+  const w = M.get([0, 1]);
+  deq([w.x, w.y], [30, 10]);                      // +10 off the first, as before (not y 200 pushed to the bottom)
+  // a widget with no x / y and no drawn position: as it is
+  assert.equal(M.withDrawnPos({ type: 'button', y: 40 }, { w: 80, h: 30 }).x, undefined);
+});

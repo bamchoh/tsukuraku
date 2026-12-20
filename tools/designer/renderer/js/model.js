@@ -482,7 +482,13 @@ const M = {
     const x = Math.min(...pts.map(p => p[0])), y = Math.min(...pts.map(p => p[1]));
     return { x, y, w: Math.max(1, Math.max(...pts.map(p => p[0])) - x), h: Math.max(1, Math.max(...pts.map(p => p[1])) - y) };
   },
-  // The widget with the x / y it has not got taken from where it was drawn (m: { x, y } of a copy), else as it is.
+  // Placed by the layout of a flex panel (its x / y are not used): a copy of it records where it was drawn.
+  layoutPlaced(path) {
+    const p = path && path.length ? this.get(path.slice(0, -1)) : null;
+    return !!(p && p.flex);
+  },
+  // The widget with the x / y it has not got taken from where it was drawn (m: { x, y } of a copy - only a widget a
+  // flex panel placed has them), else as it is.
   withDrawnPos(w, m) {
     if (!w || !m || (w.align !== undefined && w.align !== 'top_left')) return w;
     const fx = w.x === undefined && typeof m.x === 'number', fy = w.y === undefined && typeof m.y === 'number';
