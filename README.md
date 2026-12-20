@@ -1270,6 +1270,8 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
 
 - **Ready-made buttons**: at the top of the widget list are buttons that already do something - go to a screen, back, open the
   system settings, login / logout. They are ordinary buttons with their event filled in; change it under "Events / actions".
+  Beside "Numeric display" is "Numeric input": a numeric display with "input" ticked, for a setpoint. On the canvas a small
+  pen at the left marks a field that takes input (the device draws both alike).
 - **What a widget does comes first**: in the properties, "Bind (tags)" and "Events / actions" are right after the settings of
   the widget. An event is a block, each of its actions a card: the kind of action over the whole width, one line per setting.
   Adding an event opens the list of what can happen at once.

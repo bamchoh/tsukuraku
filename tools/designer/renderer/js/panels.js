@@ -98,11 +98,11 @@ const Panels = {
       const click = type === 'line' ? () => Canvas.startDraw('line') : () => App.addWidget(type);
       grid.append(U.el('button', { class: 'pal', draggable: true, title: I18N.t(type === 'line' ? 'Line: click on the canvas to put the points' : t.label), onclick: click, disabled: !M.screen(),
         ondragstart: e => { Canvas.dragType = type; e.dataTransfer.setData('text/plain', type); e.dataTransfer.effectAllowed = 'copy'; },
-        dataset: { find: (type + ' ' + t.label + ' ' + I18N.t(t.label)).toLowerCase() },
+        dataset: { find: SCHEMA.paletteFind(type, s => I18N.t(s)) },
         ondragend: () => { Canvas.dragType = null; } }, U.el('span', { class: 'tr-icon' }, Tree.icon({ type })), U.el('span', { class: 'pal-name' }, I18N.t(t.label))));
       // a ready-made one of this type that goes beside it (the vertical bar)
       for (const [id, p] of Object.entries(SCHEMA.presets)) if (p.after === type)
-        grid.append(U.el('button', { class: 'pal', draggable: true, dataset: { preset: id, find: (p.base + ' ' + id + ' ' + p.label + ' ' + I18N.t(p.label)).toLowerCase() }, title: I18N.t(p.label),
+        grid.append(U.el('button', { class: 'pal', draggable: true, dataset: { preset: id, find: SCHEMA.paletteFind(id, s => I18N.t(s)) }, title: I18N.t(p.label),
           onclick: () => App.addWidget(id), disabled: !M.screen(),
           ondragstart: e => { Canvas.dragType = id; e.dataTransfer.setData('text/plain', id); e.dataTransfer.effectAllowed = 'copy'; },
           ondragend: () => { Canvas.dragType = null; } }, U.el('span', { class: 'tr-icon' }, p.icon || Tree.icon({ type: p.base })), U.el('span', { class: 'pal-name' }, I18N.t(p.label))));
@@ -118,7 +118,7 @@ const Panels = {
         title: I18N.t('A button that does this already (change it in "Events / actions")'),
         ondragstart: e => { Canvas.dragType = id; e.dataTransfer.setData('text/plain', id); e.dataTransfer.effectAllowed = 'copy'; },
         ondragend: () => { Canvas.dragType = null; } }, U.el('span', { class: 'tr-icon' }, p.icon || Tree.icon({ type: p.base })), U.el('span', { class: 'pal-name' }, I18N.t(p.label))));
-      ready.lastChild.dataset.find = (p.base + ' ' + p.label + ' ' + I18N.t(p.label)).toLowerCase();
+      ready.lastChild.dataset.find = SCHEMA.paletteFind(id, s => I18N.t(s));
     }
     // a filter: thirty widgets are more than one finds at a glance. It only hides, nothing is drawn again.
     const filter = U.el('input', { id: 'pal-filter', type: 'search', value: Panels.palFilter || '', placeholder: I18N.t('Find a widget…'), spellcheck: false });

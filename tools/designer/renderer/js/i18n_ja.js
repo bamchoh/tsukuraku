@@ -620,7 +620,7 @@ Object.assign(I18N.TEXT_JA, { 'Replace': '置換', 'Find and replace tag names a
 Object.assign(I18N.KEYS_JA, { transfers: 'データ転送', transfer_from: '転送元', tag_from: '元のタグ (from)', transfer_to: '転送先', trigger: 'きっかけ', every_ms: '周期 (ms)', out_of_range: '範囲外の値', transfer_when: '条件' });
 Object.assign(I18N.TEXT_JA, { 'Transfers': 'データ転送', '(on change)': '(変化したとき)', '(not written)': '(書かない)', 'values copied from one tag to another': 'タグの値を別のタグに写す',
   'the tag the value is taken from': '値を取るタグ', 'the tag the value is written to': '値を書くタグ',
-  'Vertical bar': '縦バー',
+  'Vertical bar': '縦バー', 'Numeric input': '数値入力', 'setpoint': '設定値', 'entry': '入力',
   'on change: when the source changes. cyclic: also every period (sets the destination right again when it was changed elsewhere)': '変化したとき: 転送元が変わったとき。cyclic: 周期ごとにも書く（転送先がほかで書き換えられても元に戻す）',
   'cyclic: the period in ms': 'cyclic のときの周期 ms', 'the value is multiplied by this': '値にこれを掛ける', '... and this is added': '…さらにこれを足す',
   'a value outside the limits of the destination tag: not written, or the nearest limit is written (clamp)': '転送先のタグの上下限を外れた値: 書かない、または近いほうの限界値を書く（clamp）',

@@ -603,6 +603,14 @@ const SCHEMA = {
     btn_login:  { label: 'Login / logout', icon: '\u263A', base: 'button', props: { text: 'Login', on_click: { action: 'login' } } },
     // (beside the bar in the palette: a bar is upright when it is higher than wide - a tank level is one - and nothing said so)
     bar_vertical: { label: 'Vertical bar', icon: '\u2759', base: 'bar', props: { w: 24, h: 150 }, after: 'bar' },
+    // (a setpoint: a numeric display with "input" ticked - nobody looked for an input among the displays)
+    numeric_input: { label: 'Numeric input', icon: '\u270E', base: 'numeric_display', props: { input: true }, after: 'numeric_display', find: ['setpoint', 'entry'] },
+  },
+  // what the palette's filter looks in: the type (or ready-made one), its name, and words one may look for it by,
+  // as they are and in the designer's language (t)
+  paletteFind(id, t) {
+    const p = this.presets[id], d = p || this.types[id] || {}, words = [d.label || '', ...(p && p.find || [])];
+    return [p ? p.base : '', id, ...words, ...words.map(w => t(w))].join(' ').toLowerCase();
   },
 
   actions: {
