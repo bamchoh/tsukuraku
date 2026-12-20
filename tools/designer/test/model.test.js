@@ -1155,6 +1155,47 @@ test('M problems: names that do not exist', () => {
   deq([p.screen, p.path], [0, [0]]);
 });
 
+test('I18N: the place of an unknown tag, a corner and the data log triggers are said in Japanese (round 6 L2, L3)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  const p = M.st.project;
+  p.drivers = [{ type: 'modbus_tcp', name: 'plc', host: '1.2.3.4', map: [{ tag: 'g1', area: 'holding', addr: 0 }] },
+    { type: 'mqtt', name: 'mq', host: 'h', publish: ['g2'], subscribe: ['g3'] }];
+  p.data_log = { groups: [{ name: 'a', trigger: 'tag', tags: ['g4'], trigger_tag: 'g5' }] };
+  p.alarms = { items: [{ name: 'x', tag: 'g6', condition: 'gt', value_tag: 'g7', suppress_tag: 'g8' }] };
+  p.operation_log = { user_tag: 'g9' };
+  p.scripts = [{ name: 's', trigger: 'tag', tags: ['g10'], code: '' }];
+  p.simulation = { items: [{ tag: 'g11', mode: 'follow', when: 'g12', target: 'g13' }] };
+  p.transfers = [{ name: 't', from: 'g14', to: 'g15' }];
+  p.schedules = [{ name: 'sc', at: '08:00', do: { action: 'set', tag: 'g16', value: 1 } }];
+  p.scanner = { tag: 'g17' };
+  p.equipment = [{ name: 'e', tags: { run: 'g18' } }];
+  M.screen().children = [{ type: 'button', on_click: [{ action: 'toggle', tag: 'g19' }, { action: 'inc', tag: 'g20' }, { action: 'popup', screen: 'main', set: { g21: 1 } }] },
+    { type: 'trend', tags: ['g22'] }, { type: 'bar_chart', tag: 'g23' }, { type: 'xy_chart', x_tag: 'g24' }, { type: 'log_view', filter_tag: 'g25' },
+    { type: 'table', rows: [[{ tag: 'g26' }]] }, { type: 'line_chart', series: [{ tag: 'g27' }] }];
+  const all = M.findings().map(x => x.text);
+  const unknown = all.filter(t => /^unknown tag "/.test(t));
+  assert.ok(unknown.length >= 20, unknown.join(' | '));
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  // the word in parentheses (where the tag is used) is Japanese, never the key of the file
+  for (const t of unknown) assert.match(I18N.t(t), /^未定義のタグ「g\d+」\([^a-z_]*\)$/, t + ' -> ' + I18N.t(t));
+  assert.equal(I18N.t('unknown tag "x" (data_log)'), '未定義のタグ「x」(変数ロギングのグループ)');
+  assert.equal(I18N.t('unknown tag "x" (map)'), '未定義のタグ「x」(ドライバーの割り付け)');
+  // the corner that opens the system settings: 左上の角, not "top_left の角"
+  const adv = all.find(t => /has no users/.test(t));
+  assert.ok(adv, all.join(' | '));
+  assert.match(I18N.t(adv), /左上の角を 3 秒/);
+  assert.doesNotMatch(I18N.t(adv), /top_left/);
+  // a data log group's trigger "tag" is a rising edge of trigger_tag; a script's "tag" is a change of its tags
+  assert.equal(I18N.value('tag', 'data_log.trigger'), 'トリガータグがオンになったとき  (tag)');
+  assert.notEqual(I18N.value('change', 'data_log.trigger'), I18N.value('tag', 'data_log.trigger'));
+  assert.equal(I18N.value('tag'), 'タグの変化  (tag)');
+  assert.equal(I18N.value('interval', 'nothing.here'), I18N.value('interval'));
+});
+
 test('I18N: texts with values in them, and every problem text has a Japanese form', () => {
   const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
   for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
@@ -3072,7 +3113,7 @@ test('I18N: a reason after "Deploy failed: " is translated too, names in a messa
   I18N.lang = 'ja';
   assert.match(I18N.t('Deploy failed: nobody accepted this designer at the device in time'), /^デプロイに失敗しました: 時間内に/);
   assert.equal(I18N.t('unknown screen "Alarm list" (goto)'), '存在しない画面「Alarm list」(goto)');
-  assert.equal(I18N.t('unknown tag "running" (visible)'), '未定義のタグ「running」(visible)');
+  assert.equal(I18N.t('unknown tag "running" (visible)'), '未定義のタグ「running」(表示)');   // (the place is said in Japanese: round 6 L3)
   assert.equal(I18N.t('schedule "night": set without a tag'), 'スケジュール "night": set にタグが選ばれていません');
 });
 
@@ -3543,7 +3584,7 @@ test('I18N: the texts of review 3 (#393) have a Japanese form', () => {
   assert.equal(I18N.t('unknown key "colour" (ignored by the runtime)'), '知らないキー「colour」（ランタイムは無視します）');
   assert.equal(I18N.t('style: unknown style property "colour"'), 'style: 知らないスタイル項目「colour」');
   assert.equal(I18N.t('unknown widget type "gauge"'), '知らない部品の種類「gauge」');
-  assert.equal(I18N.t('unknown tag "ghost" (popup set)'), '未定義のタグ「ghost」(popup set)');
+  assert.equal(I18N.t('unknown tag "ghost" (popup set)'), '未定義のタグ「ghost」(ポップアップを開く前に書き込む値)');
   assert.equal(I18N.f('Record {0} in "{1}"', 'temp', 'g'), 'temp も「g」で記録する');
   for (const t of ['New log group for these tags', '+ value', 'values written to tags before the popup opens (which unit the popup is for)',
     'trend: choose a data log group (group), or enter the tags and press "New log group for these tags": it records the tags the trend shows']) assert.notEqual(I18N.t(t), t, t);

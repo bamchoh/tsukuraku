@@ -72,9 +72,11 @@ const Props = {
       }
       case 'select': {
         const o = f.o || [];
-        // (f.conv: the value as the file keeps it - one change handler, so one undo step)
+        // (f.conv: the value as the file keeps it - one change handler, so one undo step. f.vin: the choice its values are
+        // named in, when a value means another thing there. f.empty: what no value means - a value of the choice, or a text)
         const s = U.el('select', Object.assign(attrs, { onchange: e => this.setVal(obj, k, f.conv ? f.conv(e.target.value) : e.target.value) }));
-        for (const opt of o) s.append(U.el('option', { value: opt, selected: String(v === undefined ? '' : v) === String(opt) }, opt === '' ? I18N.t(f.empty || '(default)') : I18N.value(opt)));
+        const none = f.empty && I18N.value(f.empty, f.vin) !== String(f.empty) ? I18N.value(f.empty, f.vin) : I18N.t(f.empty || '(default)');
+        for (const opt of o) s.append(U.el('option', { value: opt, selected: String(v === undefined ? '' : v) === String(opt) }, opt === '' ? none : I18N.value(opt, f.vin)));
         if (v !== undefined && !o.map(String).includes(String(v))) s.append(U.el('option', { value: v, selected: true }, v));
         return s;
       }

@@ -52,7 +52,7 @@ Object.assign(I18N.TEXT_JA, {
   '10.1" touch display 1024x600': '10.1 インチ タッチディスプレイ 1024x600', 'HD 1280x720': 'HD 1280x720',
   'Undo / redo (in a field too, once what is typed is taken)': '元に戻す / やり直す（入力欄でも、Enter などで確定した後なら効きます）',
   'You will be asked where to save the project: as one file (name.hmlproj, easy to carry around), or as a folder (choose "Project folder" in the dialog: project.json with screens/ and assets/ next to it).':
-    '保存先はこのあと尋ねます。1 つのファイル（名前.hmlproj。持ち運びしやすい）か、フォルダー（ダイアログで "Project folder" を選ぶ。project.json と、その隣に screens/ と assets/）を選べます。',
+    '保存先はこのあと尋ねます。1 つのファイル（名前.hmlproj。持ち運びしやすい）か、フォルダー（ダイアログの「ファイルの種類」で "Project folder (project.json)" を選ぶ。project.json と、その隣に screens/ と assets/）を選べます。',
 
   // ---- drivers
   'Simulation': 'シミュレーション', 'Modbus TCP client': 'Modbus TCP クライアント', 'Modbus RTU client (serial)': 'Modbus RTU クライアント（シリアル）',
@@ -263,7 +263,7 @@ I18N.PATTERNS_JA.push(
   [/^tag "(.*)" is defined twice$/, 'タグ「$1」が 2 回定義されています'], [/^screen "(.*)" is defined twice$/, '画面「$1」が 2 つあります'],
   [/^start screen "(.*)" does not exist$/, '開始画面「$1」がありません'],
   [/^"(.*)" \((.*)\) belongs to a page of the system settings: only a person on that page changes it; open the page with the action "system"$/, '「$1」($2) はシステム設定のページのタグです。そのページで人だけが変えられます。動作「system」でページを開いてください'],
-  [/^unknown tag "(.*)" \((.*)\)$/, '未定義のタグ「$1」($2)'], [/^unknown tag "(.*)"$/, '未定義のタグ「$1」'],
+  [/^unknown tag "(.*)" \((.*)\)$/, '未定義のタグ「$1」($c2)'], [/^unknown tag "(.*)"$/, '未定義のタグ「$1」'],
   [/^unknown screen "(.*)" \(goto\)$/, '存在しない画面「$1」(goto)'], [/^unknown script "(.*)"$/, '存在しないスクリプト「$1」'],
   [/^action "(.*)" needs user management \(Users tab\)$/, '動作 "$1" にはユーザー管理が必要です（ユーザー タブ）'],
   [/^(.*): no serial port \(device\) is set$/, '$1: シリアルポートが設定されていません'],
@@ -1545,7 +1545,7 @@ I18N.PATTERNS_JA.push(
   [/^(.*): access (.*) is not ro, rw or wo \(it is taken as ro: the value is not written\)$/, '$1: access $2 は ro、rw、wo のどれでもありません（ro として扱います: 値は書き込まれません）'],
   [/^(.*): access "(.*)": write it in small letters \("(.*)"\)$/, '$1: access「$2」: 小文字で書いてください（"$3"）'],
   [/^system_access: hold "(.*)" is not top_left, top_right, bottom_left, bottom_right or none \(it is taken as none: no corner opens the system settings\)$/, 'system_access: hold「$1」は top_left、top_right、bottom_left、bottom_right、none のどれでもありません（none として扱います: どの角もシステム設定を開きません）'],
-  [/^the project talks to a PLC and has no users: without users anybody who holds the (.*) corner for (.*) s opens the system settings \(the driver's settings, Deploy, Storage \.\.\.\) - add users where that matters \(Users tab\)$/, 'このプロジェクトは PLC とつながっていて、ユーザーがありません: ユーザーがないと、$1 の角を $2 秒押さえた人は誰でもシステム設定（ドライバーの設定、配置、保存領域 …）を開けます - 必要な現場ではユーザーを追加してください（ユーザー タブ）'],
+  [/^the project talks to a PLC and has no users: without users anybody who holds the (.*) corner for (.*) s opens the system settings \(the driver's settings, Deploy, Storage \.\.\.\) - add users where that matters \(Users tab\)$/, 'このプロジェクトは PLC とつながっていて、ユーザーがありません: ユーザーがないと、$v1の角を $2 秒押さえた人は誰でもシステム設定（ドライバーの設定、配置、保存領域 …）を開けます - 必要な現場ではユーザーを追加してください（ユーザー タブ）'],
   [/^the project talks to a PLC and has no users: without users anybody who presses a button with \{ "action": "system" \} opens the system settings \(the driver's settings, Deploy, Storage \.\.\.\) - add users where that matters \(Users tab\)$/, 'このプロジェクトは PLC とつながっていて、ユーザーがありません: ユーザーがないと、{ "action": "system" } のボタンを押した人は誰でもシステム設定（ドライバーの設定、配置、保存領域 …）を開けます - 必要な現場ではユーザーを追加してください（ユーザー タブ）'],
   [/^call: (.*) is an internal function: a project cannot use it$/, 'call: $1 は内部用の関数です: プロジェクトからは使えません'],
   [/^call: (.*) is the same as the action (.*): use the action$/, 'call: $1 は動作 $2 と同じです: その動作を使ってください'],
@@ -1772,3 +1772,17 @@ Object.assign(I18N.TEXT_JA, {
   'double-click': 'ダブルクリック' });
 Object.assign(I18N.TEXT_JA, { 'The {1} text of "@{0}" (the other languages stay). To change the id itself: the "text" field of the property panel': '「@{0}」の {1} の文字を編集します（ほかの言語はそのまま）。ID そのものを変えるときは、プロパティの「テキスト」欄で変えます',
   'Text "{0}" in {1} - the Texts page has every language': '多言語テキスト「{0}」の {1}。すべての言語は「多言語テキスト」で編集します', '{0}: no text yet': '{0}: まだありません' });
+
+// where a tag is used, in "unknown tag "x" (map)" (I18N.where; else the property's or the widget's name)
+Object.assign(I18N.WHERE_JA, {
+  set: '値を書き込むアクション', toggle: 'オン・オフを反転するアクション', inc: '増やすアクション', dec: '減らすアクション', 'popup set': 'ポップアップを開く前に書き込む値',
+  trend: 'トレンド', bar_chart: '棒グラフ', xy_chart: 'XY グラフ', table: '表', filter: '絞り込みのタグ', series: '系列',
+  transfer: 'データ転送', schedule: 'スケジュール', scanner: 'バーコード / カードリーダー', equipment: '設備', simulation: 'シミュレーション',
+  map: 'ドライバーの割り付け', publish: 'ドライバーの送信', subscribe: 'ドライバーの受信', items: '項目', when: '条件',
+  trigger: 'スクリプトのきっかけ', data_log: '変数ロギングのグループ', alarms: 'アラーム',
+});
+// a data log group's trigger: "tag" is trigger_tag turning on (src/data_log.cpp TagEdge), not a change of a tag (a script's "tag")
+I18N.VALUES_IN_JA['data_log.trigger'] = { interval: '一定の周期', change: 'グループのタグが変化したとき', tag: 'トリガータグがオンになったとき', manual: '要求されたときだけ' };
+// how a simulated value moves ("square" is not a line cap's)
+I18N.VALUES_IN_JA['simulation.mode'] = { sine: '正弦波', triangle: '三角波', ramp: 'のこぎり波', square: '方形波', random: 'ランダム', counter: 'カウンター', cycle: '値を順に', follow: '追従' };
+Object.assign(I18N.TEXT_JA, { '(none yet)': '（まだありません）' });
