@@ -173,9 +173,16 @@ const Props = {
       case 'tagvalues': return this.tagValuesEditor(obj, k, fk + '.' + k);
       case 'json': return U.el('textarea', Object.assign(attrs, { rows: 4, value: v === undefined ? '' : JSON.stringify(v),
         onchange: e => { try { this.setVal(obj, k, e.target.value.trim() === '' ? undefined : U.parseJson(e.target.value)); } catch (err) { App.toast('JSON: ' + err.message); } } }));
-      default: if (f.list) attrs.list = f.list;   // (suggestions: the functions of a call ...)
-        return U.el('input', Object.assign(attrs, { type: 'text', value: v === undefined ? '' : v, placeholder: f.placeholder ? I18N.t(f.placeholder) : attrs.placeholder,
-        oninput: e => this.live(st, obj, k, e.target.value), onchange: e => this.commit(st, obj, k, f.forTag !== undefined ? M.valueForTag(f.forTag, e.target.value) : e.target.value) }));
+      default: {
+        if (f.list) attrs.list = f.list;   // (suggestions: the functions of a call ...)
+        const inp = U.el('input', Object.assign(attrs, { type: 'text', value: v === undefined ? '' : v, placeholder: f.placeholder ? I18N.t(f.placeholder) : attrs.placeholder,
+          oninput: e => this.live(st, obj, k, e.target.value), onchange: e => this.commit(st, obj, k, f.forTag !== undefined ? M.valueForTag(f.forTag, e.target.value) : e.target.value) }));
+        // a text "@id" of the texts table: what it shows in the canvas's language, under the field (the field is the id)
+        const link = k === 'text' && M.linkedText(v);
+        if (!link) return inp;
+        return U.el('span', { class: 'text-id' }, inp, U.el('span', { class: 'dim', title: I18N.f('Text "{0}" in {1} - the Texts page has every language', link.id, link.lang) },
+          link.value ? link.lang + ': ' + link.value : I18N.f('{0}: no text yet', link.lang)));
+      }
     }
   },
 

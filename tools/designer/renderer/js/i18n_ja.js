@@ -1744,3 +1744,5 @@ Object.assign(I18N.TEXT_JA, { 'Open the driver': 'ドライバーを開く', 'co
 Object.assign(I18N.TEXT_JA, { 'the most registers one read asks for (1 = one item a request, as before). More: items whose addresses touch are read together (a gap is never read) - fewer requests, faster with many items. A unit that refuses or does not answer a longer request is read item by item again (said in the system log)':
   '1 回の読み出しで求めるレジスタ数の上限（1 = これまでどおり 1 行に 1 要求）。2 以上: アドレスが続く行をまとめて読む（間のあいたアドレスは読まない）。要求が減り、行が多いときに速くなる。長い要求を断る・答えないユニットは 1 行ずつに戻る（システムログに出る）' });
 Object.assign(I18N.KEYS_JA, { read_max: 'まとめ読みの上限' });
+Object.assign(I18N.TEXT_JA, { 'The {1} text of "@{0}" (the other languages stay). To change the id itself: the "text" field of the property panel': '「@{0}」の {1} の文字を編集します（ほかの言語はそのまま）。ID そのものを変えるときは、プロパティの「テキスト」欄で変えます',
+  'Text "{0}" in {1} - the Texts page has every language': '多言語テキスト「{0}」の {1}。すべての言語は「多言語テキスト」で編集します', '{0}: no text yet': '{0}: まだありません' });
