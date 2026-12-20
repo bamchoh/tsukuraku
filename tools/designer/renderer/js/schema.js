@@ -371,6 +371,11 @@ const SCHEMA = {
     rows: { 'mqtt.publish': ['fields', 'const', 'ts'], 'mqtt.subscribe': ['fields'] },
     alias: { ethernet_ip: 'enip', opcua: 'opcua_server' },
   },
+  // The settings of a driver that are seldom changed (waits, request size, routing of a direct connection): the driver's
+  // page folds them under "More settings", so that its map comes soon after the connection (round 6 L4). The heartbeat
+  // stays in view: it is a safety setting. Only where the designer shows them: what the runtime reads is the same.
+  driverFold: ['timeout_ms', 'reconnect_ms', 'send_wait_ms', 'read_max', 'default_swap_words',
+    'local_port', 'network', 'pc', 'io', 'station', 'keepalive_s', 'accept_retained'],
   // How long a small device takes to open a screen, from what it holds - measured on a Raspberry Pi 4 (64 bit, Release;
   // issue 424): about widget_ms a widget (a label, a bar, an LED, a button), heavy_ms for the types of `heavy` (a text
   // area and a scale are several LVGL objects). From slow_ms on, the designer's problems list and `hml_runtime --check`
