@@ -4819,3 +4819,15 @@ test('M groups: only a group the operation took from, and only as "Group into a 
   M.orderSelection('front');
   assert.ok(M.flag(M.get([0]), 'group'), 'front: the group of one stays');
 });
+
+test('keyboard band: on top of the keys, outside h - clamped into the display as the runtime does (src/ui_input.cpp)', () => {
+  const { M } = load();
+  // lcd35: keys 212 high at the bottom of 320 - the band (64) above them, 276 px in all
+  deq(M.keyboardBand(108, 212, 320, 'bottom_mid'), { keysTop: 108, keysH: 212, bandY: 44, bandH: 64 });
+  // keys and band do not fit: the keys give up height (they keep their bottom edge), the band never
+  deq(M.keyboardBand(20, 300, 320, 'bottom_mid'), { keysTop: 64, keysH: 256, bandY: 0, bandH: 64 });
+  // a top keyboard: no room above, the band below the keys
+  deq(M.keyboardBand(0, 150, 320, 'top_mid'), { keysTop: 0, keysH: 150, bandY: 150, bandH: 64 });
+  // keys placed below the end of the display come in (#962), the band on top of them
+  deq(M.keyboardBand(250, 100, 320, undefined), { keysTop: 220, keysH: 100, bandY: 156, bandH: 64 });
+});

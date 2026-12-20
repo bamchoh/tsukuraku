@@ -3,6 +3,28 @@
 'use strict';
 
 Object.assign(M, {
+  // ---- the band of an open screen keyboard (field name, typed value, range), as src/ui_input.cpp places it -------------
+  // It comes on top of the keys, outside the keyboard's h: size_keyboard() lets the keys give up height where keys and
+  // band do not fit the screen (an aligned keyboard keeps its bottom edge), place_keyboard() brings the keys into the
+  // display (#962), put_band() puts the band above them, below them where there is no room above (a top keyboard).
+  // top, h: where the keyboard is drawn (its own y / h, px on the screen); H: the screen's height. About 64 px high
+  // (4 + the box row 36 + 2 + a 14 px line + 4; more with a large field font).
+  KB_BAND_H: 64,
+  keyboardBand(top, h, H, align) {
+    const bandH = this.KB_BAND_H;
+    let keysTop = top, keysH = h;
+    if (keysH + bandH > H) {
+      keysH = Math.max(H - bandH, 0);
+      const a = String(align || 'top_left').toLowerCase();
+      if (a.startsWith('bottom')) keysTop = top + h - keysH;
+      else if (a === 'center' || a === 'left_mid' || a === 'right_mid') keysTop = top + Math.round((h - keysH) / 2);
+    }
+    if (keysTop + keysH > H) keysTop = Math.max(H - keysH, 0);
+    if (keysTop < 0) keysTop = 0;
+    const bandY = keysTop - bandH >= 0 ? keysTop - bandH : keysTop + keysH;
+    return { keysTop, keysH, bandY, bandH };
+  },
+
   // ---- another theme: the colours written on the screens, for a light or a dark theme ------------
   // A colour is turned over in lightness and keeps its hue: a dark panel becomes a light one, white
   // text dark text. Colours that stand out (saturated, of middle lightness: a green lamp, a red
