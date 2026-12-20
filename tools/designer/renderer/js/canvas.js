@@ -22,7 +22,7 @@ const Canvas = {
     });
     this.root.addEventListener('contextmenu', e => {
       if (e.target.classList.contains('hd-vx')) { e.preventDefault(); this.vertexMenu(e); return; }
-      const path = this.widgetAt(e.target); if (path) { e.preventDefault(); App.widgetMenu(e, path, this.pointItems(e, path), { x: e.clientX, y: e.clientY }); }
+      const path = this.widgetAt(e.target); if (path) { e.preventDefault(); App.widgetMenu(e, path, this.templateMenuItems(e).concat(this.pointItems(e, path)), { x: e.clientX, y: e.clientY }); }
     });
     // Ctrl + wheel over the canvas: the canvas zooms, around the point under the pointer (elsewhere
     // the designer keeps the zoom of the whole window). Not passive: the window must not zoom too.
@@ -86,7 +86,7 @@ const Canvas = {
     const padX = r.width < 30 ? 8 / z : 0, padY = r.height < 30 ? 8 / z : 0;
     Object.assign(box.style, { left: (r.left - rr.left) / z - padX + 'px', top: (r.top - rr.top) / z - padY + 'px',
       width: r.width / z + 2 * padX + 'px', height: r.height / z + 2 * padY + 'px' });
-    for (const dir of h.free ? ['se', 'e', 's', 'ne', 'n', 'nw', 'w', 'sw'] : ['se', 'e', 's'])
+    for (const dir of h.dirs)
       box.append(U.el('div', { class: 'hd-rs hd-rs-' + dir, dataset: { dir }, title: 'drag to resize' }));
     this.root.append(box);
     if (h.points) this.placeVertices(h);
@@ -279,16 +279,21 @@ const Canvas = {
         backgroundImage: 'linear-gradient(to right, ' + c + ' 1px, transparent 1px), linear-gradient(to bottom, ' + c + ' 1px, transparent 1px)',
         backgroundSize: g + 'px ' + g + 'px' } }), content);
     }
-    for (const layer of chain.layers) {
-      (Array.isArray(layer.children) ? layer.children : []).forEach(c => {
+    chain.layers.forEach((layer, li) => {
+      (Array.isArray(layer.children) ? layer.children : []).forEach((c, ci) => {
         const e = this.build(M.templateFill(c, scr), ['template'], th, layer.flex ? layer : null);
         e.classList.add('lv-template');
         e.classList.remove('hd-selected', 'hd-also');
         e.dataset.template = layer.name || '';
-        for (const x of [e, ...e.querySelectorAll('[data-path]')]) { delete x.dataset.path; x.classList.remove('hd-selected', 'hd-also'); }
+        e.dataset.tlayer = li;
+        // (tpath: where it is in the template screen - a click names that screen, a double-click opens it there)
+        for (const x of [e, ...e.querySelectorAll('[data-path]')]) {
+          x.dataset.tpath = [ci].concat(x.dataset.path.split('.').slice(1)).join('.');
+          delete x.dataset.path; x.classList.remove('hd-selected', 'hd-also');
+        }
         content.append(e);
       });
-    }
+    });
     (scr.children || []).forEach((c, i) => content.append(this.build(c, [i], th, scr.flex ? scr : null)));
   },
 

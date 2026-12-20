@@ -98,11 +98,11 @@ const Panels = {
       const click = type === 'line' ? () => Canvas.startDraw('line') : () => App.addWidget(type);
       grid.append(U.el('button', { class: 'pal', draggable: true, title: I18N.t(type === 'line' ? 'Line: click on the canvas to put the points' : t.label), onclick: click, disabled: !M.screen(),
         ondragstart: e => { Canvas.dragType = type; e.dataTransfer.setData('text/plain', type); e.dataTransfer.effectAllowed = 'copy'; },
-        dataset: { find: (type + ' ' + t.label + ' ' + I18N.t(t.label)).toLowerCase() },
+        dataset: { find: SCHEMA.paletteFind(type, s => I18N.t(s)) },
         ondragend: () => { Canvas.dragType = null; } }, U.el('span', { class: 'tr-icon' }, Tree.icon({ type })), U.el('span', { class: 'pal-name' }, I18N.t(t.label))));
       // a ready-made one of this type that goes beside it (the vertical bar)
       for (const [id, p] of Object.entries(SCHEMA.presets)) if (p.after === type)
-        grid.append(U.el('button', { class: 'pal', draggable: true, dataset: { preset: id, find: (p.base + ' ' + id + ' ' + p.label + ' ' + I18N.t(p.label)).toLowerCase() }, title: I18N.t(p.label),
+        grid.append(U.el('button', { class: 'pal', draggable: true, dataset: { preset: id, find: SCHEMA.paletteFind(id, s => I18N.t(s)) }, title: I18N.t(p.label),
           onclick: () => App.addWidget(id), disabled: !M.screen(),
           ondragstart: e => { Canvas.dragType = id; e.dataTransfer.setData('text/plain', id); e.dataTransfer.effectAllowed = 'copy'; },
           ondragend: () => { Canvas.dragType = null; } }, U.el('span', { class: 'tr-icon' }, p.icon || Tree.icon({ type: p.base })), U.el('span', { class: 'pal-name' }, I18N.t(p.label))));
@@ -118,7 +118,7 @@ const Panels = {
         title: I18N.t('A button that does this already (change it in "Events / actions")'),
         ondragstart: e => { Canvas.dragType = id; e.dataTransfer.setData('text/plain', id); e.dataTransfer.effectAllowed = 'copy'; },
         ondragend: () => { Canvas.dragType = null; } }, U.el('span', { class: 'tr-icon' }, p.icon || Tree.icon({ type: p.base })), U.el('span', { class: 'pal-name' }, I18N.t(p.label))));
-      ready.lastChild.dataset.find = (p.base + ' ' + p.label + ' ' + I18N.t(p.label)).toLowerCase();
+      ready.lastChild.dataset.find = SCHEMA.paletteFind(id, s => I18N.t(s));
     }
     // a filter: thirty widgets are more than one finds at a glance. It only hides, nothing is drawn again.
     const filter = U.el('input', { id: 'pal-filter', type: 'search', value: Panels.palFilter || '', placeholder: I18N.t('Find a widget…'), spellcheck: false });
@@ -159,7 +159,7 @@ const Panels = {
         Panels.thumbs ? Canvas.thumbnail(i, 64) : null,
         U.el('span', { class: 'grow scr-name' }, U.el('span', null, s.data.name), U.el('span', { class: 'dim', title: s.file }, s.file)),
         U.el('button', { class: 'mini', title: 'duplicate', dataset: { dup: String(i) }, onclick: e => { e.stopPropagation(); Panels.showView('screen'); M.duplicateScreen(i); App.toast('A copy of the screen was made. "Replace" changes its tags.', 3500); } }, '⧉'),
-        U.el('button', { class: 'mini', title: 'rename', onclick: async e => { e.stopPropagation(); const n = await App.prompt('Screen name', s.data.name); if (n && App.screenNameOk(n) && !M.renameScreen(i, n)) App.toast('name already used or invalid'); } }, '✎'),
+        U.el('button', { class: 'mini', title: 'rename', onclick: async e => { e.stopPropagation(); const n = await App.prompt('Screen name', s.data.name, App.screenNameCheck(i)); if (n && !M.renameScreen(i, n)) App.toast('name already used or invalid'); } }, '✎'),
         U.el('button', { class: 'mini danger', title: 'delete', onclick: async e => { e.stopPropagation(); const n = M.screenRefs(s.data.name);
           // (the places that open it are named: after the delete they point at a screen that is not there)
           const q = n ? I18N.f('Delete screen "{0}"? {1} place(s) open it or build on it (buttons, schedules, templates, scripts): they will point at nothing.', s.data.name, n) : 'Delete screen "' + s.data.name + '"?';
@@ -450,7 +450,9 @@ const Panels = {
         // a table whose rows are named by others (data log groups): renaming one renames them too
         const target = c.k === 'name' && tdef.onRename ? new Proxy(it, { set: (o, k, v) => { const old = o[k]; o[k] = v; if (k === 'name' && old && v && old !== v) tdef.onRename(old, v); return true; } })
           : c.k === 'tag' && tdef.onTag ? new Proxy(it, { set: (o, k, v) => { o[k] = v; if (k === 'tag') tdef.onTag(o, v); return true; } }) : it;
-        const td = U.el('td', null, Props.editor(target, c.k, c, fk + '.' + tdef.key + '.' + i));
+        // (a tag made by "+" in a row of a driver's map takes the type of the row: round 6 M7)
+        const col = c.k === 'tag' && tdef.key === 'map' && typeof obj.type === 'string' ? Object.assign({}, c, { mapRow: { driver: obj.type, row: it } }) : c;
+        const td = U.el('td', null, Props.editor(target, c.k, col, fk + '.' + tdef.key + '.' + i));
         if (used && !used.includes(c.k) && !(tdef.always || []).includes(c.k)) {
           const filled = it[c.k] !== undefined && it[c.k] !== '' && !(Array.isArray(it[c.k]) && !it[c.k].length);
           td.className = filled ? 'ignored' : 'unused';

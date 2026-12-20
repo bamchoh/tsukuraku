@@ -235,13 +235,20 @@ Object.assign(App, {
     if (!list.length && !usab.length) return;
     const body = U.el('div', { class: 'prob-list' });
     let close = null;
+    // (the defined tag a misspelled name means: looked for here, once per name, not in problems() - it runs after every edit)
+    const closeTags = new Map(), closeTag = n => { if (!closeTags.has(n)) closeTags.set(n, M.closeTag(n)); return closeTags.get(n); };
     for (const pr of list) {
       const where = this.whereText(pr);
       // (a tag that is used but not defined: made here, without going to the Tags tab)
       const add = pr.addTag ? U.el('button', { class: 'mini', onclick: e => { e.stopPropagation(); close(); M.addNamedTag(pr.addTag.name, pr.addTag.type);
-        this.toast(I18N.f('Tag "{0}" was added ({1}). Connect it to a device in the Tags tab', pr.addTag.name, pr.addTag.type), 4000); } }, I18N.f('Add tag "{0}"', pr.addTag.name)) : null;
+        this.toast(I18N.f('Tag "{0}" was added ({1}). To connect it to a device, map it in the Drivers tab', pr.addTag.name, pr.addTag.type), 4000); } }, I18N.f('Add tag "{0}"', pr.addTag.name)) : null;
+      // (a misspelled name: the tag it is close to, first - "Add tag" made a second tag that never changes. round 6, H4)
+      const to = pr.useTag ? closeTag(pr.useTag.from) : '';
+      const use = to ? U.el('button', { class: 'mini', onclick: e => { e.stopPropagation(); close();
+        if (M.useTagAt(Object.assign({ to }, pr.useTag))) this.toast(I18N.f('"{0}" was changed to the tag "{1}" (Undo puts it back)', pr.useTag.from, to), 4000);
+        else this.toast(I18N.t('Nothing was changed: the project changed since'), 3000); } }, I18N.f('Use "{0}"', to)) : null;
       body.append(U.el('div', { class: 'item' + (pr.advice ? ' advice' : ''), onclick: () => { close(); this.gotoProblem(pr); } },
-        U.el('div', null, pr.advice ? I18N.t('Advice') + ': ' : null, I18N.t(pr.text)), U.el('div', { class: 'where' }, where, add ? ' ' : null, add)));
+        U.el('div', null, pr.advice ? I18N.t('Advice') + ': ' : null, I18N.t(pr.text)), U.el('div', { class: 'where' }, where, use ? ' ' : null, use, add ? ' ' : null, add)));
     }
     // (the usability check, while it is on: by widget, dangerous ones first - the order of the runtime)
     if (usab.length) {
