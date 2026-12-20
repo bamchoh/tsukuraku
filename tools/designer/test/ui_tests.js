@@ -445,6 +445,21 @@
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
+  await test('a keyboard on a flex screen is drawn where it is aligned, over the screen - not in the flow (#962)', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_flex_kb');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().flex = 'column'; M.screen().children = [{ type: 'numeric_display', input: true, w: 120, h: 40 },
+        { type: 'keyboard', align: 'bottom_mid', w: '100%', h: '45%' }, { type: 'button', text: 'B', w: 100, h: 40 }]; });
+      App.doRefresh(); await frame();
+      const z = M.st.zoom, scr = Canvas.root.getBoundingClientRect(), num = el('0').getBoundingClientRect(), kb = el('1').getBoundingClientRect(), btn = el('2').getBoundingClientRect();
+      ok(Math.abs(kb.bottom - scr.bottom) <= 3 * z, 'the keyboard at the bottom of the screen: ' + kb.bottom + ' / ' + scr.bottom);
+      ok(btn.top - num.bottom < 30 * z, 'the button right after the field, not pushed down by the keyboard: ' + (btn.top - num.bottom));
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('Shift + drag on a panel selects the widgets of the panel in the rectangle; a Shift + click there: as before', async () => {
     Panels.showView('screen');
     const cur = M.st.cur;
