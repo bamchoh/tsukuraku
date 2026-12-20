@@ -386,6 +386,9 @@ lv_obj_t* Ui::Impl::build_widget(lv_obj_t* parent, const json& w)
         lv_group_remove_obj(obj);                            // pointer-operated: keep it out of the focus group
         lv_obj_remove_state(obj, LV_STATE_FOCUSED);
         lv_obj_set_hidden(obj, true);
+        // (it comes up over the screen where it is aligned: not a child of a "flex" screen's flow - there it came after
+        // the last widget, below the display, and its OK key was out of reach. Not scrolled with the screen either.)
+        lv_obj_set_floating(obj, true);
         lv_obj_remove_event_cb(obj, lv_keyboard_def_event_cb);
         lv_obj_add_event_cb(obj, kb_value_changed, LV_EVENT_VALUE_CHANGED, building);    // (its screen: the band of a refused OK)
         lv_obj_add_event_cb(obj, &Impl::on_keyboard_key, LV_EVENT_VALUE_CHANGED, building);   // (after the key: the band follows)
