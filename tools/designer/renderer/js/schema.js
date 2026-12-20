@@ -553,7 +553,7 @@ const SCHEMA = {
   driverNumberProblems(d) {
     const out = [];
     if (!d || typeof d !== 'object') return out;
-    const S = this.specs('drv:' + d.type), nearestUsed = ['poll_ms', 'timeout_ms', 'reconnect_ms', 'publish_ms', 'keepalive_s', 'heartbeat_ms'];
+    const S = this.specs('drv:' + d.type), nearestUsed = ['poll_ms', 'timeout_ms', 'reconnect_ms', 'publish_ms', 'keepalive_s', 'heartbeat_ms', 'send_wait_ms'];
     const has = (r, n) => Number.isFinite(n) && n >= r.min && n <= r.max && (!r.whole || n === Math.floor(n));
     const js = v => (typeof v === 'string' ? '"' + v + '"' : JSON.stringify(v));
     const one = (at, key, v, r) => {
@@ -568,7 +568,7 @@ const SCHEMA = {
       else if ((key === 'poll_ms' || key === 'timeout_ms') && !(typeof v === 'number' && v > 0)) out.push({ at, text: key + ': more than 0 ms' });
       else out.push({ at, text: range + (typeof v === 'number' && isFinite(v) && nearestUsed.includes(key) ? ' - ' + Math.min(r.max, Math.max(r.min, r.whole ? Math.trunc(v) : v)) + ' is used' : ''), advice: true });
     };
-    for (const [k, v] of Object.entries(d)) { const r = S[k]; if (r && r.min !== undefined && r.max !== undefined && r.out && (r.address || nearestUsed.includes(k) || ['qos', 'baud', 'data_bits', 'stop_bits'].includes(k))) one('', k, v, r); }
+    for (const [k, v] of Object.entries(d)) { const r = S[k]; if (r && r.min !== undefined && r.max !== undefined && r.out && (r.address || nearestUsed.includes(k) || ['qos', 'baud', 'data_bits', 'stop_bits', 'read_max'].includes(k))) one('', k, v, r); }
     const ur = S.unit_id;
     if (ur && ur.address && Array.isArray(d.map)) d.map.forEach((row, i) => { if (row && typeof row === 'object' && row.unit_id !== undefined) one('map[' + i + ']', 'unit_id', row.unit_id, ur); });
     return out;

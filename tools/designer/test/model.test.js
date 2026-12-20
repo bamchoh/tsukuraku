@@ -4015,6 +4015,12 @@ test('table: the numbers of a driver (D5) - the designer checks them as --check 
   deq(said({ type: 'mqtt', keepalive_s: 1, qos: 1, reconnect_ms: 60000 }),
     ['advice: keepalive_s 1: 5 .. 3600 (a whole number) - 5 is used', 'advice: reconnect_ms 60000: 100 .. 30000 (a whole number) - 30000 is used']);
   deq(said({ type: 'slmp', port: 5007, network: 0, pc: 255, io: 1023 }), []);
+  // (#950: these two were said by --check only)
+  deq(said({ type: 'modbus_tcp', read_max: 300, send_wait_ms: 2000 }),
+    ['advice: read_max 300: 1 .. 125 (a whole number)', 'advice: send_wait_ms 2000: 0 .. 1000 (a whole number) - 1000 is used']);
+  deq(said({ type: 'modbus_rtu', read_max: 0 }), ['advice: read_max 0: 1 .. 125 (a whole number)']);
+  deq(said({ type: 'modbus_ascii', read_max: 2.5 }), ['advice: read_max 2.5: 1 .. 125 (a whole number)']);
+  deq(said({ type: 'modbus_tcp', read_max: 125, send_wait_ms: 0 }), []);
 });
 
 test('problems: the designer says the table\'s ranges and values, with the drivers\' numbers; the advice is marked', () => {
