@@ -968,7 +968,8 @@ Object.assign(I18N.TEXT_JA, {
   'trend: choose a data log group (group), or enter the tags and press "New log group for these tags": it records the tags the trend shows': 'トレンド: ロギンググループ（group）を選ぶか、タグを入れて「このタグのロギンググループを作る」を押してください。トレンドに出すタグを記録するものです',
   'bar_chart: choose a data log group (group), or enter the tag and press "New log group for these tags": it records the tag the chart shows': '棒グラフ: ロギンググループ（group）を選ぶか、タグを入れて「このタグのロギンググループを作る」を押してください。グラフに出すタグを記録するものです',
   'Add tag "{0}"': 'タグ「{0}」を追加',
-  'Tag "{0}" was added ({1}). Connect it to a device in the Tags tab': 'タグ「{0}」を追加しました（{1}）。機器とのつなぎ方は「タグ」タブで設定します',
+  'Tag "{0}" was added ({1}). To connect it to a device, map it in the Drivers tab': 'タグ「{0}」を追加しました（{1}）。機器への割り付けは「ドライバー」タブで行います',
+  'Tag "{0}" was added ({1}), connected by this row': 'タグ「{0}」を追加しました（{1}）。この行で機器に割り付け済みです',
 });
 Object.assign(I18N.TEXT_JA, {
   'no data log group "{0}"': 'ロギンググループ「{0}」がありません',

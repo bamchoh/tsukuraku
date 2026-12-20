@@ -311,6 +311,7 @@ select.add-event { flex: 1; }
 .deploy .check ul { margin: 2px 0; padding-left: 18px; }
 #toast { position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); background: #333; color: #fff; padding: 8px 14px; border-radius: 6px; z-index: 60; box-shadow: 0 4px 16px #000; }
 #toast[hidden] { display: none; }
+#toast.top { bottom: auto; top: 40px; }
 
 /* ---- LVGL look-alike widgets -------------------------------------------- */
 @font-face { font-family: "HMLMontserrat"; src: url("fonts/Montserrat-Medium-subset.ttf") format("truetype"); font-weight: 100 900; }

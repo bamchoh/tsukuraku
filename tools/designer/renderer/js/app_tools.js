@@ -238,7 +238,7 @@ Object.assign(App, {
       const where = this.whereText(pr);
       // (a tag that is used but not defined: made here, without going to the Tags tab)
       const add = pr.addTag ? U.el('button', { class: 'mini', onclick: e => { e.stopPropagation(); close(); M.addNamedTag(pr.addTag.name, pr.addTag.type);
-        this.toast(I18N.f('Tag "{0}" was added ({1}). Connect it to a device in the Tags tab', pr.addTag.name, pr.addTag.type), 4000); } }, I18N.f('Add tag "{0}"', pr.addTag.name)) : null;
+        this.toast(I18N.f('Tag "{0}" was added ({1}). To connect it to a device, map it in the Drivers tab', pr.addTag.name, pr.addTag.type), 4000); } }, I18N.f('Add tag "{0}"', pr.addTag.name)) : null;
       body.append(U.el('div', { class: 'item' + (pr.advice ? ' advice' : ''), onclick: () => { close(); this.gotoProblem(pr); } },
         U.el('div', null, pr.advice ? I18N.t('Advice') + ': ' : null, I18N.t(pr.text)), U.el('div', { class: 'where' }, where, add ? ' ' : null, add)));
     }

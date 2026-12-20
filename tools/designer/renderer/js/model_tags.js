@@ -420,7 +420,7 @@ Object.assign(M, {
     return res;
   },
   // The rows of obj[key] replaced by those of the text (one undo step). makeTags: the tags the rows
-  // name that the project does not have are made too, of the type their dtype says. -> parseRows'
+  // name that the project does not have are made too, of the type their row says (mapRowTagType). -> parseRows'
   // result, with made: the names of the tags made
   importRows(obj, key, columns, text, makeTags) {
     const r = this.parseRows(text, columns);
@@ -439,12 +439,7 @@ Object.assign(M, {
       const tags = this.st.project.tags = this.st.project.tags || [];
       for (const name of r.unknownTags) {
         if (!this.validTagName(name)) continue;
-        const row = r.rows.find(x => x.tag === name) || {}, dt = String(row.dtype || '').toLowerCase();
-        // a scale or an offset with a fraction (0.1) gives fractions: an int tag would cut them off
-        const frac = v => v !== undefined && v !== '' && Number.isFinite(Number(v)) && !Number.isInteger(Number(v));
-        const type = dt === 'bool' ? 'bool' : /^(float|real|lreal|double)$/.test(dt) || frac(row.scale) || frac(row.offset) ? 'float'
-          : dt === 'string' ? 'string' : 'int';
-        tags.push({ name, type });
+        tags.push({ name, type: this.mapRowTagType(key === 'map' && obj && obj.type, r.rows.find(x => x.tag === name) || {}) });
         r.made.push(name);
       }
     });
@@ -461,6 +456,26 @@ Object.assign(M, {
     });
   },
   removeTag(i) { this.mutate(() => this.st.project.tags.splice(i, 1)); },
+  // The type of a tag made for a row of a driver's map (driver: its type; null when not known): a bit - a coil, a
+  // discrete input, a bit device or a bit of a word - is a bool; then what its dtype says; a scale or an offset with a
+  // fraction (0.1) gives fractions, which an int tag would cut off
+  mapRowTagType(driver, row) {
+    const r = row && typeof row === 'object' ? row : {}, dt = String(r.dtype || '').toLowerCase(), t = String(driver || '');
+    const area = String(r.area || '').toLowerCase();
+    if (t.startsWith('modbus') && ['coil', 'discrete', 'di'].includes(area)) return 'bool';
+    if (t && !t.startsWith('modbus') && this.heartbeatOnBit(t, r)) return 'bool';
+    const frac = v => v !== undefined && v !== '' && Number.isFinite(Number(v)) && !Number.isInteger(Number(v));
+    return dt === 'bool' || dt === 'bit' ? 'bool' : /^(float|real|lreal|double)$/.test(dt) || frac(r.scale) || frac(r.offset) ? 'float'
+      : dt === 'string' ? 'string' : 'int';
+  },
+  // The type "Add tag" gives a tag the project does not have: the type its row says when it is made from a row of a
+  // driver's map (mapRow: { driver, row }; round 6 M7: it was int, a coil too), else the type its uses ask for (as the
+  // list of problems)
+  newTagType(name, mapRow) {
+    if (mapRow && mapRow.row) return this.mapRowTagType(mapRow.driver, mapRow.row);
+    const pr = this.problems().find(p => p.addTag && p.addTag.name === name);
+    return pr ? pr.addTag.type : 'int';
+  },
   // a tag that is used but not defined yet (from the list of problems)
   addNamedTag(name, type) {
     this.mutate(() => {
