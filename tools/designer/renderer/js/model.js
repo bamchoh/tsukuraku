@@ -499,11 +499,30 @@ const M = {
     const x = Math.min(...pts.map(p => p[0])), y = Math.min(...pts.map(p => p[1]));
     return { x, y, w: Math.max(1, Math.max(...pts.map(p => p[0])) - x), h: Math.max(1, Math.max(...pts.map(p => p[1])) - y) };
   },
+  // Placed by the layout of a flex panel (its x / y are not used): a copy of it records where it was drawn.
+  layoutPlaced(path) {
+    const p = path && path.length ? this.get(path.slice(0, -1)) : null;
+    return !!(p && p.flex);
+  },
+  // The widget with the x / y it has not got taken from where it was drawn (m: { x, y } of a copy - only a widget a
+  // flex panel placed has them), else as it is.
+  withDrawnPos(w, m) {
+    if (!w || !m || (w.align !== undefined && w.align !== 'top_left')) return w;
+    const fx = w.x === undefined && typeof m.x === 'number', fy = w.y === undefined && typeof m.y === 'number';
+    if (!fx && !fy) return w;
+    const c = U.clone(w);
+    if (fx) c.x = Math.max(0, Math.round(m.x));
+    if (fy) c.y = Math.max(0, Math.round(m.y));
+    return c;
+  },
   // into: the container to paste into (else the one of the selection)
   paste(widgets, room, sizes, point, into) {
     if (!widgets || !widgets.length || !this.screen()) return;
     this.mutate(() => {
       const cp = Array.isArray(into) ? into : this.containerPathFor(this.st.sel), parent = this.get(cp);
+      // a widget copied out of a flex panel has no x / y (the layout placed it): into a panel that does not lay out,
+      // it goes where it was drawn (sizes[i].x / y), not to 0, 0 over the header of the screen
+      if (!parent.flex) widgets = widgets.map((w, i) => this.withDrawnPos(w, sizes && sizes[i]));
       parent.children = parent.children || [];
       const first = parent.children.length;
       let sx = 0, sy = 0;
@@ -553,6 +572,18 @@ const M = {
       st.sel = [];
     });
     return idx + 1;
+  },
+  // The resize handles the canvas gives a selected widget (null: none - it is locked). The left and the top ones move
+  // the widget too, so only where x / y is its top left corner (no align, or top_left). In a flex panel the layout
+  // places it (x / y and align are not read): the right and the bottom ones, which write w / h only - less the side
+  // whose size flex_grow sets (dragging it did nothing). A keyboard is not in the flow of a flex panel (#962).
+  resizeDirs(w, parent) {
+    if (!w || this.flag(w, 'locked')) return null;
+    if (parent && parent.flex && w.type !== 'keyboard') {
+      if (!U.num(w.flex_grow, 0)) return ['se', 'e', 's'];
+      return [/^column/.test(String(parent.flex).toLowerCase()) ? 'e' : 's'];
+    }
+    return w.align === undefined || w.align === 'top_left' ? ['se', 'e', 's', 'ne', 'n', 'nw', 'w', 'sw'] : ['se', 'e', 's'];
   },
   // ---- the points of a line or a polygon shape, edited on the canvas (#622) ----
   // Which widgets: a line, a shape of kind polygon. The fewest points each keeps (a line 2, a polygon 3).
@@ -996,6 +1027,18 @@ const M = {
   },
   // a screen name another screen has, also in other case letters ("Main" next to "main")
   screenNameTaken(name, except) { const n = String(name).toLowerCase(); return this.st.screens.some((s, i) => i !== except && String(s.data.name).toLowerCase() === n); },
+  // what keeps `name` from being a screen's name: '' (none), 'empty', 'chars' (it is the file name: letters A-Z,
+  // digits, _ and - only) or 'taken' (`except`: the screen being renamed)
+  screenNameProblem(name, except) {
+    const n = String(name == null ? '' : name).trim();
+    return !n ? 'empty' : !/^[A-Za-z0-9_\-]+$/.test(n) ? 'chars' : this.screenNameTaken(n, except) ? 'taken' : '';
+  },
+  // a name no screen has: screenN, from the number after the count of screens
+  freeScreenName() {
+    let i = this.st.screens.length + 1;
+    while (this.screenNameTaken('screen' + i)) i++;
+    return 'screen' + i;
+  },
   addScreen(name, template) {
     name = String(name || '').trim().replace(/[^A-Za-z0-9_\-]/g, '_');
     if (!name || this.screenNameTaken(name)) return false;
