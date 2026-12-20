@@ -2594,9 +2594,9 @@ test('M tagAddresses: where each tag is connected, from the rows of the drivers'
   M.st.project.drivers = [ { type: 'mqtt', name: 'mq', publish: [ { tag: 'x', topic: 'a/x' } ], subscribe: [ { tag: 'y', topic: 'a/y' } ], status_tag: 'ok' },
     { type: 'opcua_server', tags: [] }, { type: 'opcua_server', name: 'ua2', tags: ['y'] } ];
   const b = M.tagAddresses();
-  deq(b.get('x'), [ { driver: 0, text: 'mq: a/x' }, { driver: 1, text: 'opcua_server' } ]);
-  deq(b.get('y'), [ { driver: 0, text: 'mq: a/y' }, { driver: 1, text: 'opcua_server' }, { driver: 2, text: 'ua2' } ]);
-  deq(b.get('ok'), [ { driver: 0, text: 'mq: status' } ]);
+  deq(b.get('x'), [ { driver: 0, text: 'mq: a/x' }, { driver: 1, text: 'opcua_server', all: true } ]);
+  deq(b.get('y'), [ { driver: 0, text: 'mq: a/y' }, { driver: 2, text: 'ua2' }, { driver: 1, text: 'opcua_server', all: true } ], 'the all-tags server after the rows naming it');
+  deq(b.get('ok'), [ { driver: 0, text: 'mq: status', status: 'mq' } ]);
 });
 
 test('M navLinks: goto and popup actions of every screen, in panels and lists, a missing screen marked', () => {
@@ -4443,6 +4443,18 @@ test('connections: every text has a Japanese form (#491)', () => {
     assert.notEqual(ja, t, t);
     assert.ok(!/nothing|pressing/.test(ja), ja);
   }
+});
+
+test('a kind of widget at the start of a problem or an advice is named as the palette names it (#950)', () => {
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['schema.js', 'i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  const label = k => I18N.t(vm.runInContext('SCHEMA', ctx).types[k].label);
+  assert.ok(/^ボタン "idle": 押しても/.test(I18N.t('button "idle": pressing it does nothing - give it an action (on_click), or make it a label')));
+  assert.ok(I18N.t('image: pressing it does nothing - give it an action, or take its empty on_click out').startsWith(label('image') + ': '));
+  assert.ok(I18N.t('alarm_banner: the project has no "alarms" (Logs, Alarms: tick "record" and add them)').startsWith('アラームバナー: '));
+  assert.equal(I18N.kind('no_such_kind'), 'no_such_kind');
 });
 
 // ---------------------------------------------------------------- "equipment" (#491 stage 3; as src/check_equipment.cpp)
