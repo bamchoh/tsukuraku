@@ -66,6 +66,22 @@ Object.assign(M, {
     const lang = this.previewLanguage(), first = this.languages()[0];
     return t[lang] || (first && t[first]) || Object.values(t)[0] || s;
   },
+  // "@id" whose id is in the texts table: { id, lang, value } - its text in the preview language ('' when that
+  // language has none yet). What the inline editor edits, so that typing changes the translation and the widget
+  // keeps "@id" (typing over "@id" cut the link to the other languages). Anything else: null.
+  linkedText(s) {
+    if (typeof s !== 'string' || !/^@[A-Za-z_][A-Za-z0-9_.-]*$/.test(s)) return null;
+    const id = s.slice(1), t = ((this.st.project || {}).texts || {})[id], lang = this.previewLanguage();
+    if (!t || typeof t !== 'object' || !lang) return null;
+    return { id, lang, value: typeof t[lang] === 'string' ? t[lang] : '' };
+  },
+  // the text of one id in one language, as one undo step ('' removes it, as the Texts page does)
+  setLinkedText(id, lang, value) {
+    this.mutate(() => {
+      const p = this.st.project; p.texts = p.texts || {}; p.texts[id] = p.texts[id] || {};
+      if (value === '') delete p.texts[id][lang]; else p.texts[id][lang] = value;
+    });
+  },
   textIds() { return Object.keys((this.st.project || {}).texts || {}); },
   // how many places write "@id" (a text, a map value, an alarm message, a label, a template argument ...)
   textUseCount(id) {
