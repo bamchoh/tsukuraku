@@ -240,6 +240,9 @@ int run_check(const std::string& project_path, const std::vector<Render>& render
             reg.register_builtins();
             reg.check(hml::project().section("drivers"));
         }
+        // (--usability: the widgets are remembered with their place in the JSON as they are built - from the first one: the
+        // start screen is built here, before the loop below; started later, its widgets were never looked at)
+        if(usability) hml::UsabilityPass::start();
         hml::project().build_screens();
         hml::users().preview_as_highest();
         // the runtime's tags of this project exist now: a "sys." name that is not one of them is a mistake
@@ -252,8 +255,6 @@ int run_check(const std::string& project_path, const std::vector<Render>& render
             // (what the widgets that read a log asked the worker for is in before the clock moves: the same at every run)
             for(int i = 0; i < passes; i++) { hml::tags().dispatch(false); lv_timer_handler(); hml::BackgroundWorker::get().wait_idle(); hml::advance_virtual_clock(5); }
         };
-        // (--usability: the widgets are remembered with their place in the JSON as they are built)
-        if(usability) hml::UsabilityPass::start();
         // every screen once: screens are built when they are first shown
         // characters the font has no glyph for (drawn as empty boxes): every text of "texts" in every
         // language, then what each screen shows now (texts written into the screens, in their fonts)

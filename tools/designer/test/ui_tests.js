@@ -198,20 +198,27 @@
     } finally { Props.bindDraft = null; M.removeScreen(M.st.cur); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
-  await test('a screen name in Japanese is refused with what can be used (it became _____ without a word)', async () => {
-    const cur = M.st.cur;
-    M.addScreen('ui_name_chars');
-    const idx = M.st.cur, prompt = App.prompt, toast = App.toast;
-    let said = '';
-    App.toast = (t, ms) => { said = I18N.t(t); };
+  await test('a screen name in Japanese: the dialog stays open, says what can be used and offers a name (it closed, and the name was lost)', async () => {
+    const cur = M.st.cur, n0 = M.st.screens.length, okBtn = () => document.querySelector('#modal-buttons [data-label="OK"]');
+    Panels.newScreenTemplate = '';
+    const asked = App.newScreen(); await frame();
     try {
-      App.prompt = async () => 'タンク監視';
-      await App.newScreen();
-      eq(M.screenNames().includes('_____'), false, 'no screen _____');
-      ok(/A-Z|英字/.test(said), 'says what can be used: ' + said);
+      const inp = document.querySelector('#modal-body input');
+      inp.value = '詳細';
+      okBtn().click(); await frame();
+      eq(document.getElementById('modal').hidden, false, 'the dialog stays open');
+      eq(M.st.screens.length, n0, 'no screen yet');
+      const warn = document.querySelector('#modal-body .warn');
+      ok(warn && !warn.hidden && /A-Z|英字/.test(warn.textContent), 'says what can be used: ' + (warn && warn.textContent));
+      const name = M.freeScreenName();
+      warn.querySelector('button').click();
+      eq(inp.value, name, 'the name offered is put in');
+      okBtn().click(); await asked; await frame();
+      eq(M.st.screens.length, n0 + 1, 'made');
+      eq(M.screen().name, name);
       eq(App.screenNameOk('tank_01-a'), true);
-    } finally { App.prompt = prompt; App.toast = toast; }
-    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
+      M.removeScreen(M.st.cur);
+    } finally { App.closeBoxes(); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
   await test('keyboard: copy, paste onto another screen, arrows, duplicate, delete', async () => {
@@ -897,13 +904,21 @@
     try {
       M.mutate(() => { M.screen().children = [{ type: 'button', x: 50, y: 60, w: 100, h: 40, text: 'GO', on_click: { action: 'set', tag: 'ui_new_run', value: true } }]; });
       M.st.sel = [0]; App.doRefresh(); await frame();
-      const plus = [...document.querySelectorAll('#props .tag-add button')];
+      const plus = [...document.querySelectorAll('#props .tag-add button:not(.tag-uses)')];
       eq(plus.length, 1, 'one "+" beside the tag field');
       plus[0].click(); await frame();
       const t = M.st.project.tags.find(x => x.name === 'ui_new_run');
       ok(t, 'the tag is made');
       eq(t && t.type, 'bool', 'of the type its use asks for');
-      eq(document.querySelectorAll('#props .tag-add button').length, 0, 'no "+" any more');
+      eq(document.querySelectorAll('#props .tag-add button:not(.tag-uses)').length, 0, 'no "+" any more');
+      // now a tag of the list: beside the field, the number of places that use it, which lists them (round 6, L5)
+      const uses = document.querySelector('#props .tag-uses');
+      ok(uses, 'a "where used" button beside the tag field');
+      eq(uses && uses.textContent, '1', 'used once');
+      uses.click(); await frame();
+      const m = document.getElementById('modal');
+      ok(!m.hidden && m.textContent.includes('ui_add_tag'), 'the dialog lists the place: ' + m.textContent);
+      document.querySelector('#modal-buttons button').click(); await frame();
       M.undo();
     } finally { App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
@@ -1189,6 +1204,20 @@
     [...document.querySelectorAll('#view-drivers td.act button.danger')].pop().click();
     App.doRefresh();
     eq(d.tags, undefined, 'the last row removed: all tags again (no empty list)');
+  });
+
+  await test('drivers: the seldom changed settings are folded, "+ row" puts the cursor in the new row\'s tag (round 6 L4)', async () => {
+    M.mutate(() => { M.st.project.drivers = (M.st.project.drivers || []).concat([{ type: 'modbus_tcp', host: 'h', timeout_ms: 1000, map: [] }]); });
+    const i = M.st.project.drivers.length - 1;
+    Panels.showView('drivers'); Panels.driverSel = i; App.doRefresh();
+    const q = s => document.querySelector('#view-drivers [data-fk="drv.' + i + '.' + s + '"]');
+    const more = q('more');
+    ok(more && more.tagName === 'DETAILS' && more.contains(q('timeout_ms')) && !more.contains(q('host')), 'timeout_ms is folded, host is not');
+    ok(more.querySelector('summary').textContent.includes(I18N.label('timeout_ms')), 'the fold names what is set in it: ' + more.querySelector('summary').textContent);
+    q('host').focus();
+    [...document.querySelectorAll('#view-drivers button')].find(b => b.textContent === '+ row' || b.textContent === '+ 行').click();
+    for (let n = 0; n < 5; n++) await frame();
+    eq(document.activeElement && document.activeElement.dataset.fk, 'drv.' + i + '.map.0.tag', 'the new row\'s tag has the cursor');
   });
 
   await test('drivers: a driver\'s own "swap_words" (never used) is shown as not used, one click moves it to default_swap_words (review 5 Q2)', async () => {
@@ -1850,6 +1879,25 @@
     Panels.showView('screen'); Panels.show('project'); App.doRefresh();
     ok(document.querySelector('[data-fk="proj.font.file"]').value.includes('NotoSansJP'), 'the font file on the Project tab');
     Panels.show('widgets');
+  });
+
+  await test('texts: a filter and a use count on the Texts page; the canvas language above the canvas (M16)', async () => {
+    Panels.showView('texts'); App.doRefresh();
+    const rows = () => document.querySelectorAll('#view-texts table.grid tr').length - 1;
+    const all = rows();
+    const f = document.querySelector('#view-texts [data-fk="textfilter"]');
+    ok(f, 'a filter box');
+    f.value = 'ポンプ'; f.dispatchEvent(new Event('input'));
+    ok(rows() > 0 && rows() < all, 'the filter keeps some rows (' + rows() + ' of ' + all + ')');
+    eq(document.activeElement && document.activeElement.dataset.fk, 'textfilter', 'typing goes on in the box');
+    ok(document.querySelector('#view-texts td.uses'), 'a use count per text');
+    f.value = ''; f.dispatchEvent(new Event('input'));
+    Panels.showView('screen'); App.doRefresh(); await frame();
+    const sel = document.querySelector('#screen-tabs select.stab-lang');
+    ok(sel && [...sel.options].some(o => o.value === 'en'), 'the language switch above the canvas');
+    sel.value = 'en'; sel.dispatchEvent(new Event('change')); await frame();
+    eq(M.previewLanguage(), 'en', 'the canvas in English');
+    M.st.previewLang = null; App.doRefresh();
   });
 
   await test('the Project settings are a page of the centre tabs; the palette and the screens only with the canvas (#702)', async () => {

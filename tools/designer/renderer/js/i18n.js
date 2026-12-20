@@ -119,10 +119,11 @@ const I18N = {
     // texts with values in them ("saved D:/x/project.json")
     // $1 is what the pattern took out, as it is (a name: a tag, a screen - "running" is not "実行中", nor a screen
     // "Alarm list" 「アラーム一覧」). $t1 is looked up too: a reason after "Deploy failed: " (it stayed English). $w1 is
-    // a kind of widget (alarm_banner), named as the palette names it (アラームバナー): the key began the sentence.
-    for (const [re, to] of this.PATTERNS_JA) if (re.test(s)) return s.replace(re, (...m) => to.replace(/\$([tw]?)(\d)/g, (x, tr, i) => {
+    // a kind of widget (alarm_banner), named as the palette names it (アラームバナー): the key began the sentence. $v1 is a
+    // value of a choice by its name alone (top_left: 左上). $c1 is the place a name is used in ("map": the driver's map).
+    for (const [re, to] of this.PATTERNS_JA) if (re.test(s)) return s.replace(re, (...m) => to.replace(/\$([twvc]?)(\d)/g, (x, tr, i) => {
       const c = m[Number(i)];
-      return c === undefined ? '' : tr === 't' ? this.t(c) : tr === 'w' ? this.kind(c) : c;
+      return c === undefined ? '' : tr === 't' ? this.t(c) : tr === 'w' ? this.kind(c) : tr === 'v' ? this.own(this.VALUES_JA, c, c) : tr === 'c' ? this.where(c) : c;
     }));
     if (this.collect && /[A-Za-z]{3}/.test(s) && /\s/.test(s.trim())) this.collect.add(s);   // development aid: phrases without a translation
     return text;
@@ -136,13 +137,26 @@ const I18N = {
   f(template, ...args) {
     return this.t(template).replace(/\{(\d)\}/g, (m, i) => (args[Number(i)] === undefined ? '' : String(args[Number(i)])));
   },
+  own(map, k, other) { return map && Object.prototype.hasOwnProperty.call(map, k) ? map[k] : other; },
+  // where a name is used, in a problem ("map", "data_log", "toggle"): said in the place's own words, else as a property
+  // or a kind of widget is named
+  where(c) {
+    if (this.lang !== 'ja') return c;
+    const s = String(c);
+    return this.own(this.WHERE_JA, s, typeof SCHEMA !== 'undefined' && SCHEMA.types && this.own(SCHEMA.types, s, null) ? this.kind(s) : this.label(s));
+  },
   // a value of a choice (align: center): "中央 (center)". The value itself stays visible, since
-  // it is what the project file and the documentation say.
-  value(v) {
+  // it is what the project file and the documentation say. inChoice: the choice it is a value of, when the same
+  // value means another thing there (a data log group's trigger "tag" is not a script's).
+  value(v, inChoice) {
     const s = String(v);
-    return this.lang === 'ja' && Object.prototype.hasOwnProperty.call(this.VALUES_JA, s) ? this.VALUES_JA[s] + '  (' + s + ')' : s;
+    if (this.lang !== 'ja') return s;
+    const t = this.own(this.own(this.VALUES_IN_JA, inChoice, null), s, this.own(this.VALUES_JA, s, null));
+    return t === null ? s : t + '  (' + s + ')';
   },
   VALUES_JA: {},                                    // filled by i18n_ja.js
+  VALUES_IN_JA: {},
+  WHERE_JA: {},
   collect: null,
   PATTERNS_JA: [],                                  // filled by i18n_ja.js
 };

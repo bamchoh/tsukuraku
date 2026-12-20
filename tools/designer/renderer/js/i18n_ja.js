@@ -22,7 +22,7 @@ Object.assign(I18N.TEXT_JA, {
 
   // ---- screens / tags
   'start screen': '開始画面', 'rename': '名前の変更', 'delete': '削除', 'remove': '削除', 'filter by name': '名前で絞り込み', '+ Add tag': '+ タグを追加',
-  'Screen name': '画面の名前', 'New screen name': '新しい画面の名前', 'name already used or invalid': 'その名前はすでに使われているか、使えない名前です',
+  'Screen name': '画面の名前', 'New screen name': '新しい画面の名前', 'A screen name is letters A-Z, digits, _ and - only (it is the file name)': '画面の名前に使えるのは、半角の英字・数字・_・- だけです（ファイル名になるため）', 'Another screen has this name': 'この名前の画面がもうあります', 'Type a name': '名前を入れてください', 'Use "{0}"': '「{0}」にする', 'name already used or invalid': 'その名前はすでに使われているか、使えない名前です',
   'Discard unsaved changes?': '保存していない変更を破棄しますか？',
 
   // ---- property panel
@@ -52,7 +52,7 @@ Object.assign(I18N.TEXT_JA, {
   '10.1" touch display 1024x600': '10.1 インチ タッチディスプレイ 1024x600', 'HD 1280x720': 'HD 1280x720',
   'Undo / redo (in a field too, once what is typed is taken)': '元に戻す / やり直す（入力欄でも、Enter などで確定した後なら効きます）',
   'You will be asked where to save the project: as one file (name.hmlproj, easy to carry around), or as a folder (choose "Project folder" in the dialog: project.json with screens/ and assets/ next to it).':
-    '保存先はこのあと尋ねます。1 つのファイル（名前.hmlproj。持ち運びしやすい）か、フォルダー（ダイアログで "Project folder" を選ぶ。project.json と、その隣に screens/ と assets/）を選べます。',
+    '保存先はこのあと尋ねます。1 つのファイル（名前.hmlproj。持ち運びしやすい）か、フォルダー（ダイアログの「ファイルの種類」で "Project folder (project.json)" を選ぶ。project.json と、その隣に screens/ と assets/）を選べます。',
 
   // ---- drivers
   'Simulation': 'シミュレーション', 'Modbus TCP client': 'Modbus TCP クライアント', 'Modbus RTU client (serial)': 'Modbus RTU クライアント（シリアル）',
@@ -223,9 +223,10 @@ I18N.TEXT_JA['no user is defined: nobody can log in'] = 'ユーザーが定義�
 
 // ---- several widgets, copy and paste, problems
 Object.assign(I18N.TEXT_JA, {
-  '{0} widgets selected': '{0} 個の部品を選択中', '{0} widget(s) copied': '{0} 個の部品をコピーしました', 'Align': '整列',
+  '{0} widgets selected': '{0} 個の部品を選択中', 'placed by flex ({0} of {1})': 'flex で配置（{1} 個中 {0} 番目）', '{0} widget(s) in it have a place (align / x / y) that the flex layout ignores: it places them by their order': '中の部品 {0} 個に位置（align / x / y）があります。flex のレイアウトはこれを使わず、並び順で配置します', '{0} widget(s) copied': '{0} 個の部品をコピーしました', 'Align': '整列',
   'Change the type of all of them (place, size, binds and events stay)': 'すべての種類を変える（位置、サイズ、連動、イベントはそのまま）', '(several types)': '（複数の種類）', '{0} with widgets in them stayed: only a panel holds widgets': '中に部品がある {0} 個はそのままです（部品を入れられるのはパネルだけ）', 'Bind (tags): all': '連動（タグ）: まとめて', 'the tag all of them show; empty: none': 'すべてが表示するタグ（空: なし）', 'Place and size: all': '位置と大きさ: まとめて',
   'Settings of the alarms: acknowledge, shelve, flood, the database': 'アラームの設定（確認、一時停止、多発、データベース）',
+  'More settings': '詳細設定', 'More settings ({0})': '詳細設定（{0}）',
   'Align left edges': '左端を揃える', 'Align centers horizontally': '左右の中央を揃える', 'Align right edges': '右端を揃える',
   'Align top edges': '上端を揃える', 'Align centers vertically': '上下の中央を揃える', 'Align bottom edges': '下端を揃える',
   'Space out horizontally (equal gaps)': '左右に等間隔で並べる', 'Space out vertically (equal gaps)': '上下に等間隔で並べる',
@@ -262,7 +263,7 @@ I18N.PATTERNS_JA.push(
   [/^tag "(.*)" is defined twice$/, 'タグ「$1」が 2 回定義されています'], [/^screen "(.*)" is defined twice$/, '画面「$1」が 2 つあります'],
   [/^start screen "(.*)" does not exist$/, '開始画面「$1」がありません'],
   [/^"(.*)" \((.*)\) belongs to a page of the system settings: only a person on that page changes it; open the page with the action "system"$/, '「$1」($2) はシステム設定のページのタグです。そのページで人だけが変えられます。動作「system」でページを開いてください'],
-  [/^unknown tag "(.*)" \((.*)\)$/, '未定義のタグ「$1」($2)'], [/^unknown tag "(.*)"$/, '未定義のタグ「$1」'],
+  [/^unknown tag "(.*)" \((.*)\)$/, '未定義のタグ「$1」($c2)'], [/^unknown tag "(.*)"$/, '未定義のタグ「$1」'],
   [/^unknown screen "(.*)" \(goto\)$/, '存在しない画面「$1」(goto)'], [/^unknown script "(.*)"$/, '存在しないスクリプト「$1」'],
   [/^action "(.*)" needs user management \(Users tab\)$/, '動作 "$1" にはユーザー管理が必要です（ユーザー タブ）'],
   [/^(.*): no serial port \(device\) is set$/, '$1: シリアルポートが設定されていません'],
@@ -309,7 +310,7 @@ Object.assign(I18N.TEXT_JA, {
 });
 
 // ---- screen tabs, context menu, tag uses
-Object.assign(I18N.KEYS_JA, { visible: '表示', used: '使用箇所', lua: 'Lua コード', bind: '連動', data_log: '変数ロギング', alarms: 'アラーム', items: '項目' });
+Object.assign(I18N.KEYS_JA, { visible: '表示', used: '使用箇所', lua: 'Lua コード', bind: '連動', data_log: '変数ロギング', alarms: 'アラーム', items: '項目', simulation: 'シミュレーション' });
 Object.assign(I18N.TEXT_JA, {
   'Close the tab (the screen stays in the project)': 'タブを閉じる（画面はプロジェクトに残ります）', 'Open another screen in a tab': '別の画面をタブで開く',
   'Cut': '切り取り', 'Copy': 'コピー', 'Paste': '貼り付け', 'Bring to front': '最前面へ', 'Send to back': '最背面へ', 'Select all in this panel': 'このパネル内をすべて選択', 'Add point': '頂点の追加', 'Delete point': '頂点の削除', 'Ctrl+click': 'Ctrl+クリック',
@@ -620,7 +621,7 @@ Object.assign(I18N.TEXT_JA, { 'Replace': '置換', 'Find and replace tag names a
 Object.assign(I18N.KEYS_JA, { transfers: 'データ転送', transfer_from: '転送元', tag_from: '元のタグ (from)', transfer_to: '転送先', trigger: 'きっかけ', every_ms: '周期 (ms)', out_of_range: '範囲外の値', transfer_when: '条件' });
 Object.assign(I18N.TEXT_JA, { 'Transfers': 'データ転送', '(on change)': '(変化したとき)', '(not written)': '(書かない)', 'values copied from one tag to another': 'タグの値を別のタグに写す',
   'the tag the value is taken from': '値を取るタグ', 'the tag the value is written to': '値を書くタグ',
-  'Vertical bar': '縦バー',
+  'Vertical bar': '縦バー', 'Numeric input': '数値入力',
   'on change: when the source changes. cyclic: also every period (sets the destination right again when it was changed elsewhere)': '変化したとき: 転送元が変わったとき。cyclic: 周期ごとにも書く（転送先がほかで書き換えられても元に戻す）',
   'cyclic: the period in ms': 'cyclic のときの周期 ms', 'the value is multiplied by this': '値にこれを掛ける', '... and this is added': '…さらにこれを足す',
   'a value outside the limits of the destination tag: not written, or the nearest limit is written (clamp)': '転送先のタグの上下限を外れた値: 書かない、または近いほうの限界値を書く（clamp）',
@@ -665,7 +666,7 @@ I18N.PATTERNS_JA.push(
 Object.assign(I18N.KEYS_JA, { popup: 'ポップアップとして使う', dim: '下の画面を暗くする' });
 Object.assign(I18N.ACTIONS_JA, { popup: 'ポップアップを開く', close: 'ポップアップを閉じる' });
 Object.assign(I18N.TEXT_JA, {
-  'Popup': 'ポップアップ', '(the top one)': '(いちばん上のもの)', 'popup without a screen': '開く画面が指定されていないポップアップ',
+  'Popup': 'ポップアップ', '(the top one)': '(いちばん上のもの)', 'popup without a screen': '開く画面が指定されていないポップアップ', 'goto without a screen': '移動先の画面が選ばれていません',
   'shown over the current screen by the action "popup" (closed by "close", "back" or a screen change), never as a screen of its own':
     '動作「ポップアップを開く」で今の画面の上に表示します（「閉じる」「戻る」、画面の切り替えで閉じます）。画面としては表示しません',
   'darken the screen below (it cannot be touched either way)': '下の画面を暗くする（どちらでも下の画面には触れません）',
@@ -709,6 +710,11 @@ Object.assign(I18N.ACTIONS_JA, { language: '表示言語を切り替える' });
 Object.assign(I18N.TEXT_JA, {
   'Texts': '多言語テキスト', 'Font': 'フォント', 'Preview in': 'プレビューの言語', '+ Add text': '+ テキストを追加', 'No texts yet.': 'テキストはまだありません。',
   'Texts in several languages (Ctrl+8)': '多言語テキスト (Ctrl+8)',
+  'filter by id or text': 'ID か文言で絞り込み', 'Show where this text is used': 'このテキストの使用箇所を表示',
+  'This text is not used anywhere': 'このテキストはどこでも使われていません', 'Text "{0}" is used here ({1})': 'テキスト「{0}」の使用箇所 ({1})',
+  'Texts: {0}': 'テキスト: {0}',
+  'The language the canvas shows the texts (@id) in. The device starts in the start language of the project (Texts tab)':
+    'キャンバスでテキスト（@ID）を表示する言語。装置はプロジェクトの開始時の言語で起動します（多言語テキストのタブ）',
   'when a bound tag is written: release (default) - the value the finger lets go at, once; change - every value on the way while it is dragged (the PLC gets values nobody chose). Keys and an encoder write each step': 'つないだタグに書くとき: release（既定）は、指を離した位置の値を 1 回だけ書く。change は、動かしている途中の値も全部書く（PLC に、誰も選んでいない値が届く）。キーやエンコーダーでは 1 段ごとに書く', 'Project settings: display, theme, fonts, start screen, remote display ... (Ctrl+9)': 'プロジェクトの設定: 画面の大きさ、テーマ、フォント、開始画面、遠隔表示など (Ctrl+9)', 'Text id (letters, digits, _ . -)': 'テキストの ID（英数字と _ . -）',
   'Write "@id" as the text of a widget (text, placeholder, options, labels) or as an alarm message: the device shows the text in its language. The language is the tag sys.lang; switch it with the action "language" (or a widget bound to sys.lang). Japanese, Chinese ... need a font that has them: Project tab > Font.':
     '部品のテキスト（text、placeholder、options、labels）やアラームのメッセージに「@ID」と書くと、装置はその言語のテキストを表示します。言語はタグ sys.lang で、動作「表示言語を切り替える」（または sys.lang に連動した部品）で切り替えます。日本語や中国語などには、その文字があるフォントが必要です（プロジェクト タブ > フォント）。',
@@ -835,6 +841,11 @@ Object.assign(I18N.TEXT_JA, {
 });
 I18N.PATTERNS_JA.push([/^Letters that the built-in font does not have are used \((.*)\): they are shown as empty boxes\. Project tab > Font > "Add the font for European languages"$/,
   '組み込みのフォントに無い文字が使われています（$1）。空の四角で表示されます。プロジェクト タブ > フォント >「欧州の言語のフォントを入れる」']);
+// a flex child that does not fit in its panel (round 6 M12)
+I18N.PATTERNS_JA.push([/^"flex": "(.*)": the children need (\d+) px, the panel has (-?\d+) inside - they do not fit in the panel: the ones that stick out are cut off and cannot be reached - use "(\w+)" or make the panel larger$/,
+  '"flex": "$1": 中の部品に $2 px 要りますが、パネルの内側は $3 px しかありません。はみ出した部品は切れて見えず、触ることもできません。"$4" にするか、パネルを大きくしてください']);
+I18N.PATTERNS_JA.push([/^"flex": "(.*)": the children need (\d+) px, the panel has (-?\d+) inside - they do not fit in the panel: the ones that stick out are cut off, and the panel scrolls, which is easy to miss - use "(\w+)", make the panel larger, or "scrollable": true if it is meant to scroll$/,
+  '"flex": "$1": 中の部品に $2 px 要りますが、パネルの内側は $3 px しかありません。はみ出した部品は切れて見えます。パネルをスクロールすれば出てきますが、気づきにくい作りです。"$4" にするか、パネルを大きくしてください。スクロールさせるつもりなら "scrollable": true にしてください']);
 I18N.PATTERNS_JA.push([/^reaches outside the screen \((.*)\): the device cuts it off and the screen scrolls$/, '画面の外にはみ出しています（$1）: 装置では切れて見えず、画面がスクロールします']);
 I18N.PATTERNS_JA.push([/^Japanese or Chinese text is used \((.*)\), but the project has no font for it: it is shown as empty boxes\. Project tab > Font$/,
   '日本語の文字が使われていますが、プロジェクトにフォントがありません（□ で表示されます）。プロジェクト タブ > フォント']);
@@ -868,6 +879,7 @@ Object.assign(I18N.KEYS_JA, { fit: '大きさの合わせ方', bg_image: '背景
 Object.assign(I18N.VALUES_JA, { contain: '全体が入るように', stretch: '引き伸ばす', tile: '敷き詰める' });
 Object.assign(I18N.TEXT_JA, {
   '(its own size)': '（元の大きさ）',
+  'uint16 (default)': 'uint16（既定）',
   'how the picture fills w / h: contain (whole picture, proportions kept), stretch, tile (repeated), center. PNG only: a JPEG / BMP is shown in its own size': '画像を w / h にどう合わせるか: contain（比率を保って全体が入る）、stretch（引き伸ばす）、tile（敷き詰める）、center（中央に元の大きさで）。PNG だけ（JPEG / BMP は元の大きさで表示されます）',
   'choose an image: PNG, JPEG, BMP or GIF (copied into the project)': '画像を選ぶ: PNG、JPEG、BMP、GIF（プロジェクトにコピーされます）',
 });
@@ -925,6 +937,8 @@ Object.assign(I18N.TEXT_JA, {
 I18N.PATTERNS_JA.push(
   [/^(.*): map row (\d+): no tag \(the row is skipped\)$/, '$1: 割り付けの $2 行目: タグがありません（この行は読み飛ばされます）'],
   [/^(.*): map row (\d+): no address \(the row is skipped\)$/, '$1: 割り付けの $2 行目: アドレスがありません（この行は読み飛ばされます）'],
+  [/^(.*): map row (\d+): tag "(.*)" is float, the register is read as a 16-bit integer \((.*)\): a real number of the PLC needs "dtype": "float" \(two registers\); a value in tenths needs a "scale"$/,
+   '$1: 割り付けの $2 行目: タグ「$3」は float ですが、レジスタは 16 ビットの整数として読まれます（$4）。PLC の実数なら "dtype": "float"（2 レジスタ）に、0.1 単位の値なら "scale" を指定してください'],
   [/^alarm (\d+) has no name \(the runtime skips it\)$/, 'アラーム $1 に名前がありません（ランタイムは読み飛ばします）'],
   [/^data log group (\d+) has no name \(the runtime skips it\)$/, '変数ロギングのグループ $1 に名前がありません（ランタイムは読み飛ばします）'],
 );
@@ -968,7 +982,13 @@ Object.assign(I18N.TEXT_JA, {
   'trend: choose a data log group (group), or enter the tags and press "New log group for these tags": it records the tags the trend shows': 'トレンド: ロギンググループ（group）を選ぶか、タグを入れて「このタグのロギンググループを作る」を押してください。トレンドに出すタグを記録するものです',
   'bar_chart: choose a data log group (group), or enter the tag and press "New log group for these tags": it records the tag the chart shows': '棒グラフ: ロギンググループ（group）を選ぶか、タグを入れて「このタグのロギンググループを作る」を押してください。グラフに出すタグを記録するものです',
   'Add tag "{0}"': 'タグ「{0}」を追加',
-  'Tag "{0}" was added ({1}). Connect it to a device in the Tags tab': 'タグ「{0}」を追加しました（{1}）。機器とのつなぎ方は「タグ」タブで設定します',
+  'Tag "{0}" was added ({1}). To connect it to a device, map it in the Drivers tab': 'タグ「{0}」を追加しました（{1}）。機器への割り付けは「ドライバー」タブで行います',
+  'Tag "{0}" was added ({1}), connected by this row': 'タグ「{0}」を追加しました（{1}）。この行で機器に割り付け済みです',
+  'Use "{0}"': '「{0}」に直す',
+  '"{0}" was changed to the tag "{1}" (Undo puts it back)': '「{0}」をタグ「{1}」に直しました（元に戻すで戻せます）',
+  'Nothing was changed: the project changed since': '変更していません: その後にプロジェクトが変わっています',
+  'Make write_ranges from the map': '「書き込みを許す範囲」を割り付けから作る',
+  'write_ranges is now {0}. Add a range in the Drivers tab when the HMI writes more': '書き込みを許す範囲を {0} にしました。ほかにも書き込むときは「ドライバー」タブで範囲を足してください',
 });
 Object.assign(I18N.TEXT_JA, {
   'no data log group "{0}"': 'ロギンググループ「{0}」がありません',
@@ -1011,6 +1031,8 @@ I18N.PATTERNS_JA.push(
   [/^schedule (.*): unknown script "(.*)"$/, 'スケジュール $1: スクリプト「$2」がありません'],
   [/^schedule (.*): (goto|popup) without a screen$/, 'スケジュール $1: $2 に画面が選ばれていません'],
   [/^schedule (.*): (set|toggle|inc|dec) without a tag$/, 'スケジュール $1: $2 にタグが選ばれていません'],
+  [/^(on_\w+) \((set|toggle|inc|dec)\): no tag$/, '$1 ($2): 書き込むタグが選ばれていません'],
+  [/^scanner: on_scan \((set|toggle|inc|dec)\): no tag$/, 'スキャナー: on_scan ($1): 書き込むタグが選ばれていません'],
   [/^upload (.*): not an upload$/, 'アップロード $1 はアップロードの形になっていません'],
   [/^upload (.*): the name: letters, digits, _ and - \(32 at most\)$/, 'アップロード $1: 名前は英数字と _ と -（32 文字まで）'],
   [/^upload (.*): the name is used twice$/, 'アップロード $1: 名前が 2 回使われています'],
@@ -1525,7 +1547,7 @@ I18N.PATTERNS_JA.push(
   [/^(.*): access (.*) is not ro, rw or wo \(it is taken as ro: the value is not written\)$/, '$1: access $2 は ro、rw、wo のどれでもありません（ro として扱います: 値は書き込まれません）'],
   [/^(.*): access "(.*)": write it in small letters \("(.*)"\)$/, '$1: access「$2」: 小文字で書いてください（"$3"）'],
   [/^system_access: hold "(.*)" is not top_left, top_right, bottom_left, bottom_right or none \(it is taken as none: no corner opens the system settings\)$/, 'system_access: hold「$1」は top_left、top_right、bottom_left、bottom_right、none のどれでもありません（none として扱います: どの角もシステム設定を開きません）'],
-  [/^the project talks to a PLC and has no users: without users anybody who holds the (.*) corner for (.*) s opens the system settings \(the driver's settings, Deploy, Storage \.\.\.\) - add users where that matters \(Users tab\)$/, 'このプロジェクトは PLC とつながっていて、ユーザーがありません: ユーザーがないと、$1 の角を $2 秒押さえた人は誰でもシステム設定（ドライバーの設定、配置、保存領域 …）を開けます - 必要な現場ではユーザーを追加してください（ユーザー タブ）'],
+  [/^the project talks to a PLC and has no users: without users anybody who holds the (.*) corner for (.*) s opens the system settings \(the driver's settings, Deploy, Storage \.\.\.\) - add users where that matters \(Users tab\)$/, 'このプロジェクトは PLC とつながっていて、ユーザーがありません: ユーザーがないと、$v1の角を $2 秒押さえた人は誰でもシステム設定（ドライバーの設定、配置、保存領域 …）を開けます - 必要な現場ではユーザーを追加してください（ユーザー タブ）'],
   [/^the project talks to a PLC and has no users: without users anybody who presses a button with \{ "action": "system" \} opens the system settings \(the driver's settings, Deploy, Storage \.\.\.\) - add users where that matters \(Users tab\)$/, 'このプロジェクトは PLC とつながっていて、ユーザーがありません: ユーザーがないと、{ "action": "system" } のボタンを押した人は誰でもシステム設定（ドライバーの設定、配置、保存領域 …）を開けます - 必要な現場ではユーザーを追加してください（ユーザー タブ）'],
   [/^call: (.*) is an internal function: a project cannot use it$/, 'call: $1 は内部用の関数です: プロジェクトからは使えません'],
   [/^call: (.*) is the same as the action (.*): use the action$/, 'call: $1 は動作 $2 と同じです: その動作を使ってください'],
@@ -1638,6 +1660,8 @@ Object.assign(I18N.TEXT_JA, {
   'A pivot is pixels or a percent (50%): left as it was': '回転軸は px の数字か 50% のような割合です。元のままにしました',
   'pivot_x / pivot_y: the widget neither turns nor grows (no rotation or zoom of an image, no rotation or zoom of "animate"): the pivot does nothing':
     'pivot_x / pivot_y: この部品は回転も拡大もしません（画像の回転と拡大率も、アニメーションの回転と拡大もありません）。回転軸は効きません',
+  'a keyboard on a screen with no field to type into (a text field, a data display with "input": true, a password field): it is never used':
+    'この画面には文字を入力する欄（テキスト入力欄、"input": true のデータ表示、パスワード欄）がありません。キーボードは使われません',
 });
 I18N.PATTERNS_JA.push(
   [/^(pivot_[xy]): a number \(px\) or a percent \("50%"\) - the centre is used$/, '$1: px の数字か、"50%" のような割合を書きます（今は中心が使われます）'],
@@ -1744,3 +1768,23 @@ Object.assign(I18N.TEXT_JA, { 'Open the driver': 'ドライバーを開く', 'co
 Object.assign(I18N.TEXT_JA, { 'the most registers one read asks for (1 = one item a request, as before). More: items whose addresses touch are read together (a gap is never read) - fewer requests, faster with many items. A unit that refuses or does not answer a longer request is read item by item again (said in the system log)':
   '1 回の読み出しで求めるレジスタ数の上限（1 = これまでどおり 1 行に 1 要求）。2 以上: アドレスが続く行をまとめて読む（間のあいたアドレスは読まない）。要求が減り、行が多いときに速くなる。長い要求を断る・答えないユニットは 1 行ずつに戻る（システムログに出る）' });
 Object.assign(I18N.KEYS_JA, { read_max: 'まとめ読みの上限' });
+Object.assign(I18N.TEXT_JA, {
+  'Part of the template "{0}": double-click to open it': 'テンプレート「{0}」の部品です。ダブルクリックで開きます',
+  'Open the template "{0}"': 'テンプレート「{0}」を開く',
+  'double-click': 'ダブルクリック' });
+Object.assign(I18N.TEXT_JA, { 'The {1} text of "@{0}" (the other languages stay). To change the id itself: the "text" field of the property panel': '「@{0}」の {1} の文字を編集します（ほかの言語はそのまま）。ID そのものを変えるときは、プロパティの「テキスト」欄で変えます',
+  'Text "{0}" in {1} - the Texts page has every language': '多言語テキスト「{0}」の {1}。すべての言語は「多言語テキスト」で編集します', '{0}: no text yet': '{0}: まだありません' });
+
+// where a tag is used, in "unknown tag "x" (map)" (I18N.where; else the property's or the widget's name)
+Object.assign(I18N.WHERE_JA, {
+  set: '値を書き込むアクション', toggle: 'オン・オフを反転するアクション', inc: '増やすアクション', dec: '減らすアクション', 'popup set': 'ポップアップを開く前に書き込む値',
+  trend: 'トレンド', bar_chart: '棒グラフ', xy_chart: 'XY グラフ', table: '表', filter: '絞り込みのタグ', series: '系列',
+  transfer: 'データ転送', schedule: 'スケジュール', scanner: 'バーコード / カードリーダー', equipment: '設備', simulation: 'シミュレーション',
+  map: 'ドライバーの割り付け', publish: 'ドライバーの送信', subscribe: 'ドライバーの受信', items: '項目', when: '条件',
+  trigger: 'スクリプトのきっかけ', data_log: '変数ロギングのグループ', alarms: 'アラーム',
+});
+// a data log group's trigger: "tag" is trigger_tag turning on (src/data_log.cpp TagEdge), not a change of a tag (a script's "tag")
+I18N.VALUES_IN_JA['data_log.trigger'] = { interval: '一定の周期', change: 'グループのタグが変化したとき', tag: 'トリガータグがオンになったとき', manual: '要求されたときだけ' };
+// how a simulated value moves ("square" is not a line cap's)
+I18N.VALUES_IN_JA['simulation.mode'] = { sine: '正弦波', triangle: '三角波', ramp: 'のこぎり波', square: '方形波', random: 'ランダム', counter: 'カウンター', cycle: '値を順に', follow: '追従' };
+Object.assign(I18N.TEXT_JA, { '(none yet)': '（まだありません）' });

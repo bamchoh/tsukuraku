@@ -8,7 +8,12 @@ const Props = {
 
   // ---- generic editors ---------------------------------------------------
   // fk = focus key, used by App.refresh() to restore the focus after a rebuild
-  setVal(obj, k, v) { M.mutate(() => { if (v === undefined || v === '' || v === null) delete obj[k]; else obj[k] = v; }); },
+  setVal(obj, k, v) {
+    // (flex switched on: the children's align / x / y stay in the file but the layout places them by order - say so)
+    const ign = k === 'flex' && v && !obj.flex ? M.flexIgnores(obj) : 0;
+    M.mutate(() => { if (v === undefined || v === '' || v === null) delete obj[k]; else obj[k] = v; });
+    if (ign) App.toast(I18N.f('{0} widget(s) in it have a place (align / x / y) that the flex layout ignores: it places them by their order', ign), 5000);
+  },
 
   // Editing shows on the canvas while typing or dragging in a colour picker, not only when
   // the field is left. The property panel itself is not rebuilt meanwhile (the field would
@@ -67,9 +72,11 @@ const Props = {
       }
       case 'select': {
         const o = f.o || [];
-        // (f.conv: the value as the file keeps it - one change handler, so one undo step)
+        // (f.conv: the value as the file keeps it - one change handler, so one undo step. f.vin: the choice its values are
+        // named in, when a value means another thing there. f.empty: what no value means - a value of the choice, or a text)
         const s = U.el('select', Object.assign(attrs, { onchange: e => this.setVal(obj, k, f.conv ? f.conv(e.target.value) : e.target.value) }));
-        for (const opt of o) s.append(U.el('option', { value: opt, selected: String(v === undefined ? '' : v) === String(opt) }, opt === '' ? I18N.t(f.empty || '(default)') : I18N.value(opt)));
+        const none = f.empty && I18N.value(f.empty, f.vin) !== String(f.empty) ? I18N.value(f.empty, f.vin) : I18N.t(f.empty || '(default)');
+        for (const opt of o) s.append(U.el('option', { value: opt, selected: String(v === undefined ? '' : v) === String(opt) }, opt === '' ? none : I18N.value(opt, f.vin)));
         if (v !== undefined && !o.map(String).includes(String(v))) s.append(U.el('option', { value: v, selected: true }, v));
         return s;
       }
@@ -99,7 +106,7 @@ const Props = {
         return s;
       }
       case 'tag': return this.withAddTag(U.el('input', Object.assign(attrs, { type: 'text', list: 'dl-tags', value: v === undefined ? '' : v, placeholder: 'tag',
-        onchange: e => this.setVal(obj, k, e.target.value.trim()) })), v);
+        onchange: e => this.setVal(obj, k, e.target.value.trim()) })), v, f.mapRow, /^w:/.test(String(fk)));
       case 'size': {
         // a width or a height: pixels (not below 0), "50%", "content" or "full"; anything else is not taken
         const size = s => (s === '' ? '' : /^\d+(\.\d+)?$/.test(s) ? Number(s) : /^(\d+(\.\d+)?%|content|full)$/.test(s) ? s : undefined);
@@ -173,9 +180,16 @@ const Props = {
       case 'tagvalues': return this.tagValuesEditor(obj, k, fk + '.' + k);
       case 'json': return U.el('textarea', Object.assign(attrs, { rows: 4, value: v === undefined ? '' : JSON.stringify(v),
         onchange: e => { try { this.setVal(obj, k, e.target.value.trim() === '' ? undefined : U.parseJson(e.target.value)); } catch (err) { App.toast('JSON: ' + err.message); } } }));
-      default: if (f.list) attrs.list = f.list;   // (suggestions: the functions of a call ...)
-        return U.el('input', Object.assign(attrs, { type: 'text', value: v === undefined ? '' : v, placeholder: f.placeholder ? I18N.t(f.placeholder) : attrs.placeholder,
-        oninput: e => this.live(st, obj, k, e.target.value), onchange: e => this.commit(st, obj, k, f.forTag !== undefined ? M.valueForTag(f.forTag, e.target.value) : e.target.value) }));
+      default: {
+        if (f.list) attrs.list = f.list;   // (suggestions: the functions of a call ...)
+        const inp = U.el('input', Object.assign(attrs, { type: 'text', value: v === undefined ? '' : v, placeholder: f.placeholder ? I18N.t(f.placeholder) : attrs.placeholder,
+          oninput: e => this.live(st, obj, k, e.target.value), onchange: e => this.commit(st, obj, k, f.forTag !== undefined ? M.valueForTag(f.forTag, e.target.value) : e.target.value) }));
+        // a text "@id" of the texts table: what it shows in the canvas's language, under the field (the field is the id)
+        const link = k === 'text' && M.linkedText(v);
+        if (!link) return inp;
+        return U.el('span', { class: 'text-id' }, inp, U.el('span', { class: 'dim', title: I18N.f('Text "{0}" in {1} - the Texts page has every language', link.id, link.lang) },
+          link.value ? link.lang + ': ' + link.value : I18N.f('{0}: no text yet', link.lang)));
+      }
     }
   },
 
@@ -364,15 +378,27 @@ const Props = {
     if (dropped.length) App.toast(I18N.f('The new type has no: {0} (taken out; Undo puts it back)', dropped.join(', ')), 5000);
   },
   // A tag field with a name the project has no tag of: "+" beside it makes the tag, of the type its uses ask for (as the
-  // problems list does). It could be made only from the problems list or the Tags tab.
-  withAddTag(input, name) {
+  // problems list does) - or, in a row of a driver's map (mapRow: { driver, row }), of the type the row says; that row
+  // already connects it (round 6 M7: it was int, and the toast sent the user to the Tags tab, over the row).
+  // uses (a field of a widget): a tag of the list gets a button with the number of places that use it, which lists them
+  // (as in the Tags tab; there was no way from a widget to where else its tag is used)
+  withAddTag(input, name, mapRow, uses) {
     const n = typeof name === 'string' ? name.trim() : '';
-    if (!n || /^sys\./.test(n) || M.tagNames().includes(n)) return input;
-    const add = U.el('button', { class: 'mini', title: I18N.f('Add tag "{0}"', n), onclick: () => {
-      const pr = M.problems().find(p => p.addTag && p.addTag.name === n);
-      const type = pr ? pr.addTag.type : 'int';
+    if (!n || /^sys\./.test(n)) return input;
+    if (M.tagNames().includes(n)) {
+      if (!uses) return input;
+      // (counted once for a drawing of the page, not once per field: forgotten when the drawing is done)
+      if (!this.usesNow) { this.usesNow = M.tagUses(); setTimeout(() => { this.usesNow = null; }, 0); }
+      const here = this.usesNow.get(n);
+      if (!here) return input;
+      return U.el('span', { class: 'inline tag-add' }, input,
+        U.el('button', { class: 'mini tag-uses', title: 'Show where this tag is used', onclick: () => App.usesDialog(n) }, String(here.length)));
+    }
+    const add = U.el('button', { class: 'mini', title: I18N.f('Add tag "{0}"', n), onclick: e => {
+      const type = M.newTagType(n, mapRow), at = e.currentTarget.getBoundingClientRect();
       M.addNamedTag(n, type);
-      App.toast(I18N.f('Tag "{0}" was added ({1}). Connect it to a device in the Tags tab', n, type), 4000);
+      if (mapRow) App.toast(I18N.f('Tag "{0}" was added ({1}), connected by this row', n, type), 4000, at);
+      else App.toast(I18N.f('Tag "{0}" was added ({1}). To connect it to a device, map it in the Drivers tab', n, type), 4000);
     } }, '+');
     return U.el('span', { class: 'inline tag-add' }, input, add);
   },
@@ -714,7 +740,7 @@ const Props = {
       const kind = kindSelect(e.kind, k => { e.kind = k; commit(); });
       const tag = U.el('input', { type: 'text', list: 'dl-tags', value: cfg.tag || '', placeholder: 'tag', dataset: { fk: bfk + '.tag' }, onchange: ev => { cfg.tag = ev.target.value.trim(); commit(); } });
       const del = U.el('button', { class: 'mini danger', onclick: () => { entries.splice(i, 1); commit(); } }, '×');
-      const head = U.el('div', { class: 'row bind-head' }, kind, this.withAddTag(tag, cfg.tag), del);
+      const head = U.el('div', { class: 'row bind-head' }, kind, this.withAddTag(tag, cfg.tag, null, true), del);
       const opt = (label, input) => U.el('div', { class: 'row sub' }, U.el('label', { title: label }, I18N.label(label)), input);
       const txt = (k, ph) => U.el('input', { type: 'text', value: cfg[k] === undefined ? '' : cfg[k], placeholder: ph || '', dataset: { fk: bfk + '.' + k },
         onchange: ev => { const s = ev.target.value; if (s === '') delete cfg[k]; else cfg[k] = s; commit(); } });

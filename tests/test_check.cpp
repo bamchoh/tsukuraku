@@ -399,6 +399,37 @@ TEST_CASE("check: values read from the PLC are not simulated or written by a scr
     CHECK(has(lines, "map[3]: tag \"hum\" is int, \"scale\" / \"offset\" make a fraction"));
 }
 
+TEST_CASE("check: a float tag on a Modbus register read as a 16-bit integer is advised (round 6 H3)")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json" ],
+      "tags": [ { "name": "level", "type": "float" }, { "name": "sp", "type": "float" }, { "name": "real", "type": "float" },
+                { "name": "tenths", "type": "float" }, { "name": "plain" }, { "name": "count", "type": "int" }, { "name": "run", "type": "float" },
+                { "name": "run2", "type": "float" }, { "name": "run3", "type": "float" }, { "name": "odd", "type": "float" } ],
+      "drivers": [ { "type": "modbus_tcp", "host": "10.0.0.1", "write_ranges": ["holding:0-99", "coil:0-9"], "map": [
+          { "tag": "level", "addr": 0 }, { "tag": "sp", "addr": 2, "dtype": "int16" }, { "tag": "real", "addr": 4, "dtype": "float" },
+          { "tag": "tenths", "addr": 6, "scale": 0.1 }, { "tag": "plain", "addr": 7 }, { "tag": "count", "addr": 8 },
+          { "tag": "run", "area": "coil", "addr": 0 }, { "tag": "run2", "area": "DI", "addr": 1 }, { "tag": "run3", "area": "Coil", "addr": 2 },
+          { "tag": "odd", "addr": 9, "dtype": 16 } ] } ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [] })json");
+    // advice, not a problem: the register may hold a whole number on purpose
+    std::vector<CheckProblem> advice;
+    CHECK_FALSE(has(p.check(), "is float, the register"));
+    check_project((p.dir / "project.json").generic_string(), nullptr, nullptr, &advice);
+    std::vector<std::string> lines;
+    for(const CheckProblem& x : advice) lines.push_back(x.line());
+    CHECK(has(lines, "map[0]: tag \"level\" is float, the register is read as a 16-bit integer (no \"dtype\": uint16)"));
+    CHECK(has(lines, "map[1]: tag \"sp\" is float, the register is read as a 16-bit integer (\"dtype\": int16)"));
+    CHECK_FALSE(has(lines, "tag \"real\" is float"));          // a real number
+    CHECK_FALSE(has(lines, "tag \"tenths\" is float"));        // a scale: the PLC holds tenths
+    CHECK_FALSE(has(lines, "tag \"plain\" is float"));         // float only by default: an old project is not flooded
+    CHECK_FALSE(has(lines, "tag \"count\" is"));
+    CHECK_FALSE(has(lines, "tag \"run\" is float, the register"));   // (a coil: said otherwise)
+    CHECK_FALSE(has(lines, "tag \"run2\" is float, the register")); // (DI, Coil: bits, as the driver reads the area)
+    CHECK_FALSE(has(lines, "tag \"run3\" is float, the register"));
+    CHECK(has(lines, "map[9]: tag \"odd\" is float, the register is read as a 16-bit integer (no \"dtype\": uint16)"));   // (a dtype not a text: uint16)
+}
+
 TEST_CASE("check: MQTT JSON messages: pointers, tags, topics")
 {
     Proj p;
@@ -1660,7 +1691,7 @@ TEST_CASE("check: an alarm value written as a text for a bool / number tag - \"x
 TEST_CASE("check: advice - the sound off from the start (#719); a pressed widget under the corner sign of the runtime (#722)")
 {
     Proj p;
-    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json", "screens/b.json", "screens/c.json", "screens/d.json" ], "display": { "width": 480, "height": 320 },
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json", "screens/b.json", "screens/c.json", "screens/d.json", "screens/e.json" ], "display": { "width": 480, "height": 320 },
       "tags": [ { "name": "t" } ], "sound": { "mute": true },
       "drivers": [ { "type": "modbus_tcp", "host": "10.0.0.2", "map": [ { "tag": "t", "area": "holding", "addr": 1 } ] } ] })json");
     p.write("screens/a.json", R"json({ "name": "a", "children": [
@@ -1676,6 +1707,9 @@ TEST_CASE("check: advice - the sound off from the start (#719); a pressed widget
         { "type": "button", "x": 400, "y": 0, "w": 80, "h": 40, "on_click": { "action": "goto", "screen": "a" } } ] })json");
     p.write("screens/d.json", R"json({ "name": "d", "template": "c", "children": [
         { "type": "button", "x": 400, "y": 0, "w": 80, "h": 40, "on_click": { "action": "goto", "screen": "a" } } ] })json");
+    // ... and two templates down: c draws on e too (#969)
+    p.write("screens/e.json", R"json({ "name": "e", "template": "d", "children": [
+        { "type": "button", "x": 400, "y": 0, "w": 80, "h": 40, "on_click": { "action": "goto", "screen": "a" } } ] })json");
     std::vector<CheckProblem> advice;
     check_project((p.dir / "project.json").generic_string(), nullptr, nullptr, &advice);
     std::vector<std::string> a;
@@ -1689,6 +1723,7 @@ TEST_CASE("check: advice - the sound off from the start (#719); a pressed widget
     CHECK(has(a, "px away from the top right corner, or give the sign a place on the screen (a \"comm_badge\" widget)"));
     CHECK_FALSE(has(a, "screens/c.json: children[1]"));
     CHECK_FALSE(has(a, "screens/d.json: children[0]"));
+    CHECK_FALSE(has(a, "screens/e.json: children[0]"));
 }
 
 TEST_CASE("check: \"local_port\" of SLMP / FINS - for UDP only; SLMP with it needs 4E (#715)")
