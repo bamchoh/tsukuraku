@@ -926,6 +926,35 @@ test('M selection: Ctrl+click adds and removes widgets of one parent', () => {
   M.st.sel = []; deq(M.selection(), []);                         // the screen itself is not part of it
 });
 
+test('a click on what is inside a button (an icon, a label) takes the button first, as a group; a second click the one inside', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.screen().children = [
+    { type: 'panel', x: 0, y: 0, w: 400, h: 200, children: [
+      { type: 'button', x: 20, y: 20, w: 200, h: 50, children: [{ type: 'image', src: 'a.png' }, { type: 'label', text: 'Manual operation' }] } ] },
+    { type: 'button', x: 500, y: 20, w: 100, h: 40, text: 'Start' },
+  ];
+  M.st.sel = []; M.st.more = [];
+  deq(M.clickTarget([0, 0, 1]), [0, 0]);                       // nothing selected: the button
+  M.st.sel = [0];
+  deq(M.clickTarget([0, 0, 1]), [0, 0]);                       // its panel selected: still the button
+  M.st.sel = [0, 0];
+  deq(M.clickTarget([0, 0, 1]), [0, 0, 1]);                    // the button selected: the label in it
+  M.st.sel = [0, 0, 0];
+  deq(M.clickTarget([0, 0, 1]), [0, 0, 1]);                    // a sibling in it selected: the label
+  M.st.sel = [];
+  deq(M.clickTarget([1]), [1]);                                // a button with only its own text: itself
+  assert.ok(M.clickHolder(M.get([0, 0])) && !M.clickHolder(M.get([1])) && !M.clickHolder(M.get([0])));
+  // a group round it: the group first, then the button, then the label
+  M.screen().children[0].designer = { group: true };
+  deq(M.clickTarget([0, 0, 1]), [0]);
+  M.st.sel = [0];
+  deq(M.clickTarget([0, 0, 1]), [0, 0]);
+  // Ctrl / Shift: the button selected among others is the one meant (taken out again)
+  M.st.sel = [0, 0]; M.st.more = [];
+  deq(M.clickTarget([0, 0, 1], true), [0, 0]);
+});
+
 test('M arrange: align, distribute, same size - one undo step', () => {
   const { M } = threeButtons();
   const sels = [[0], [1], [2]];
