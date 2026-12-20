@@ -362,7 +362,8 @@ void check_driver_maps(Checker& c, const json& root, std::map<std::string, FromD
                 if(type.rfind("modbus", 0) == 0 && c.float_said.count(tag)) {
                     const std::string area = jstr(row, "area", "holding");
                     const bool word16 = dtype.empty() || iequals(dtype, "uint16") || iequals(dtype, "u16") || iequals(dtype, "int16") || iequals(dtype, "s16");
-                    if(area != "coil" && area != "discrete" && word16 && jnum(row, "scale", 1) == 1 && jnum(row, "offset", 0) == 0)
+                    const bool bit = iequals(area, "coil") || iequals(area, "discrete") || iequals(area, "di");   // (as the driver reads it)
+                    if(!bit && word16 && jnum(row, "scale", 1) == 1 && jnum(row, "offset", 0) == 0)
                         c.advise(w, "tag \"" + tag + "\" is float, the register is read as a 16-bit integer (" + (dtype.empty() ? std::string("no \"dtype\": uint16") : "\"dtype\": " + dtype)
                                     + "): a real number of the PLC needs \"dtype\": \"float\" (two registers); a value in tenths needs a \"scale\"");
                 }
