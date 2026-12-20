@@ -1011,6 +1011,8 @@ I18N.PATTERNS_JA.push(
   [/^schedule (.*): unknown script "(.*)"$/, 'スケジュール $1: スクリプト「$2」がありません'],
   [/^schedule (.*): (goto|popup) without a screen$/, 'スケジュール $1: $2 に画面が選ばれていません'],
   [/^schedule (.*): (set|toggle|inc|dec) without a tag$/, 'スケジュール $1: $2 にタグが選ばれていません'],
+  [/^(on_\w+) \((set|toggle|inc|dec)\): no tag$/, '$1 ($2): 書き込むタグが選ばれていません'],
+  [/^scanner: on_scan \((set|toggle|inc|dec)\): no tag$/, 'スキャナー: on_scan ($1): 書き込むタグが選ばれていません'],
   [/^upload (.*): not an upload$/, 'アップロード $1 はアップロードの形になっていません'],
   [/^upload (.*): the name: letters, digits, _ and - \(32 at most\)$/, 'アップロード $1: 名前は英数字と _ と -（32 文字まで）'],
   [/^upload (.*): the name is used twice$/, 'アップロード $1: 名前が 2 回使われています'],
@@ -1746,3 +1748,5 @@ Object.assign(I18N.TEXT_JA, {
   'Part of the template "{0}": double-click to open it': 'テンプレート「{0}」の部品です。ダブルクリックで開きます',
   'Open the template "{0}"': 'テンプレート「{0}」を開く',
   'double-click': 'ダブルクリック' });
+Object.assign(I18N.TEXT_JA, { 'The {1} text of "@{0}" (the other languages stay). To change the id itself: the "text" field of the property panel': '「@{0}」の {1} の文字を編集します（ほかの言語はそのまま）。ID そのものを変えるときは、プロパティの「テキスト」欄で変えます',
+  'Text "{0}" in {1} - the Texts page has every language': '多言語テキスト「{0}」の {1}。すべての言語は「多言語テキスト」で編集します', '{0}: no text yet': '{0}: まだありません' });

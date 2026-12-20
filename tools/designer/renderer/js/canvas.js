@@ -331,6 +331,8 @@ const Canvas = {
 
   // A double-click on a label, button or check box: its text is typed right there. Enter keeps it
   // (Shift+Enter: a new line), Esc leaves it as it was, a click elsewhere keeps it. One undo step.
+  // A text "@id" of the texts table: what is typed is its text in the language the canvas shows, and the
+  // widget keeps "@id" (the other languages stay).
   editText(path) {
     const w = M.get(path), el = this.root.querySelector('[data-path="' + U.pathStr(path) + '"]');
     if (!w || !el || !['label', 'button', 'checkbox'].includes(w.type) || M.flag(w, 'locked')) return;
@@ -338,7 +340,12 @@ const Canvas = {
     const r = el.getBoundingClientRect(), z = M.st.zoom;
     const fs = parseFloat(getComputedStyle(el).fontSize) || 16;
     const ta = U.el('textarea', { class: 'hd-inline-edit', spellcheck: false });
-    ta.value = w.text === undefined ? '' : w.text;
+    const link = M.linkedText(w.text), before = link ? link.value : (w.text === undefined ? '' : w.text);
+    ta.value = before;
+    if (link) {
+      ta.title = I18N.f('The {1} text of "@{0}" (the other languages stay). To change the id itself: the "text" field of the property panel', link.id, link.lang);
+      if (!link.value) ta.placeholder = String(M.resolveText(w.text));
+    }
     Object.assign(ta.style, { left: r.left + 'px', top: r.top + 'px', width: Math.max(80, r.width) + 'px', height: Math.max(24, r.height) + 'px',
                               fontSize: Math.max(11, fs * z) + 'px' });
     document.body.append(ta);
@@ -349,7 +356,9 @@ const Canvas = {
       done = true;
       document.removeEventListener('mousedown', outside, true);
       ta.remove();
-      if (keep && ta.value !== (w.text === undefined ? '' : w.text)) M.mutate(() => { M.get(path).text = ta.value; });
+      if (!keep || ta.value === before) return;
+      if (link) M.setLinkedText(link.id, link.lang, ta.value);
+      else M.mutate(() => { M.get(path).text = ta.value; });
     };
     ta.addEventListener('keydown', e => {
       e.stopPropagation();                                   // (Delete, arrows, Ctrl+Z are the text's here)
