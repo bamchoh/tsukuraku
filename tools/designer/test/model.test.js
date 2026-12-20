@@ -4924,6 +4924,40 @@ test('M groups: only a group the operation took from, and only as "Group into a 
   assert.ok(M.flag(M.get([0]), 'group'), 'front: the group of one stays');
 });
 
+test('"+" beside a tag of a driver map row makes the tag of the type the row says, not of its widget uses (round 6 M7)', () => {
+  const { M } = load();
+  M.newProject('T');
+  // a widget that shows the tag as a number asks for an int: the row wins
+  M.st.screens[0].data.children = [{ type: 'numeric_display', bind: 'c1' }, { type: 'switch', bind: 'f1' }];
+  const t = (drv, row) => M.newTagType(row.tag, { driver: drv, row });
+  deq(t('modbus_tcp', { tag: 'c1', area: 'coil', addr: 0 }), 'bool', 'a coil');
+  deq(t('modbus_rtu', { tag: 'd1', area: 'DI', addr: 0 }), 'bool', 'a discrete input (alias, any case)');
+  deq(t('modbus_tcp', { tag: 'f1', area: 'holding', addr: 0, dtype: 'float' }), 'float', 'a float holding register');
+  deq(t('modbus_tcp', { tag: 'h1', addr: 0 }), 'int', 'a holding register');
+  deq(t('modbus_tcp', { tag: 'h2', addr: 0, scale: 0.1 }), 'float', 'a scale with a fraction');
+  deq(t('slmp', { tag: 's1', addr: 'M0' }), 'bool', 'SLMP bit device');
+  deq(t('slmp', { tag: 's2', addr: 'D10.3' }), 'bool', 'SLMP bit of a word');
+  deq(t('slmp', { tag: 's3', addr: 'D100', dtype: 'string', length: 8 }), 'string', 'SLMP string');
+  deq(t('slmp', { tag: 's4', addr: 'D100', dtype: 'int32' }), 'int', 'SLMP int32');
+  deq(t('fins', { tag: 'f2', addr: 'W0.00' }), 'bool', 'FINS bit');
+  deq(t('fins', { tag: 'f3', addr: 'D100', dtype: 'bcd16' }), 'int', 'FINS bcd');
+  deq(t('s7', { tag: 'p1', addr: 'DB1.DBX0.0' }), 'bool', 'S7 bit');
+  deq(t('s7', { tag: 'p2', addr: 'DB1.DBD6', dtype: 'float' }), 'float', 'S7 float');
+  deq(t('enip', { tag: 'e1', addr: 'Line.Speed', dtype: 'REAL' }), 'float', 'EtherNet/IP REAL');
+  deq(t('enip', { tag: 'e2', addr: 'Run', dtype: 'bool' }), 'bool', 'EtherNet/IP BOOL');
+  deq(t('enip', { tag: 'e3', addr: 'Name', dtype: 'string' }), 'string', 'EtherNet/IP STRING');
+  deq(t('opcua_client', { tag: 'o1', node: 'ns=2;s=Temp' }), 'int', 'OPC UA: known from the server only');
+  // a row that says nothing of the type: what the uses ask for (a text display, a switch)
+  M.st.screens[0].data.children.push({ type: 'text_display', bind: 'o2' }, { type: 'switch', bind: 'h3' }, { type: 'led', bind: 'm1' });
+  deq(t('opcua_client', { tag: 'o2', node: 'ns=2;s=Name' }), 'string', 'OPC UA node shown as a text');
+  deq(t('modbus_tcp', { tag: 'h3', addr: 5 }), 'bool', 'a holding register with no dtype, bound to a switch');
+  deq(t('mqtt', { tag: 'm1', topic: 'x' }), 'bool', 'an MQTT row');
+  deq(t('slmp', { tag: 'h3', addr: 'D5', dtype: 'int16' }), 'int', 'a dtype says int: the row wins');
+  // without a row: what the widget uses ask for (as the problems list)
+  deq(M.newTagType('f1'), 'bool', 'no row: the switch asks for a bool');
+  deq(M.newTagType('nothing'), 'int');
+});
+
 test('problems: a misspelled tag offers the close tag first ("use"), at that place only, one undo step', () => {
   // (round 6, H4: "Level_sp" in a data_log group offered only "Add tag", a second tag that never changes)
   const { M } = load();

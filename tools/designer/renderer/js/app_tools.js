@@ -240,7 +240,7 @@ Object.assign(App, {
       const where = this.whereText(pr);
       // (a tag that is used but not defined: made here, without going to the Tags tab)
       const add = pr.addTag ? U.el('button', { class: 'mini', onclick: e => { e.stopPropagation(); close(); M.addNamedTag(pr.addTag.name, pr.addTag.type);
-        this.toast(I18N.f('Tag "{0}" was added ({1}). Connect it to a device in the Tags tab', pr.addTag.name, pr.addTag.type), 4000); } }, I18N.f('Add tag "{0}"', pr.addTag.name)) : null;
+        this.toast(I18N.f('Tag "{0}" was added ({1}). To connect it to a device, map it in the Drivers tab', pr.addTag.name, pr.addTag.type), 4000); } }, I18N.f('Add tag "{0}"', pr.addTag.name)) : null;
       // (a misspelled name: the tag it is close to, first - "Add tag" made a second tag that never changes. round 6, H4)
       const to = pr.useTag ? closeTag(pr.useTag.from) : '';
       const use = to ? U.el('button', { class: 'mini', onclick: e => { e.stopPropagation(); close();

@@ -450,7 +450,9 @@ const Panels = {
         // a table whose rows are named by others (data log groups): renaming one renames them too
         const target = c.k === 'name' && tdef.onRename ? new Proxy(it, { set: (o, k, v) => { const old = o[k]; o[k] = v; if (k === 'name' && old && v && old !== v) tdef.onRename(old, v); return true; } })
           : c.k === 'tag' && tdef.onTag ? new Proxy(it, { set: (o, k, v) => { o[k] = v; if (k === 'tag') tdef.onTag(o, v); return true; } }) : it;
-        const td = U.el('td', null, Props.editor(target, c.k, c, fk + '.' + tdef.key + '.' + i));
+        // (a tag made by "+" in a row of a driver's map takes the type of the row: round 6 M7)
+        const col = c.k === 'tag' && tdef.key === 'map' && typeof obj.type === 'string' ? Object.assign({}, c, { mapRow: { driver: obj.type, row: it } }) : c;
+        const td = U.el('td', null, Props.editor(target, c.k, col, fk + '.' + tdef.key + '.' + i));
         if (used && !used.includes(c.k) && !(tdef.always || []).includes(c.k)) {
           const filled = it[c.k] !== undefined && it[c.k] !== '' && !(Array.isArray(it[c.k]) && !it[c.k].length);
           td.className = filled ? 'ignored' : 'unused';

@@ -420,7 +420,7 @@ Object.assign(M, {
     return res;
   },
   // The rows of obj[key] replaced by those of the text (one undo step). makeTags: the tags the rows
-  // name that the project does not have are made too, of the type their dtype says. -> parseRows'
+  // name that the project does not have are made too, of the type their row says (mapRowTagType). -> parseRows'
   // result, with made: the names of the tags made
   importRows(obj, key, columns, text, makeTags) {
     const r = this.parseRows(text, columns);
@@ -439,12 +439,7 @@ Object.assign(M, {
       const tags = this.st.project.tags = this.st.project.tags || [];
       for (const name of r.unknownTags) {
         if (!this.validTagName(name)) continue;
-        const row = r.rows.find(x => x.tag === name) || {}, dt = String(row.dtype || '').toLowerCase();
-        // a scale or an offset with a fraction (0.1) gives fractions: an int tag would cut them off
-        const frac = v => v !== undefined && v !== '' && Number.isFinite(Number(v)) && !Number.isInteger(Number(v));
-        const type = dt === 'bool' ? 'bool' : /^(float|real|lreal|double)$/.test(dt) || frac(row.scale) || frac(row.offset) ? 'float'
-          : dt === 'string' ? 'string' : 'int';
-        tags.push({ name, type });
+        tags.push({ name, type: this.mapRowTagType(key === 'map' && obj && obj.type, r.rows.find(x => x.tag === name) || {}) });
         r.made.push(name);
       }
     });
@@ -461,6 +456,28 @@ Object.assign(M, {
     });
   },
   removeTag(i) { this.mutate(() => this.st.project.tags.splice(i, 1)); },
+  // The type of a tag made for a row of a driver's map (driver: its type; null when not known): a bit - a coil, a
+  // discrete input, a bit device or a bit of a word - is a bool; then what its dtype says; a scale or an offset with a
+  // fraction (0.1) gives fractions, which an int tag would cut off. none: the type when the row says nothing of it (no
+  // bit, no dtype, no fraction - an OPC UA node, a word with no dtype)
+  mapRowTagType(driver, row, none = 'int') {
+    const r = row && typeof row === 'object' ? row : {}, dt = String(r.dtype || '').toLowerCase(), t = String(driver || '');
+    const area = String(r.area || '').toLowerCase();
+    if (t.startsWith('modbus') && ['coil', 'discrete', 'di'].includes(area)) return 'bool';
+    if (t && !t.startsWith('modbus') && this.heartbeatOnBit(t, r)) return 'bool';
+    const frac = v => v !== undefined && v !== '' && Number.isFinite(Number(v)) && !Number.isInteger(Number(v));
+    return dt === 'bool' || dt === 'bit' ? 'bool' : /^(float|real|lreal|double)$/.test(dt) || frac(r.scale) || frac(r.offset) ? 'float'
+      : dt === 'string' ? 'string' : dt ? 'int' : none;
+  },
+  // The type "Add tag" gives a tag the project does not have: the type its row says when it is made from a row of a
+  // driver's map (mapRow: { driver, row }; round 6 M7: it was int, a coil too), else the type its uses ask for (as the
+  // list of problems) - also for a row that says nothing of the type (a text display of an OPC UA node is a string)
+  newTagType(name, mapRow) {
+    const said = mapRow && mapRow.row ? this.mapRowTagType(mapRow.driver, mapRow.row, null) : null;
+    if (said) return said;
+    const pr = this.problems().find(p => p.addTag && p.addTag.name === name);
+    return pr ? pr.addTag.type : 'int';
+  },
   // The defined tag a misspelled name most likely means: the same but for upper / lower case, else the one tag a typo
   // or two away (1 for a name below 7 letters, none below 4; two equally close: none) with the same numbers in it
   // ("pump1_run" is no typo of "pump2_run", nor "temp1" of "temp": another machine). '' when there is none.

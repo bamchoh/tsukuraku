@@ -454,9 +454,12 @@ const App = {
     if (M.st.path) s += '  |  ' + M.st.path;
     el.textContent = s;
   },
-  toast(msg, ms) {
+  // avoid: a rect (getBoundingClientRect) the toast must not cover - the row just edited: then it is shown at the top
+  toast(msg, ms, avoid) {
     const t = document.getElementById('toast');
     t.textContent = I18N.t(msg); t.hidden = false;
+    t.classList.remove('top');
+    if (avoid) { const r = t.getBoundingClientRect(); if (r.top < avoid.bottom + 8 && r.bottom > avoid.top - 8) t.classList.add('top'); }
     clearTimeout(this._toast); this._toast = setTimeout(() => { t.hidden = true; }, ms || 3500);
   },
 
