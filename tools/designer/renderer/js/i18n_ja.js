@@ -1012,6 +1012,8 @@ I18N.PATTERNS_JA.push(
   [/^schedule (.*): unknown script "(.*)"$/, 'スケジュール $1: スクリプト「$2」がありません'],
   [/^schedule (.*): (goto|popup) without a screen$/, 'スケジュール $1: $2 に画面が選ばれていません'],
   [/^schedule (.*): (set|toggle|inc|dec) without a tag$/, 'スケジュール $1: $2 にタグが選ばれていません'],
+  [/^(on_\w+) \((set|toggle|inc|dec)\): no tag$/, '$1 ($2): 書き込むタグが選ばれていません'],
+  [/^scanner: on_scan \((set|toggle|inc|dec)\): no tag$/, 'スキャナー: on_scan ($1): 書き込むタグが選ばれていません'],
   [/^upload (.*): not an upload$/, 'アップロード $1 はアップロードの形になっていません'],
   [/^upload (.*): the name: letters, digits, _ and - \(32 at most\)$/, 'アップロード $1: 名前は英数字と _ と -（32 文字まで）'],
   [/^upload (.*): the name is used twice$/, 'アップロード $1: 名前が 2 回使われています'],
