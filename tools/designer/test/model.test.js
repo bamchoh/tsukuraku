@@ -4996,6 +4996,44 @@ test('problems: a misspelled tag offers the close tag first ("use"), at that pla
   assert.equal(M.closeTag('tank_1'), '');
   assert.equal(M.closeTag('tnak_12'), 'tank_12');
 });
+test('M palette: every pressable widget comes large enough to press (usability "small" at the default dpi)', () => {
+  const { M, SCHEMA } = load();
+  M.newProject('T', 800, 480);
+  const dpi = SCHEMA.values.display.dpi.d, u = SCHEMA.values.usability;
+  const px = mm => Math.round(mm * dpi / 25.4);
+  const touch = px(u.touch_mm.d), touchText = px(u.touch_text_mm.d);
+  assert.deepEqual([touch, touchText], [48, 80]);
+  // as pressable() of src/usability.cpp: these kinds, an input display, an adjustable arc, a widget with an event
+  const kinds = ['button', 'switch', 'checkbox', 'slider', 'dropdown', 'roller', 'textarea', 'datetime_input'];
+  const shortSide = ['switch', 'checkbox', 'slider', 'arc', 'roller'];     // (only their short side counts)
+  const words = ['dropdown', 'textarea', 'datetime_input', 'numeric_display', 'text_display', 'password_display'];
+  // drawn by what they hold, never small: a roller and a date input by their rows
+  const content = { roller: ['h'], datetime_input: ['w', 'h'] };
+  // known exceptions, left as they come: a slider 48 px high is a fat pill on the device (its track takes the whole
+  // height; the check counting its knob / click area is for the runtime), a tall checkbox is drawn with its box and
+  // text at its top on the device
+  const known = ['slider', 'checkbox'];
+  const pressable = w => kinds.includes(w.type) || (w.type === 'arc' && w.adjustable === true) ||
+    (['numeric_display', 'text_display'].includes(w.type) && w.input === true) || (w.type === 'password_display' && w.input !== false) ||
+    SCHEMA.events.some(e => w[e]) || w.clickable === true;
+  let n = 0;
+  for (const id of Object.keys(SCHEMA.types).concat(Object.keys(SCHEMA.presets))) {
+    const w = M.newWidget(id);
+    if (!pressable(w) || known.includes(w.type)) continue;
+    n++;
+    const free = content[w.type] || [];
+    for (const k of ['w', 'h']) if (!free.includes(k)) assert.equal(typeof w[k], 'number', id + ': ' + k + ' in px (content-sized was too small)');
+    const has = k => typeof w[k] === 'number';
+    if (shortSide.includes(w.type)) {
+      for (const k of ['w', 'h']) if (has(k)) assert.ok(w[k] >= touch, id + ': ' + k + ' ' + w[k] + ' < ' + touch);
+    } else {
+      if (has('h')) assert.ok(w.h >= touch, id + ': h ' + w.h + ' < ' + touch);
+      const need = words.includes(w.type) || (typeof w.text === 'string' && w.text) ? touchText : touch;
+      if (has('w')) assert.ok(w.w >= need, id + ': w ' + w.w + ' < ' + need);
+    }
+  }
+  assert.ok(n >= 10, 'pressable palette entries: ' + n);
+});
 test('problems: a float tag on a Modbus register read as a 16-bit integer is advice, like --check (round 6 H3)', () => {
   const { M } = load();
   M.newProject('T');

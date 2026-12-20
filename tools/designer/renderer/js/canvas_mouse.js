@@ -256,7 +256,7 @@ Object.assign(Canvas, {
     while (into.length && M.flag(M.get(into), 'group')) into = M.containerPathFor(into.slice(0, -1));
     const host = this.root.querySelector('[data-path="' + U.pathStr(into) + '"]') || this.root;
     const r = host.getBoundingClientRect(), z = M.st.zoom, cs = getComputedStyle(host);
-    const def = (SCHEMA.types[type] || {}).def || {};
+    const def = M.newWidget(type);                                                 // (a ready-made one of the palette too)
     const hw = typeof def.w === 'number' ? def.w / 2 : 40, hh = typeof def.h === 'number' ? def.h / 2 : 15;   // the mouse is at its middle
     M.st.sel = into;
     M.addWidget(type, into, { x: (e.clientX - r.left) / z - parseFloat(cs.paddingLeft || 0) - parseFloat(cs.borderLeftWidth || 0) - hw,
