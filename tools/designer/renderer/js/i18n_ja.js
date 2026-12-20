@@ -68,6 +68,7 @@ Object.assign(I18N.TEXT_JA, {
     'シリアルポート。装置では /dev/ttyUSB0、Windows では COM4 など。空欄にしてホスト / ポートを入れると、シリアル–イーサネット変換器（TCP）経由になります',
   'unit (slave) address; a row of the map may name another one': 'ユニット（スレーブ）番号。割り付けの行ごとに別の番号を指定できます',
   'how long to wait for an answer': '応答を待つ時間',
+  'how long to wait for an answer - longer than the slowest answer of the units: an answer that comes later can be taken for the answer to the next request': '応答を待つ時間。ユニットのいちばん遅い応答より長くする（それより遅れて届いた応答は、次の要求への応答と取り違えることがある）',
   'serial gateway: its address (only without device)': 'シリアル変換器のアドレス（シリアルポートが空欄のときだけ）', 'serial gateway: its TCP port': 'シリアル変換器の TCP ポート',
   'device on this PC': 'この PC でのポート', 'e.g. COM4 (empty: the same as device)': '例: COM4（空欄ならシリアルポートと同じ）',
   'the port to use when the project runs on this PC (Run / Preview). Kept on this PC (project.local.json), not deployed':

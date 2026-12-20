@@ -52,7 +52,7 @@ Values that move by themselves (a demo, screens without a device) are `simulatio
 | `stop_bits` | `1` / `2` — default 1 · 1 .. 2, a whole number |  |
 | `unit_id` | number — default 1 · 0 .. 247, a whole number | unit (slave) address; a row of the map may name another one |
 | `poll_ms` | number — default 200 ms · 10 .. 4294967295 ms, a whole number |  |
-| `timeout_ms` | number — default 500 ms · 1 .. 4294967295 ms, a whole number | how long to wait for an answer |
+| `timeout_ms` | number — default 500 ms · 1 .. 4294967295 ms, a whole number | how long to wait for an answer - longer than the slowest answer of the units: an answer that comes later can be taken for the answer to the next request |
 | `reconnect_ms` | number — default 500 ms · 100 .. 30000 ms, a whole number | first wait before opening the line again (the port failed, or no unit has answered its latest read); doubles up to 5 s, back to this once the line was read. Also how long a unit that did not answer a read is left out of the rounds (doubling likewise) |
 | `status_tag` | tag name | a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it |
 | `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
@@ -90,7 +90,7 @@ Values that move by themselves (a demo, screens without a device) are `simulatio
 | `stop_bits` | `1` / `2` — default 1 · 1 .. 2, a whole number |  |
 | `unit_id` | number — default 1 · 0 .. 247, a whole number | unit (slave) address; a row of the map may name another one |
 | `poll_ms` | number — default 200 ms · 10 .. 4294967295 ms, a whole number |  |
-| `timeout_ms` | number — default 500 ms · 1 .. 4294967295 ms, a whole number | how long to wait for an answer |
+| `timeout_ms` | number — default 500 ms · 1 .. 4294967295 ms, a whole number | how long to wait for an answer - longer than the slowest answer of the units: an answer that comes later can be taken for the answer to the next request |
 | `reconnect_ms` | number — default 500 ms · 100 .. 30000 ms, a whole number | first wait before opening the line again (the port failed, or no unit has answered its latest read); doubles up to 5 s, back to this once the line was read. Also how long a unit that did not answer a read is left out of the rounds (doubling likewise) |
 | `status_tag` | tag name | a bool tag (make it in Tags first): true while the device answers, false when it does not - show it with a lamp, or raise an alarm on it |
 | `comm_alarm` | true / false | an alarm "No connection: <name>" of its own when the connection is lost for 5 s (critical; needs the Alarms section; in project.json it can be an object: severity, message, delay_ms ...) |
