@@ -2594,9 +2594,9 @@ test('M tagAddresses: where each tag is connected, from the rows of the drivers'
   M.st.project.drivers = [ { type: 'mqtt', name: 'mq', publish: [ { tag: 'x', topic: 'a/x' } ], subscribe: [ { tag: 'y', topic: 'a/y' } ], status_tag: 'ok' },
     { type: 'opcua_server', tags: [] }, { type: 'opcua_server', name: 'ua2', tags: ['y'] } ];
   const b = M.tagAddresses();
-  deq(b.get('x'), [ { driver: 0, text: 'mq: a/x' }, { driver: 1, text: 'opcua_server' } ]);
-  deq(b.get('y'), [ { driver: 0, text: 'mq: a/y' }, { driver: 1, text: 'opcua_server' }, { driver: 2, text: 'ua2' } ]);
-  deq(b.get('ok'), [ { driver: 0, text: 'mq: status' } ]);
+  deq(b.get('x'), [ { driver: 0, text: 'mq: a/x' }, { driver: 1, text: 'opcua_server', all: true } ]);
+  deq(b.get('y'), [ { driver: 0, text: 'mq: a/y' }, { driver: 2, text: 'ua2' }, { driver: 1, text: 'opcua_server', all: true } ], 'the all-tags server after the rows naming it');
+  deq(b.get('ok'), [ { driver: 0, text: 'mq: status', status: 'mq' } ]);
 });
 
 test('M navLinks: goto and popup actions of every screen, in panels and lists, a missing screen marked', () => {
