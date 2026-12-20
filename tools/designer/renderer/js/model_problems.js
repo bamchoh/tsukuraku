@@ -155,9 +155,11 @@ Object.assign(M, {
     const boolUse = ['visible', 'hidden', 'enabled', 'disabled', 'checked', 'on', 'toggle'];
     const unknown = [], kinds = new Map();
     const widgetAt = loc => { const sc = loc.screen !== undefined ? st.screens[loc.screen] : null; if (!sc) return null; let w = sc.data; for (const i of loc.path || []) w = w && (w.children || [])[i]; return w || null; };
+    let refNo = -1;
     this.eachTagRef((name, set, loc, what, soft, written) => {
+      refNo++;
       if (soft || okTag(name)) return;
-      unknown.push({ name, loc, what });
+      unknown.push({ name, loc, what, ref: refNo });
       if (typeof written === 'boolean' || (typeof written === 'string' && /^(true|false)$/i.test(written.trim()))) { const kb = kinds.get(name) || new Set(); kb.add('bool'); kinds.set(name, kb); }
       else if (typeof written === 'string' && written.trim() !== '' && !Number.isFinite(Number(written)) && !/^\{.*\}$/.test(written.trim())) { const ks = kinds.get(name) || new Set(); ks.add('string'); kinds.set(name, ks); }
       const w = widgetAt(loc) || {}, t = w.type, k = kinds.get(name) || new Set();
@@ -174,7 +176,10 @@ Object.assign(M, {
       const k = kinds.get(u.name), type = k.has('string') ? 'string' : k.has('bool') ? 'bool' : 'int';
       const add = this.validTagName(u.name) && !offered.has(u.name) ? { name: u.name, type } : undefined;
       if (add) offered.add(u.name);
-      out.push(Object.assign({ text: 'unknown tag "' + u.name + '" (' + u.what + ')', addTag: add }, u.loc));
+      // (useTag: the place, for the dialog to offer the defined tag a misspelled name means - "Level_sp" for "level_sp"
+      // - before "Add tag", which made a second tag that never changes. round 6, H4. The close tag is looked for there,
+      // not here: problems() runs after every edit)
+      out.push(Object.assign({ text: 'unknown tag "' + u.name + '" (' + u.what + ')', addTag: add, useTag: /^sys\./.test(u.name) ? undefined : { from: u.name, ref: u.ref } }, u.loc));
     }
     // A tag of a system settings page ("sys.<page>.<key>") is written by a person on that page only (as --check; the
     // runtime refuses the write): an action that writes one, a widget one enters with that is bound to one.

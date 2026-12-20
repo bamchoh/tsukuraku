@@ -4862,6 +4862,44 @@ test('M groups: only a group the operation took from, and only as "Group into a 
   assert.ok(M.flag(M.get([0]), 'group'), 'front: the group of one stays');
 });
 
+test('problems: a misspelled tag offers the close tag first ("use"), at that place only, one undo step', () => {
+  // (round 6, H4: "Level_sp" in a data_log group offered only "Add tag", a second tag that never changes)
+  const { M } = load();
+  M.st.project = { tags: [{ name: 'level_sp', type: 'float' }, { name: 'motor_speed', type: 'int' }], screens: ['screens/a.json'],
+    data_log: { groups: [{ name: 'g', tags: ['Level_sp', 'level_sp'] }] } };
+  M.st.screens = [{ file: 'screens/a.json', data: { name: 'a', children: [
+    { type: 'label', bind: 'motor_sped' }, { type: 'label', bind: 'Level_sp' }, { type: 'label', bind: 'xyz' }, { type: 'label', bind: 'abc' } ] } }];
+  M.st.undo = []; M.st.redo = [];
+  // (problems() runs after every edit: it does not look for the close tag - the dialog does, review of #974)
+  const closeTag = M.closeTag;
+  M.closeTag = () => { throw new Error('problems() called closeTag'); };
+  const unknown = M.problems().filter(p => /^unknown tag/.test(p.text));
+  M.closeTag = closeTag;
+  const use = Object.fromEntries(unknown.map(p => [p.text, p.useTag ? M.closeTag(p.useTag.from) || null : null]));
+  deq(use, { 'unknown tag "motor_sped" (bind)': 'motor_speed', 'unknown tag "Level_sp" (bind)': 'level_sp',
+    'unknown tag "xyz" (bind)': null, 'unknown tag "abc" (bind)': null, 'unknown tag "Level_sp" (data_log)': 'level_sp' });
+  // "Add tag" stays as the second choice
+  assert.ok(unknown.find(p => p.text === 'unknown tag "motor_sped" (bind)').addTag);
+  // using it changes that place only, in one undo step
+  const pr = unknown.find(p => p.text === 'unknown tag "Level_sp" (data_log)');
+  assert.equal(M.useTagAt(Object.assign({ to: 'level_sp' }, pr.useTag)), true);
+  deq(M.st.project.data_log.groups[0].tags, ['level_sp', 'level_sp']);
+  assert.equal(M.st.screens[0].data.children[1].bind, 'Level_sp', 'the other place is not changed');
+  assert.equal(M.st.undo.length, 1);
+  M.undo();
+  deq(M.st.project.data_log.groups[0].tags, ['Level_sp', 'level_sp']);
+  // a stale offer (the place changed since) changes nothing
+  M.st.project.data_log.groups[0].tags[0] = 'other';
+  assert.equal(M.useTagAt(Object.assign({ to: 'level_sp' }, pr.useTag)), false);
+  deq(M.st.project.data_log.groups[0].tags, ['other', 'level_sp']);
+  // a name that differs in its numbers is another machine, not a typo; a case-only match still wins
+  M.st.project.tags = [{ name: 'pump2_run' }, { name: 'temp' }, { name: 'Pump1_Run' }, { name: 'tank_12' }];
+  assert.equal(M.closeTag('pump1_run'), 'Pump1_Run');
+  assert.equal(M.closeTag('pump3_run'), '');
+  assert.equal(M.closeTag('temp1'), '');
+  assert.equal(M.closeTag('tank_1'), '');
+  assert.equal(M.closeTag('tnak_12'), 'tank_12');
+});
 test('problems: a float tag on a Modbus register read as a 16-bit integer is advice, like --check (round 6 H3)', () => {
   const { M } = load();
   M.newProject('T');
