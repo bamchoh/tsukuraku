@@ -356,6 +356,17 @@ void check_driver_maps(Checker& c, const json& root, std::map<std::string, FromD
                     if(real_dt) c.add(w, "tag \"" + tag + "\" is int, the address holds a real number (its fraction is lost: make the tag float)");
                     else if(scale != std::floor(scale) || offset != std::floor(offset)) c.add(w, "tag \"" + tag + "\" is int, \"scale\" / \"offset\" make a fraction (make the tag float)");
                 }
+                // (round 6 H3) a tag made float on purpose, on a Modbus register read as a 16-bit integer (no "dtype": uint16)
+                // and no scale: a real number of the PLC (two registers) is read wrong, a written 12.5 becomes 12. Advice - the
+                // register may hold a whole number on purpose; the default stays uint16 (old projects work as before)
+                if(type.rfind("modbus", 0) == 0 && c.float_said.count(tag)) {
+                    const std::string area = jstr(row, "area", "holding");
+                    const bool word16 = dtype.empty() || iequals(dtype, "uint16") || iequals(dtype, "u16") || iequals(dtype, "int16") || iequals(dtype, "s16");
+                    const bool bit = iequals(area, "coil") || iequals(area, "discrete") || iequals(area, "di");   // (as the driver reads it)
+                    if(!bit && word16 && jnum(row, "scale", 1) == 1 && jnum(row, "offset", 0) == 0)
+                        c.advise(w, "tag \"" + tag + "\" is float, the register is read as a 16-bit integer (" + (dtype.empty() ? std::string("no \"dtype\": uint16") : "\"dtype\": " + dtype)
+                                    + "): a real number of the PLC needs \"dtype\": \"float\" (two registers); a value in tenths needs a \"scale\"");
+                }
                 if(tt != c.tag_types.end() && !addr.empty()) {
                     const bool text_tag = tt->second == "string", text_dt = iequals(dtype, "string");
                     if(text_dt && !text_tag) c.add(w, "tag \"" + tag + "\" is " + tt->second + ", the address holds a text (\"dtype\": \"string\" needs a string tag)");

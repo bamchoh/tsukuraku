@@ -364,6 +364,23 @@ const App = {
       const e = p.length ? document.querySelector('#canvas [data-path="' + U.pathStr(p) + '"]') : scr.popup ? document.querySelector('#canvas .lv-popup-box') : null;
       return e ? e.querySelector(':scope > .lv-content') || e : null;
     };
+    // what is drawn in a container's content box c (scope: its element), in its px: a panel with widgets in it is ground,
+    // the widgets in it are not; what the device does not show now is not drawn either
+    // (tmpl: the widgets of the screen's templates too - drawn without a path - the badge went over the frame's clock)
+    const drawn = (scope, c, tmpl) => [...scope.querySelectorAll(tmpl ? '[data-path], .lv-template, .lv-template .lv' : '[data-path]')].filter(e => e.dataset.path !== '' &&
+      !e.querySelector(e.closest('.lv-template') ? '.lv' : '[data-path]') && !e.matches('.lv-hidden, .lv-cond-hidden, .lv-keyboard, .hd-ghost')).map(e => {
+      const q = e.getBoundingClientRect();
+      return { l: (q.left - c.left) / z, t: (q.top - c.top) / z, r: (q.right - c.left) / z, b: (q.bottom - c.top) / z };
+    });
+    // (the place of the connection sign: the top right - in the header row, if there is one - beside what is there; it was
+    // put where the least was covered, mid-screen over a text display)
+    if (type === 'comm_badge' && !scr.popup) {
+      const home = z > 0 ? M.commBadgeHome(p => { const e = contentOf(p); return e ? e.getBoundingClientRect().height / z : 0; }) : M.commBadgeHome();
+      const he = contentOf(home), d = M.display(), cv = document.getElementById('canvas');
+      const c = he ? he.getBoundingClientRect() : cv.getBoundingClientRect();
+      M.addCommBadge(home, he ? c.width / z : d.w, he ? c.height / z : d.h, z > 0 ? drawn(he || cv, c, !he) : []);
+      return;
+    }
     // The container: the selected panel (or the one the selected widget is in) - when the new widget fits in it; else
     // the one around it. (Panel clicked three times: each went into the one before, as big as it, and was cut.)
     let cp = M.containerPathFor(M.st.sel);
@@ -389,12 +406,7 @@ const App = {
     // A spot where it covers nothing that is drawn, the nearest to the middle of what is seen of the container: it was put
     // in the middle, over what was there (in a panel: 10,10 / 22,22 / 34,34). A panel with widgets in it is ground, the
     // widgets in it are not; what the device does not show now is not drawn either. None: the middle, as before.
-    const scope = ce || document.getElementById('canvas');
-    const obstacles = [...scope.querySelectorAll('[data-path]')].filter(e => e.dataset.path !== '' &&
-      !e.querySelector('[data-path]') && !e.matches('.lv-hidden, .lv-cond-hidden, .lv-keyboard, .hd-ghost')).map(e => {
-      const q = e.getBoundingClientRect();
-      return { l: (q.left - c.left) / z, t: (q.top - c.top) / z, r: (q.right - c.left) / z, b: (q.bottom - c.top) / z };
-    });
+    const obstacles = drawn(ce || document.getElementById('canvas'), c);
     const free = (px, py) => !obstacles.some(o => px < o.r + 4 && px + ww > o.l - 4 && py < o.b + 4 && py + hh > o.t - 4);
     if (!free(x, y)) {
       const vl = Math.max(0, (l - c.left) / z), vt = Math.max(0, (t - c.top) / z), vr = Math.min(W, (r - c.left) / z), vb = Math.min(H, (b - c.top) / z);
@@ -455,9 +467,12 @@ const App = {
     if (M.st.path) s += '  |  ' + M.st.path;
     el.textContent = s;
   },
-  toast(msg, ms) {
+  // avoid: a rect (getBoundingClientRect) the toast must not cover - the row just edited: then it is shown at the top
+  toast(msg, ms, avoid) {
     const t = document.getElementById('toast');
     t.textContent = I18N.t(msg); t.hidden = false;
+    t.classList.remove('top');
+    if (avoid) { const r = t.getBoundingClientRect(); if (r.top < avoid.bottom + 8 && r.bottom > avoid.top - 8) t.classList.add('top'); }
     clearTimeout(this._toast); this._toast = setTimeout(() => { t.hidden = true; }, ms || 3500);
   },
 
@@ -583,12 +598,26 @@ const App = {
     const k = e.key.toLowerCase();
     if (e.key === 'F1' || (ctrl && (['s', 'o', 'n'].includes(k) || /^[0-9]$/.test(e.key) || e.key === 'Tab' || e.key === 'PageDown' || e.key === 'PageUp'))) e.preventDefault();
   },
-  prompt(title, def) {
+  // `check(text)`: null when the text can be taken, else { error, suggest }: the box stays open with the error under the
+  // field (and a button that puts `suggest` in), and OK does nothing until the text can be taken
+  prompt(title, def, check) {
     return new Promise(resolve => {
-      const inp = U.el('input', { type: 'text', value: def || '', style: { width: '100%' } });
+      const err = U.el('div', { class: 'warn', hidden: true });
+      const show = r => {
+        err.replaceChildren(); err.hidden = !r;
+        if (!r) return;
+        err.append(I18N.t(r.error));
+        if (r.suggest) err.append(' ', U.el('button', { class: 'mini', onclick: () => { inp.value = r.suggest; show(null); inp.focus(); } }, I18N.f('Use "{0}"', r.suggest)));
+      };
+      const inp = U.el('input', { type: 'text', value: def || '', style: { width: '100%' }, oninput: () => show(null) });
       let done = false;
       const answer = v => { if (!done) { done = true; resolve(v); } };
-      this.modal({ title, body: inp, buttons: [{ label: 'Cancel', onclick: () => answer(null) }, { label: 'OK', primary: true, onclick: () => answer(inp.value.trim() || null) }] });
+      const ok = () => {
+        const v = inp.value.trim(), r = check ? check(v) : null;
+        if (r) { show(r); inp.focus(); return false; }
+        answer(v || null);
+      };
+      this.modal({ title, body: check ? U.el('div', null, inp, err) : inp, buttons: [{ label: 'Cancel', onclick: () => answer(null) }, { label: 'OK', primary: true, onclick: ok }] });
     });
   },
 

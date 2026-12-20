@@ -77,9 +77,9 @@ const SCHEMA = {
                           hint: 'shows the children up to this many px outside the panel, and they can be pressed there; beyond it they are cut. The larger, the more is drawn again. Such a panel does not scroll. Empty: cut at the edge of the panel' }] },
     label:    { label: 'Label', def: { text: 'Label' },
                 props: [{ k: 'text', t: 'text' }, { k: 'long_mode', t: 'select', o: ['', 'wrap', 'dots', 'scroll', 'circular', 'clip'] }] },
-    button:   { label: 'Button', def: { text: 'Button' },
+    button:   { label: 'Button', def: { text: 'Button', w: 100, h: 48 },
                 props: [{ k: 'text', t: 'text' }, { k: 'checkable', t: 'bool' }] },
-    switch:   { label: 'Switch', def: {}, props: [{ k: 'checked', t: 'bool' }] },
+    switch:   { label: 'Switch', def: { w: 96, h: 48 }, props: [{ k: 'checked', t: 'bool' }] },
     checkbox: { label: 'Checkbox', def: { text: 'Check' }, props: [{ k: 'text', t: 'text' }, { k: 'checked', t: 'bool' }] },
     slider:   { label: 'Slider', def: { w: 200, min: 0, max: 100 },
                 props: [{ k: 'min', t: 'number', d: 0 }, { k: 'max', t: 'number', d: 100 }, { k: 'value', t: 'number', d: 0 },
@@ -92,11 +92,11 @@ const SCHEMA = {
                         { k: 'adjustable', t: 'bool' },
                         { k: 'write_on', t: 'select', o: ['', 'release', 'change'], empty: 'release', d: 'release', hint: 'when a bound tag is written: release (default) - the value the finger lets go at, once; change - every value on the way while it is dragged (the PLC gets values nobody chose). Keys and an encoder write each step' }] },
     led:      { label: 'LED', def: { w: 26, h: 26, color: '#4caf50' }, props: [{ k: 'color', t: 'color' }, { k: 'on', t: 'bool' }] },
-    dropdown: { label: 'Dropdown', def: { w: 160, options: ['Option 1', 'Option 2', 'Option 3'] },
+    dropdown: { label: 'Dropdown', def: { w: 160, h: 48, options: ['Option 1', 'Option 2', 'Option 3'] },
                 props: [{ k: 'options', t: 'lines' }, { k: 'selected', t: 'number' }] },
     roller:   { label: 'Roller', def: { w: 120, options: ['One', 'Two', 'Three'], visible_rows: 3 },
                 props: [{ k: 'options', t: 'lines' }, { k: 'selected', t: 'number', d: 0 }, { k: 'visible_rows', t: 'number', d: 3 }, { k: 'infinite', t: 'bool' }] },
-    textarea: { label: 'Text area', def: { w: 200, one_line: true, placeholder: 'type here' },
+    textarea: { label: 'Text area', def: { w: 200, h: 48, one_line: true, placeholder: 'type here' },
                 props: [{ k: 'text', t: 'text' }, { k: 'placeholder', t: 'text' }, { k: 'one_line', t: 'bool' }, { k: 'password', t: 'bool' },
                         { k: 'max_length', t: 'number' }, { k: 'accepted_chars', t: 'text' }] },
     numeric_display: { label: 'Numeric display', def: { w: 120 },
@@ -105,7 +105,7 @@ const SCHEMA = {
     text_display: { label: 'Text display', def: { w: 160 },
                 props: [{ k: 'input', t: 'bool' }, { k: 'text', t: 'text' }, { k: 'placeholder', t: 'text' }, { k: 'max_length', t: 'number' },
                         { k: 'accepted_chars', t: 'text' }, { k: 'one_line', t: 'bool' }] },
-    password_display: { label: 'Password input', def: { w: 160, max_length: 8 },
+    password_display: { label: 'Password input', def: { w: 160, h: 48, max_length: 8 },
                 props: [{ k: 'input', t: 'bool' }, { k: 'placeholder', t: 'text' }, { k: 'max_length', t: 'number' }, { k: 'accepted_chars', t: 'text' }] },
     image:    { label: 'Image', def: {},
                 props: [{ k: 'src', t: 'image' },
@@ -595,14 +595,29 @@ const SCHEMA = {
   },
 
   // Ready-made widgets of the palette: a type with what one usually sets right after adding it.
-  // (`goto`: the screen is filled in when it is added - another screen of the project.)
+  // (`goto`: the screen is filled in when it is added - another screen of the project, if there is one.)
+  // `words`: the text of the button in the language of the project (M.presetLanguage); English for any other.
   presets: {
-    btn_goto:   { label: 'Go to a screen', icon: '\u279C', base: 'button', props: { text: 'Next', on_click: { action: 'goto', screen: '' } } },
-    btn_back:   { label: 'Back', icon: '\u21A9', base: 'button', props: { text: 'Back', on_click: { action: 'back' } } },
-    btn_system: { label: 'System settings', icon: '\u2699', base: 'button', props: { text: 'System', on_click: { action: 'system' } } },
-    btn_login:  { label: 'Login / logout', icon: '\u263A', base: 'button', props: { text: 'Login', on_click: { action: 'login' } } },
+    btn_goto:   { label: 'Go to a screen', icon: '\u279C', base: 'button', props: { on_click: { action: 'goto', screen: '' } },
+                  words: { en: 'Next', ja: '次へ', de: 'Weiter', zh: '下一页' } },
+    btn_back:   { label: 'Back', icon: '\u21A9', base: 'button', props: { on_click: { action: 'back' } },
+                  words: { en: 'Back', ja: '戻る', de: 'Zurück', zh: '返回' } },
+    btn_system: { label: 'System settings', icon: '\u2699', base: 'button', props: { on_click: { action: 'system' } },
+                  words: { en: 'System', ja: 'システム', de: 'System', zh: '系统' } },
+    btn_login:  { label: 'Login / logout', icon: '\u263A', base: 'button', props: { on_click: { action: 'login' } },
+                  words: { en: 'Login', ja: 'ログイン', de: 'Anmelden', zh: '登录' } },
     // (beside the bar in the palette: a bar is upright when it is higher than wide - a tank level is one - and nothing said so)
     bar_vertical: { label: 'Vertical bar', icon: '\u2759', base: 'bar', props: { w: 24, h: 150 }, after: 'bar' },
+    // (a setpoint: a numeric display with "input" ticked - nobody looked for an input among the displays)
+    numeric_input: { label: 'Numeric input', icon: '\u270E', base: 'numeric_display', props: { input: true, h: 48 }, after: 'numeric_display',
+                     find: ['setpoint', 'entry', '\u8A2D\u5B9A\u5024', '\u5165\u529B'] },        // (+ 設定値, 入力)
+  },
+  // what the palette's filter looks in: the type (or ready-made one), its name as it is and in the designer's language
+  // (t), and the words one may look for it by (`find`, in every language: not translated - a word alone in TEXT_JA
+  // would translate that text everywhere, a recipe column "setpoint" too)
+  paletteFind(id, t) {
+    const p = this.presets[id], d = p || this.types[id] || {}, label = d.label || '';
+    return [p ? p.base : '', id, label, t(label), ...(p && p.find || [])].join(' ').toLowerCase();
   },
 
   actions: {
@@ -647,7 +662,7 @@ const SCHEMA = {
                { k: 'write_ranges', t: 'csv', placeholder: 'e.g. holding:100-199, coil:0-15', hint: 'only these may be written, e.g. holding:100-199, coil:0-15 (empty = every coil and holding register of the map)' }, { k: 'default_swap_words', t: 'bool', hint: 'the device sends the LOW word of a 32-bit value (int32 / uint32 / float) first: every such row of the map is read and written that way (a row may say its own swap_words in project.json)' }],
       table: { key: 'map', label: 'Register map', columns: [
         { k: 'tag', t: 'tag' }, { k: 'area', t: 'select', o: ['holding', 'input', 'coil', 'discrete'], d: 'holding', alias: { hr: 'holding', ir: 'input', di: 'discrete' }, nocase: true, out: 'problem', note: 'it is taken as holding' }, { k: 'addr', t: 'number', hint: 'the register number from 0 in its area (40001 = holding 0, 30001 = input 0)' },
-        { k: 'dtype', t: 'select', o: ['', 'int16', 'uint16', 'int32', 'uint32', 'float', 'bool'] },
+        { k: 'dtype', t: 'select', o: ['', 'int16', 'uint16', 'int32', 'uint32', 'float', 'bool'], empty: 'uint16 (default)' },
         { k: 'scale', t: 'number', d: 1 }, { k: 'offset', t: 'number', d: 0 }, { k: 'access', t: 'select', ...SPEC_DRV.access, dNote: 'rw; ro for an input register or a discrete input' },
         { k: 'unit_id', t: 'number', opt: true, ...SPEC_DRV.byte(1, 255), dNote: 'the unit_id of the driver' }, { k: 'swap_words', t: 'bool', opt: true, hint: 'the low word of this 32-bit value comes first (also when the driver does not say so)' }] },
     },
@@ -671,7 +686,7 @@ const SCHEMA = {
                { k: 'host', t: 'text', hint: 'serial gateway: its address (only without device)' }, { k: 'port', t: 'number', ...SPEC_DRV.port(502), hint: 'serial gateway: its TCP port' }],
       table: { key: 'map', label: 'Register map', columns: [
         { k: 'tag', t: 'tag' }, { k: 'area', t: 'select', o: ['holding', 'input', 'coil', 'discrete'], d: 'holding', alias: { hr: 'holding', ir: 'input', di: 'discrete' }, nocase: true, out: 'problem', note: 'it is taken as holding' }, { k: 'addr', t: 'number', hint: 'the register number from 0 in its area (40001 = holding 0, 30001 = input 0)' },
-        { k: 'dtype', t: 'select', o: ['', 'int16', 'uint16', 'int32', 'uint32', 'float', 'bool'] },
+        { k: 'dtype', t: 'select', o: ['', 'int16', 'uint16', 'int32', 'uint32', 'float', 'bool'], empty: 'uint16 (default)' },
         { k: 'scale', t: 'number', d: 1 }, { k: 'offset', t: 'number', d: 0 }, { k: 'access', t: 'select', ...SPEC_DRV.access, dNote: 'rw; ro for an input register or a discrete input' },
         { k: 'unit_id', t: 'number', opt: true, ...SPEC_DRV.byte(1, 247), dNote: 'the unit_id of the driver' }, { k: 'swap_words', t: 'bool', opt: true, hint: 'the low word of this 32-bit value comes first (also when the driver does not say so)' }] },
     },
@@ -695,7 +710,7 @@ const SCHEMA = {
                { k: 'host', t: 'text', hint: 'serial gateway: its address (only without device)' }, { k: 'port', t: 'number', ...SPEC_DRV.port(502), hint: 'serial gateway: its TCP port' }],
       table: { key: 'map', label: 'Register map', columns: [
         { k: 'tag', t: 'tag' }, { k: 'area', t: 'select', o: ['holding', 'input', 'coil', 'discrete'], d: 'holding', alias: { hr: 'holding', ir: 'input', di: 'discrete' }, nocase: true, out: 'problem', note: 'it is taken as holding' }, { k: 'addr', t: 'number', hint: 'the register number from 0 in its area (40001 = holding 0, 30001 = input 0)' },
-        { k: 'dtype', t: 'select', o: ['', 'int16', 'uint16', 'int32', 'uint32', 'float', 'bool'] },
+        { k: 'dtype', t: 'select', o: ['', 'int16', 'uint16', 'int32', 'uint32', 'float', 'bool'], empty: 'uint16 (default)' },
         { k: 'scale', t: 'number', d: 1 }, { k: 'offset', t: 'number', d: 0 }, { k: 'access', t: 'select', ...SPEC_DRV.access, dNote: 'rw; ro for an input register or a discrete input' },
         { k: 'unit_id', t: 'number', opt: true, ...SPEC_DRV.byte(1, 247), dNote: 'the unit_id of the driver' }, { k: 'swap_words', t: 'bool', opt: true, hint: 'the low word of this 32-bit value comes first (also when the driver does not say so)' }] },
     },
