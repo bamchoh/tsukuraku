@@ -67,16 +67,15 @@ const Props = {
       }
       case 'select': {
         const o = f.o || [];
-        const s = U.el('select', Object.assign(attrs, { onchange: e => this.setVal(obj, k, e.target.value) }));
+        // (f.conv: the value as the file keeps it - one change handler, so one undo step)
+        const s = U.el('select', Object.assign(attrs, { onchange: e => this.setVal(obj, k, f.conv ? f.conv(e.target.value) : e.target.value) }));
         for (const opt of o) s.append(U.el('option', { value: opt, selected: String(v === undefined ? '' : v) === String(opt) }, opt === '' ? I18N.t(f.empty || '(default)') : I18N.value(opt)));
         if (v !== undefined && !o.map(String).includes(String(v))) s.append(U.el('option', { value: v, selected: true }, v));
         return s;
       }
       case 'font': {
         // (a number in the file: the select gave "14")
-        const s = this.editor(obj, k, { t: 'select', o: [''].concat(SCHEMA.fonts) }, fk);
-        s.onchange = e => this.setVal(obj, k, e.target.value === '' ? undefined : Number(e.target.value));
-        return s;
+        return this.editor(obj, k, { t: 'select', o: [''].concat(SCHEMA.fonts), conv: x => (x === '' ? undefined : Number(x)) }, fk);
       }
       case 'anim': return this.editor(obj, k, { t: 'select', o: [''].concat(SCHEMA.anims) }, fk);
       case 'screen': return this.editor(obj, k, { t: 'select', o: [''].concat(M.screenNames()) }, fk);

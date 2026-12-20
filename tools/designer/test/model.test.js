@@ -2833,6 +2833,26 @@ test('problems: what --check finds in alarms and schedules, the designer finds t
   assert.ok(!texts.some(t => /undefined/.test(t)));
 });
 
+test('problems: set / toggle / inc / dec without a tag in a widget\'s event or the scanner\'s on_scan - as --check ("+ action" adds a set with an empty tag)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.tags = [{ name: 'b', type: 'bool' }];
+  M.st.project.scanner = { on_scan: [{ action: 'inc' }] };
+  M.screen().children = [{ type: 'button', on_click: [{ action: 'set', tag: '', value: true }, { action: 'Toggle' }, { action: 'set', tag: 'b', value: true }],
+    on_release: { action: 'dec', tag: '' } }];
+  const found = M.problems().filter(p => /no tag$/.test(p.text));
+  deq(found.map(p => p.text).sort(), ['on_click (set): no tag', 'on_click (toggle): no tag', 'on_release (dec): no tag', 'scanner: on_scan (inc): no tag']);
+  const at = found.find(p => p.text === 'on_click (set): no tag');
+  deq([at.screen, at.path], [0, [0]]);
+  // in Japanese
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  assert.equal(I18N.t('on_click (set): no tag'), 'on_click (set): 書き込むタグが選ばれていません');
+  assert.equal(I18N.t('scanner: on_scan (inc): no tag'), 'スキャナー: on_scan (inc): 書き込むタグが選ばれていません');
+});
+
 // ---------------------------------------------------------------- tags from a PLC file (plc_import.js)
 function loadPlc() {
   const g = load();
