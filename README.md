@@ -1050,7 +1050,7 @@ build\bin\hml_designer.exe --help                         # what the command lin
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Left: Widgets | The palette. A click adds the widget to the selected panel (or the screen); the field at the top filters the list by name. "Ready-made buttons" come first |
 | Left: Screens / Tags / Drivers / Project | Adding and deleting screens and the start screen, the tag table, driver settings (a form for every driver, + raw JSON), display size, theme, touch calibration |
-| Center: canvas | Drag to move, resize with the handle at the bottom right, move 1 px with the arrow keys (10 px with Shift). Children of a flex layout follow the settings of their parent and cannot be moved |
+| Center: canvas | Drag to move, resize with the handle at the bottom right, move 1 px with the arrow keys (10 px with Shift). Children of a flex layout are placed by their parent: a drag changes their order, and the handles at the right and the bottom change their size |
 | Right: tree + properties | Hierarchy and order (▲▼ for forward and back, ⇥⇤ to move into and out of a panel), position / size / flags / style (per selector) / bindings / events (lists of actions) |
 | Preview | Saves, then has `hml_runtime` draw that screen (`--check --render`: nothing runs or connects) and shows the picture. The tags have their init values, or the values tried in **Try values**. The canvas is an approximation, so make the final check here |
 | Run | Saves and starts `hml_runtime` normally. The log of the runtime appears in the panel at the bottom of the designer (stop, copy, hide; show it again with "Runtime" in the status bar). Another Run closes the previous runtime and then starts |
@@ -1270,6 +1270,8 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
 
 - **Ready-made buttons**: at the top of the widget list are buttons that already do something - go to a screen, back, open the
   system settings, login / logout. They are ordinary buttons with their event filled in; change it under "Events / actions".
+  Beside "Numeric display" is "Numeric input": a numeric display with "input" ticked, for a setpoint. On the canvas a small
+  pen at the left marks a field that takes input (the device draws both alike).
 - **What a widget does comes first**: in the properties, "Bind (tags)" and "Events / actions" are right after the settings of
   the widget. An event is a block, each of its actions a card: the kind of action over the whole width, one line per setting.
   Adding an event opens the list of what can happen at once.
@@ -1332,6 +1334,7 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
   screen - it stays where it is seen, and one undo takes it all back. The panel it would go into is lit while dragging; Alt + drag only moves. Alt + click selects the widget under the selected one there.
 - **Texts on the canvas**: a double-click on a label, button or check box opens its text right there. Enter keeps it (Shift+Enter: a new
   line), Esc leaves it, a click elsewhere keeps it; one undo step.
+  A text `"@id"` of the texts table is edited in the language the canvas shows; the widget keeps `"@id"` (the property panel's "text" field changes the id).
 - **The side panels** are as wide as you drag their borders (kept on this PC; a double-click on a border gives the default back). While the
   zoom is the one of "Fit", the screen fits again when a panel or the window changes size. In a narrow window the panels get narrower and
   the toolbar stays one row ("Save As" moves into the … menu).
