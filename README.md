@@ -1332,6 +1332,7 @@ and the designer sends the project file over an encrypted connection (TLS 1.2). 
   screen - it stays where it is seen, and one undo takes it all back. The panel it would go into is lit while dragging; Alt + drag only moves. Alt + click selects the widget under the selected one there.
 - **Texts on the canvas**: a double-click on a label, button or check box opens its text right there. Enter keeps it (Shift+Enter: a new
   line), Esc leaves it, a click elsewhere keeps it; one undo step.
+  A text `"@id"` of the texts table is edited in the language the canvas shows; the widget keeps `"@id"`.
 - **The side panels** are as wide as you drag their borders (kept on this PC; a double-click on a border gives the default back). While the
   zoom is the one of "Fit", the screen fits again when a panel or the window changes size. In a narrow window the panels get narrower and
   the toolbar stays one row ("Save As" moves into the … menu).
