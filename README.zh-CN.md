@@ -113,6 +113,12 @@ gh attestation verify tsukuraku-0.1.1-windows-x64.zip --repo bamchoh/tsukuraku
 
 如果从中国访问 GitHub 下载较慢，目前还没有国内的镜像。
 
+## 0.19.0 的变化（升级前请看）
+
+- **设计器：点击按钮里面的图标或标签会选中按钮**（像分组一样），再点一次才选中里面的部件。
+- **设计器：驱动页面**中很少修改的设置（超时、重连等待等）折叠在“More settings”下，寄存器映射紧跟在连接设置之后。
+- **新的建议**：Modbus 寄存器按 16 位整数读取而标签是 `"type": "float"` 时，`--check` 和设计器会给出建议（默认仍为 uint16，读取方式不变）。示例项目 demo 和 lcd35 的 recipes 画面去掉了从未使用的键盘。完整列表见 [CHANGELOG.md](CHANGELOG.md)（英文）。
+
 ## 0.18.2 的变化（升级前请看）
 
 - **通信徽章自动折叠**：项目画面上的“No connection”/“Not sent”徽章打开 10 秒后自动折叠为右上角的小符号（有新问题或经过 `comm_warning_reopen_min` 后会再打开）。以前它一直打开，会挡住右上角按钮的一次点击。
