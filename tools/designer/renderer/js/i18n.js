@@ -118,13 +118,19 @@ const I18N = {
     if (Object.prototype.hasOwnProperty.call(this.TEXT_JA, s)) return this.TEXT_JA[s];
     // texts with values in them ("saved D:/x/project.json")
     // $1 is what the pattern took out, as it is (a name: a tag, a screen - "running" is not "実行中", nor a screen
-    // "Alarm list" 「アラーム一覧」). $t1 is looked up too: a reason after "Deploy failed: " (it stayed English).
-    for (const [re, to] of this.PATTERNS_JA) if (re.test(s)) return s.replace(re, (...m) => to.replace(/\$(t?)(\d)/g, (x, tr, i) => {
+    // "Alarm list" 「アラーム一覧」). $t1 is looked up too: a reason after "Deploy failed: " (it stayed English). $w1 is
+    // a kind of widget (alarm_banner), named as the palette names it (アラームバナー): the key began the sentence.
+    for (const [re, to] of this.PATTERNS_JA) if (re.test(s)) return s.replace(re, (...m) => to.replace(/\$([tw]?)(\d)/g, (x, tr, i) => {
       const c = m[Number(i)];
-      return c === undefined ? '' : tr ? this.t(c) : c;
+      return c === undefined ? '' : tr === 't' ? this.t(c) : tr === 'w' ? this.kind(c) : c;
     }));
     if (this.collect && /[A-Za-z]{3}/.test(s) && /\s/.test(s.trim())) this.collect.add(s);   // development aid: phrases without a translation
     return text;
+  },
+  // the name of a kind of widget as the palette says it ("alarm_banner" -> "アラームバナー"); not a kind: as it is
+  kind(type) {
+    const t = type && typeof SCHEMA !== 'undefined' && Object.prototype.hasOwnProperty.call(SCHEMA.types, type) ? SCHEMA.types[type] : null;
+    return t && t.label ? this.t(t.label) : type;
   },
   // a text with values in it: I18N.f('Delete screen "{0}"?', name)
   f(template, ...args) {
