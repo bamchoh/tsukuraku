@@ -715,11 +715,17 @@ void read_screens(Checker& c, const json& root, const std::string& pj, std::vect
             for(const Screen& s : screens) {
                 if(!s.def.is_object() || jbool(s.def, "popup", false)) continue;
                 if(has_place(jget(s.def, "children"))) continue;
-                if(const std::string tpl = jstr(s.def, "template", ""); !tpl.empty()) {
-                    bool placed = false;
-                    for(const Screen& t : screens) placed = placed || (t.def.is_object() && jstr(t.def, "name", "") == tpl && has_place(jget(t.def, "children")));
-                    if(placed) continue;
+                // (the whole chain of templates: a template's template draws on this screen too - #969)
+                bool placed = false;
+                std::set<std::string> seen;
+                for(std::string tpl = jstr(s.def, "template", ""); !tpl.empty() && !placed && seen.insert(tpl).second && seen.size() <= 9;) {
+                    const Screen* t = nullptr;
+                    for(const Screen& c : screens) if(c.def.is_object() && jstr(c.def, "name", "") == tpl) { t = &c; break; }
+                    if(!t) break;
+                    placed = has_place(jget(t->def, "children"));
+                    tpl = jstr(t->def, "template", "");
                 }
+                if(placed) continue;
                 const json* ch = jget(s.def, "children");
                 if(!ch || !ch->is_array()) continue;
                 c.file = s.file;

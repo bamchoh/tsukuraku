@@ -304,7 +304,7 @@ Object.assign(M, {
         this.st.screens.forEach((s, si) => {
           if (!s.data || s.data.popup) return;
           if (hasPlace(s.data.children)) return;
-          if (s.data.template && this.st.screens.some(t => t.data && t.data.name === s.data.template && hasPlace(t.data.children))) return;
+          if (this.templateChain(s.data).layers.some(t => hasPlace(t.children))) return;   // (the whole chain: #969)
           (s.data.children || []).forEach((w, i) => {
             if (!w || typeof w !== 'object') return;
             const presses = takes.includes(w.type) || ((w.type === 'numeric_display' || w.type === 'text_display') && w.input === true) || w.type === 'password_display'

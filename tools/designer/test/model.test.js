@@ -2211,6 +2211,13 @@ test('M advice: the sound off from the start (#719); a pressed widget under the 
   M.st.screens[1].data.children = [{ type: 'comm_badge' }];
   M.st.screens[0].data.template = 'tpl';
   assert.ok(!M.advice().some(p => /corner sign/.test(p.text)));
+  // ... two templates down too: the template's template draws on the screen (#969)
+  M.addScreen('mid');
+  M.st.screens[2].data.template = 'tpl';
+  M.st.screens[0].data.template = 'mid';
+  assert.ok(!M.advice().some(p => /corner sign/.test(p.text)));
+  M.st.screens[1].data.children = [];
+  assert.ok(M.advice().some(p => /corner sign/.test(p.text)), 'no comm_badge anywhere in the chain: said again');
 });
 
 test('M advice: a tag set twice in one action list is no pulse (as --check; #452 P8)', () => {
