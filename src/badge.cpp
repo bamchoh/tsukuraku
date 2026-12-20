@@ -130,7 +130,8 @@ void set_symbol(lv_obj_t* o, size_t problems, bool red)
 }
 
 // Something of the top layer over a "comm_badge" widget - a popup (its backdrop), the procedure of an alarm, a dialog
-// of a recipe table: the symbol in the widget would be under it, unseen and out of reach (review #722).
+// of a recipe table: the symbol in the widget would be under it, unseen and out of reach (review #722). A short message
+// (a flash band, a note) takes no tap and goes by itself: it is no cover, or the lines would jump to the corner (#969).
 bool covered(lv_obj_t* slot)
 {
     lv_area_t a;
@@ -139,7 +140,7 @@ bool covered(lv_obj_t* slot)
     lv_obj_update_layout(top);                                   // (a popup just opened: its size)
     for(uint32_t i = 0; i < lv_obj_get_child_count(top); i++) {
         lv_obj_t* o = lv_obj_get_child(top, static_cast<int32_t>(i));
-        if(o == s_lines || o == s_corner || lv_obj_is_hidden(o)) continue;
+        if(o == s_lines || o == s_corner || lv_obj_is_hidden(o) || !lv_obj_is_clickable(o)) continue;
         lv_area_t b;
         lv_obj_get_coords(o, &b);
         if(a.x1 <= b.x2 && b.x1 <= a.x2 && a.y1 <= b.y2 && b.y1 <= a.y2) return true;
