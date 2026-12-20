@@ -13,19 +13,19 @@ How to use bindings, actions, popups and the special widgets (alarm list, trend,
 | --- | --- | --- | --- |
 | `panel` | Panel | `overflow` (number — 1 .. 1024 px, a whole number (or 0)), `children` (array of widgets) | `{"w":200,"h":120}` |
 | `label` | Label | `text` (text), `long_mode` (`wrap` / `dots` / `scroll` / `circular` / `clip`) | `{"text":"Label"}` |
-| `button` | Button | `text` (text), `checkable` (true / false) | `{"text":"Button"}` |
-| `switch` | Switch | `checked` (true / false) | - |
+| `button` | Button | `text` (text), `checkable` (true / false) | `{"text":"Button","w":100,"h":48}` |
+| `switch` | Switch | `checked` (true / false) | `{"w":96,"h":48}` |
 | `checkbox` | Checkbox | `text` (text), `checked` (true / false) | `{"text":"Check"}` |
 | `slider` | Slider | `min` (number — default 0), `max` (number — default 100), `value` (number — default 0), `write_on` (`release` / `change` — default release) | `{"w":200,"min":0,"max":100}` |
 | `bar` | Bar | `min` (number — default 0), `max` (number — default 100), `value` (number — default 0) | `{"w":200,"h":10,"min":0,"max":100}` |
 | `arc` | Arc | `min` (number — default 0), `max` (number — default 100), `value` (number — default 0), `start_angle` (number — default 135), `end_angle` (number — default 45), `rotation` (number — default 0), `adjustable` (true / false), `write_on` (`release` / `change` — default release) | `{"w":130,"h":130,"min":0,"max":100}` |
 | `led` | LED | `color` (color), `on` (true / false) | `{"w":26,"h":26,"color":"#4caf50"}` |
-| `dropdown` | Dropdown | `options` (array of texts), `selected` (number) | `{"w":160,"options":["Option 1","Option 2","Option 3"]}` |
+| `dropdown` | Dropdown | `options` (array of texts), `selected` (number) | `{"w":160,"h":48,"options":["Option 1","Option 2","Option 3"]}` |
 | `roller` | Roller | `options` (array of texts), `selected` (number — default 0), `visible_rows` (number — default 3), `infinite` (true / false) | `{"w":120,"options":["One","Two","Three"],"visible_rows":3}` |
-| `textarea` | Text area | `text` (text), `placeholder` (text), `one_line` (true / false), `password` (true / false), `max_length` (number), `accepted_chars` (text) | `{"w":200,"one_line":true,"placeholder":"type here"}` |
+| `textarea` | Text area | `text` (text), `placeholder` (text), `one_line` (true / false), `password` (true / false), `max_length` (number), `accepted_chars` (text) | `{"w":200,"h":48,"one_line":true,"placeholder":"type here"}` |
 | `numeric_display` | Numeric display | `input` (true / false), `decimals` (number), `format` (text), `unit` (text), `min` (number), `max` (number), `placeholder` (text), `accepted_chars` (text) | `{"w":120}` |
 | `text_display` | Text display | `input` (true / false), `text` (text), `placeholder` (text), `max_length` (number), `accepted_chars` (text), `one_line` (true / false) | `{"w":160}` |
-| `password_display` | Password input | `input` (true / false), `placeholder` (text), `max_length` (number), `accepted_chars` (text) | `{"w":160,"max_length":8}` |
+| `password_display` | Password input | `input` (true / false), `placeholder` (text), `max_length` (number), `accepted_chars` (text) | `{"w":160,"h":48,"max_length":8}` |
 | `image` | Image | `src` (image path), `fit` (`contain` / `stretch` / `tile` / `center`), `zoom` (number — default 1), `rotation` (number — default 0) | - |
 | `chart` | Chart | `chart_type` (`line` / `bar` / `scatter` — default line), `points` (number — default 50), `min` (number — default 0), `max` (number — default 100), `sample_ms` (number — default 500 ms), `hdiv` (number — default 5), `vdiv` (number — default 8), `update_mode` (`shift` / `circular` — default shift), `no_points` (true / false), `series` (`[{ "tag", "color", "scale" }]`) | `{"w":300,"h":160,"chart_type":"line","points":100,"min":0,"max":100,"sample_ms":500,"hdiv":3,"vdiv":5,"series":[]}` |
 | `spinner` | Spinner | `time` (number — default 1000 ms), `angle` (number — default 60) | `{"w":60,"h":60}` |

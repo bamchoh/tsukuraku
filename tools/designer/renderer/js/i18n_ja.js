@@ -22,7 +22,7 @@ Object.assign(I18N.TEXT_JA, {
 
   // ---- screens / tags
   'start screen': '開始画面', 'rename': '名前の変更', 'delete': '削除', 'remove': '削除', 'filter by name': '名前で絞り込み', '+ Add tag': '+ タグを追加',
-  'Screen name': '画面の名前', 'New screen name': '新しい画面の名前', 'name already used or invalid': 'その名前はすでに使われているか、使えない名前です',
+  'Screen name': '画面の名前', 'New screen name': '新しい画面の名前', 'A screen name is letters A-Z, digits, _ and - only (it is the file name)': '画面の名前に使えるのは、半角の英字・数字・_・- だけです（ファイル名になるため）', 'Another screen has this name': 'この名前の画面がもうあります', 'Type a name': '名前を入れてください', 'Use "{0}"': '「{0}」にする', 'name already used or invalid': 'その名前はすでに使われているか、使えない名前です',
   'Discard unsaved changes?': '保存していない変更を破棄しますか？',
 
   // ---- property panel
@@ -620,7 +620,7 @@ Object.assign(I18N.TEXT_JA, { 'Replace': '置換', 'Find and replace tag names a
 Object.assign(I18N.KEYS_JA, { transfers: 'データ転送', transfer_from: '転送元', tag_from: '元のタグ (from)', transfer_to: '転送先', trigger: 'きっかけ', every_ms: '周期 (ms)', out_of_range: '範囲外の値', transfer_when: '条件' });
 Object.assign(I18N.TEXT_JA, { 'Transfers': 'データ転送', '(on change)': '(変化したとき)', '(not written)': '(書かない)', 'values copied from one tag to another': 'タグの値を別のタグに写す',
   'the tag the value is taken from': '値を取るタグ', 'the tag the value is written to': '値を書くタグ',
-  'Vertical bar': '縦バー',
+  'Vertical bar': '縦バー', 'Numeric input': '数値入力',
   'on change: when the source changes. cyclic: also every period (sets the destination right again when it was changed elsewhere)': '変化したとき: 転送元が変わったとき。cyclic: 周期ごとにも書く（転送先がほかで書き換えられても元に戻す）',
   'cyclic: the period in ms': 'cyclic のときの周期 ms', 'the value is multiplied by this': '値にこれを掛ける', '... and this is added': '…さらにこれを足す',
   'a value outside the limits of the destination tag: not written, or the nearest limit is written (clamp)': '転送先のタグの上下限を外れた値: 書かない、または近いほうの限界値を書く（clamp）',
@@ -709,6 +709,11 @@ Object.assign(I18N.ACTIONS_JA, { language: '表示言語を切り替える' });
 Object.assign(I18N.TEXT_JA, {
   'Texts': '多言語テキスト', 'Font': 'フォント', 'Preview in': 'プレビューの言語', '+ Add text': '+ テキストを追加', 'No texts yet.': 'テキストはまだありません。',
   'Texts in several languages (Ctrl+8)': '多言語テキスト (Ctrl+8)',
+  'filter by id or text': 'ID か文言で絞り込み', 'Show where this text is used': 'このテキストの使用箇所を表示',
+  'This text is not used anywhere': 'このテキストはどこでも使われていません', 'Text "{0}" is used here ({1})': 'テキスト「{0}」の使用箇所 ({1})',
+  'Texts: {0}': 'テキスト: {0}',
+  'The language the canvas shows the texts (@id) in. The device starts in the start language of the project (Texts tab)':
+    'キャンバスでテキスト（@ID）を表示する言語。装置はプロジェクトの開始時の言語で起動します（多言語テキストのタブ）',
   'when a bound tag is written: release (default) - the value the finger lets go at, once; change - every value on the way while it is dragged (the PLC gets values nobody chose). Keys and an encoder write each step': 'つないだタグに書くとき: release（既定）は、指を離した位置の値を 1 回だけ書く。change は、動かしている途中の値も全部書く（PLC に、誰も選んでいない値が届く）。キーやエンコーダーでは 1 段ごとに書く', 'Project settings: display, theme, fonts, start screen, remote display ... (Ctrl+9)': 'プロジェクトの設定: 画面の大きさ、テーマ、フォント、開始画面、遠隔表示など (Ctrl+9)', 'Text id (letters, digits, _ . -)': 'テキストの ID（英数字と _ . -）',
   'Write "@id" as the text of a widget (text, placeholder, options, labels) or as an alarm message: the device shows the text in its language. The language is the tag sys.lang; switch it with the action "language" (or a widget bound to sys.lang). Japanese, Chinese ... need a font that has them: Project tab > Font.':
     '部品のテキスト（text、placeholder、options、labels）やアラームのメッセージに「@ID」と書くと、装置はその言語のテキストを表示します。言語はタグ sys.lang で、動作「表示言語を切り替える」（または sys.lang に連動した部品）で切り替えます。日本語や中国語などには、その文字があるフォントが必要です（プロジェクト タブ > フォント）。',
@@ -873,6 +878,7 @@ Object.assign(I18N.KEYS_JA, { fit: '大きさの合わせ方', bg_image: '背景
 Object.assign(I18N.VALUES_JA, { contain: '全体が入るように', stretch: '引き伸ばす', tile: '敷き詰める' });
 Object.assign(I18N.TEXT_JA, {
   '(its own size)': '（元の大きさ）',
+  'uint16 (default)': 'uint16（既定）',
   'how the picture fills w / h: contain (whole picture, proportions kept), stretch, tile (repeated), center. PNG only: a JPEG / BMP is shown in its own size': '画像を w / h にどう合わせるか: contain（比率を保って全体が入る）、stretch（引き伸ばす）、tile（敷き詰める）、center（中央に元の大きさで）。PNG だけ（JPEG / BMP は元の大きさで表示されます）',
   'choose an image: PNG, JPEG, BMP or GIF (copied into the project)': '画像を選ぶ: PNG、JPEG、BMP、GIF（プロジェクトにコピーされます）',
 });
@@ -930,6 +936,8 @@ Object.assign(I18N.TEXT_JA, {
 I18N.PATTERNS_JA.push(
   [/^(.*): map row (\d+): no tag \(the row is skipped\)$/, '$1: 割り付けの $2 行目: タグがありません（この行は読み飛ばされます）'],
   [/^(.*): map row (\d+): no address \(the row is skipped\)$/, '$1: 割り付けの $2 行目: アドレスがありません（この行は読み飛ばされます）'],
+  [/^(.*): map row (\d+): tag "(.*)" is float, the register is read as a 16-bit integer \((.*)\): a real number of the PLC needs "dtype": "float" \(two registers\); a value in tenths needs a "scale"$/,
+   '$1: 割り付けの $2 行目: タグ「$3」は float ですが、レジスタは 16 ビットの整数として読まれます（$4）。PLC の実数なら "dtype": "float"（2 レジスタ）に、0.1 単位の値なら "scale" を指定してください'],
   [/^alarm (\d+) has no name \(the runtime skips it\)$/, 'アラーム $1 に名前がありません（ランタイムは読み飛ばします）'],
   [/^data log group (\d+) has no name \(the runtime skips it\)$/, '変数ロギングのグループ $1 に名前がありません（ランタイムは読み飛ばします）'],
 );
@@ -973,7 +981,11 @@ Object.assign(I18N.TEXT_JA, {
   'trend: choose a data log group (group), or enter the tags and press "New log group for these tags": it records the tags the trend shows': 'トレンド: ロギンググループ（group）を選ぶか、タグを入れて「このタグのロギンググループを作る」を押してください。トレンドに出すタグを記録するものです',
   'bar_chart: choose a data log group (group), or enter the tag and press "New log group for these tags": it records the tag the chart shows': '棒グラフ: ロギンググループ（group）を選ぶか、タグを入れて「このタグのロギンググループを作る」を押してください。グラフに出すタグを記録するものです',
   'Add tag "{0}"': 'タグ「{0}」を追加',
-  'Tag "{0}" was added ({1}). Connect it to a device in the Tags tab': 'タグ「{0}」を追加しました（{1}）。機器とのつなぎ方は「タグ」タブで設定します',
+  'Tag "{0}" was added ({1}). To connect it to a device, map it in the Drivers tab': 'タグ「{0}」を追加しました（{1}）。機器への割り付けは「ドライバー」タブで行います',
+  'Tag "{0}" was added ({1}), connected by this row': 'タグ「{0}」を追加しました（{1}）。この行で機器に割り付け済みです',
+  'Use "{0}"': '「{0}」に直す',
+  '"{0}" was changed to the tag "{1}" (Undo puts it back)': '「{0}」をタグ「{1}」に直しました（元に戻すで戻せます）',
+  'Nothing was changed: the project changed since': '変更していません: その後にプロジェクトが変わっています',
 });
 Object.assign(I18N.TEXT_JA, {
   'no data log group "{0}"': 'ロギンググループ「{0}」がありません',
@@ -1749,5 +1761,9 @@ Object.assign(I18N.TEXT_JA, { 'Open the driver': 'ドライバーを開く', 'co
 Object.assign(I18N.TEXT_JA, { 'the most registers one read asks for (1 = one item a request, as before). More: items whose addresses touch are read together (a gap is never read) - fewer requests, faster with many items. A unit that refuses or does not answer a longer request is read item by item again (said in the system log)':
   '1 回の読み出しで求めるレジスタ数の上限（1 = これまでどおり 1 行に 1 要求）。2 以上: アドレスが続く行をまとめて読む（間のあいたアドレスは読まない）。要求が減り、行が多いときに速くなる。長い要求を断る・答えないユニットは 1 行ずつに戻る（システムログに出る）' });
 Object.assign(I18N.KEYS_JA, { read_max: 'まとめ読みの上限' });
+Object.assign(I18N.TEXT_JA, {
+  'Part of the template "{0}": double-click to open it': 'テンプレート「{0}」の部品です。ダブルクリックで開きます',
+  'Open the template "{0}"': 'テンプレート「{0}」を開く',
+  'double-click': 'ダブルクリック' });
 Object.assign(I18N.TEXT_JA, { 'The {1} text of "@{0}" (the other languages stay). To change the id itself: the "text" field of the property panel': '「@{0}」の {1} の文字を編集します（ほかの言語はそのまま）。ID そのものを変えるときは、プロパティの「テキスト」欄で変えます',
   'Text "{0}" in {1} - the Texts page has every language': '多言語テキスト「{0}」の {1}。すべての言語は「多言語テキスト」で編集します', '{0}: no text yet': '{0}: まだありません' });
