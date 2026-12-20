@@ -464,9 +464,11 @@ Object.assign(M, {
           chain.push(t.data);
           next = t.data.template;
         }
+        // "input" read as the runtime reads it (jsonutil.cpp jbool): true, a number not 0, the text "true" in any case
+        const jbool = (v, dflt) => typeof v === 'boolean' ? v : typeof v === 'number' ? v !== 0 : typeof v === 'string' ? v.toLowerCase() === 'true' : dflt;
         const field = w => {
           const ty = typeof w.type === 'string' ? w.type.toLowerCase() : '';
-          return ty === 'textarea' || (ty === 'password_display' && w.input !== false) || ((ty === 'numeric_display' || ty === 'text_display') && w.input === true);
+          return ty === 'textarea' || (['password_display', 'numeric_display', 'text_display'].includes(ty) && jbool(w.input, ty === 'password_display'));
         };
         if (!chain.some(c => findPath(c, field)))
           out.push({ advice: true, text: 'a keyboard on a screen with no field to type into (a text field, a data display with "input": true, a password field): it is never used', screen: si, path: kb });

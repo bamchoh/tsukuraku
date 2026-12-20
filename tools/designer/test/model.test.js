@@ -4874,8 +4874,15 @@ test('M advice: a keyboard on a screen with no field to type into (round 6 L7)',
     M.screen().children = [{ type: 'panel', children: [f] }, { type: 'keyboard' }];
     assert.equal(said().length, 0, JSON.stringify(f));
   }
-  M.screen().children = [{ type: 'password_display', input: false }, { type: 'keyboard' }];
-  assert.equal(said().length, 1, 'a password display with "input": false');
+  // "input" as the runtime's jbool reads it: 1 / "TRUE" are true, 0 / "false" / "yes" are false
+  for (const f of [{ type: 'numeric_display', input: 1 }, { type: 'text_display', input: 'TRUE' }, { type: 'password_display', input: null }]) {
+    M.screen().children = [f, { type: 'keyboard' }];
+    assert.equal(said().length, 0, JSON.stringify(f));
+  }
+  for (const f of [{ type: 'password_display', input: false }, { type: 'password_display', input: 0 }, { type: 'password_display', input: 'false' }, { type: 'numeric_display', input: 'yes' }]) {
+    M.screen().children = [f, { type: 'keyboard' }];
+    assert.equal(said().length, 1, JSON.stringify(f));
+  }
   // the field in the screen's template (built into the same screen) / the keyboard in the template, the field in the screen
   M.screen().children = [{ type: 'keyboard' }];
   M.screen().template = 'frame';
@@ -4892,4 +4899,15 @@ test('M advice: a keyboard on a screen with no field to type into (round 6 L7)',
   const I18N = vm.runInContext('I18N', ctx);
   I18N.set('ja');
   assert.match(I18N.t(said()[0].text), /キーボード/);
+  // the shipped projects (not projects/demo, the user's own work): no keyboard without a field
+  const root = path.join(__dirname, '..', '..', '..', 'projects');
+  for (const name of fs.readdirSync(root)) {
+    const dir = path.join(root, name), pj = path.join(dir, 'project.json');
+    if (name === 'demo' || !fs.existsSync(pj)) continue;
+    const { M: P, U } = load();
+    const text = fs.readFileSync(pj, 'utf8'), project = U.parseLooseJson(text);
+    const screens = (project.screens || []).map(s => typeof s === 'string' ? { file: s, text: fs.readFileSync(path.join(dir, s), 'utf8') } : { inline: true });
+    P.loadFromHost({ path: pj, dir, project: text, screens });
+    deq(P.advice().filter(p => /a keyboard on a screen with no field/.test(p.text)).map(p => P.st.screens[p.screen].data.name), [], name);
+  }
 });
