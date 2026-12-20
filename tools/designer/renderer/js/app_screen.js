@@ -255,10 +255,19 @@ Object.assign(App, {
     this.toast(I18N.t('A screen name is letters A-Z, digits, _ and - (it is the file name): left as it was'), 4000);
     return false;
   },
+  // The check of the dialogs that ask a screen name (new, rename; `except`: the screen renamed): the dialog stays open
+  // with what is wrong and a name that can be used - a name in Japanese was refused after the dialog had closed, and
+  // the name and the new screen were lost
+  screenNameCheck(except) {
+    return v => {
+      const p = M.screenNameProblem(v, except);
+      return p ? { error: p === 'chars' ? 'A screen name is letters A-Z, digits, _ and - only (it is the file name)' : p === 'taken' ? 'Another screen has this name' : 'Type a name',
+        suggest: M.freeScreenName() } : null;
+    };
+  },
   // a new screen, on the template chosen in the Screens tab (as its "Add screen" does)
   async newScreen() {
-    const n = await this.prompt('New screen name', 'screen' + (M.st.screens.length + 1));
-    if (n && !this.screenNameOk(n)) return;
+    const n = await this.prompt('New screen name', M.freeScreenName(), this.screenNameCheck());
     if (n && !M.addScreen(n, Panels.newScreenTemplate || '')) this.toast('name already used or invalid', 2500);
   },
   closeTab(file) {
