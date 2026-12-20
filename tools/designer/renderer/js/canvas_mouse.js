@@ -482,8 +482,9 @@ Object.assign(Canvas, {
     const pe = this.root.querySelector('[data-path="' + U.pathStr(cp) + '"]');
     const pr = pe && pe.getBoundingClientRect();
     d.out = !pr || e.clientX < pr.left || e.clientX > pr.right || e.clientY < pr.top || e.clientY > pr.bottom;
-    const sibs = (M.get(cp).children || []).map((c, i) => ({ i, el: this.root.querySelector('[data-path="' + U.pathStr(cp.concat(i)) + '"]') }))
-      .filter(s => s.i !== me && s.el).map(s => ({ i: s.i, r: s.el.getBoundingClientRect() }));
+    // (not a keyboard: it is drawn over the screen where it is aligned, not in the row - its box says nothing of the order)
+    const sibs = (M.get(cp).children || []).map((c, i) => ({ i, c, el: this.root.querySelector('[data-path="' + U.pathStr(cp.concat(i)) + '"]') }))
+      .filter(s => s.i !== me && s.el && !(s.c && s.c.type === 'keyboard')).map(s => ({ i: s.i, r: s.el.getBoundingClientRect() }));
     if (d.line) { d.line.remove(); d.line = null; }
     if (d.out || !sibs.length) { d.to = null; return; }
     // the one nearest to the pointer, and before or after its middle (wrapped rows: the nearest in both directions)

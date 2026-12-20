@@ -445,6 +445,30 @@
     M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
   });
 
+  await test('a keyboard on a flex screen is drawn where it is aligned, over the screen - not in the flow (#962)', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_flex_kb');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().flex = 'column'; M.screen().children = [{ type: 'numeric_display', input: true, w: 120, h: 40 },
+        { type: 'keyboard', align: 'bottom_mid', w: '100%', h: '45%' }, { type: 'button', text: 'B', w: 100, h: 40 }]; });
+      App.doRefresh(); await frame();
+      const z = M.st.zoom, scr = Canvas.root.getBoundingClientRect(), num = el('0').getBoundingClientRect(), kb = el('1').getBoundingClientRect(), btn = el('2').getBoundingClientRect();
+      ok(Math.abs(kb.bottom - scr.bottom) <= 3 * z, 'the keyboard at the bottom of the screen: ' + kb.bottom + ' / ' + scr.bottom);
+      ok(btn.top - num.bottom < 30 * z, 'the button right after the field, not pushed down by the keyboard: ' + (btn.top - num.bottom));
+      // in a flex panel, a drag of a field over the keyboard: the keyboard's box is no place in the order - it goes after B
+      M.mutate(() => { delete M.screen().flex; M.screen().children = [{ type: 'panel', x: 20, y: 20, w: 400, h: 400, flex: 'column', children: [
+        { type: 'button', text: 'A', w: 100, h: 40 }, { type: 'keyboard', align: 'bottom_mid', w: '100%', h: '45%' }, { type: 'button', text: 'B', w: 100, h: 40 }] }]; });
+      App.doRefresh(); await frame();
+      const a = el('0.0').getBoundingClientRect(), k = el('0.1').getBoundingClientRect();
+      mouse(el('0.0'), 'mousedown', a.left + 10, a.top + 10);
+      mouse(document, 'mousemove', k.left + k.width / 2, k.bottom - 5); await frame();
+      mouse(document, 'mouseup', k.left + k.width / 2, k.bottom - 5); await frame();
+      eq(M.get([0]).children.map(w => w.text || w.type), ['keyboard', 'B', 'A'], 'A after B');
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('Shift + drag on a panel selects the widgets of the panel in the rectangle; a Shift + click there: as before', async () => {
     Panels.showView('screen');
     const cur = M.st.cur;

@@ -85,7 +85,8 @@ Object.assign(Canvas, {
       const d = M.st.project && M.st.project.display, k = Math.max(1, U.num(d && d.dpi, 130) / 130);
       s.maxWidth = Math.round(1000 * k) + 'px'; s.maxHeight = Math.round(340 * k) + 'px';
     }
-    if (parentFlex) {
+    // (a keyboard is not in the flow of a flex parent: it comes up over the screen where it is aligned, as on the device - #962)
+    if (parentFlex && w.type !== 'keyboard') {
       s.position = 'relative';
       if (w.flex_grow) s.flexGrow = w.flex_grow;
       return;
