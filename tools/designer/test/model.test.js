@@ -793,10 +793,11 @@ test('M.driverKey names drivers like the runtime does; local driver settings are
 test('M.driverFields: the rarely changed settings of a driver are folded, so its map comes soon after the connection (round 6 L4)', () => {
   const { M, SCHEMA } = load();
   const keys = defs => defs.map(f => f.k);
-  // modbus_tcp: the connection and what tells it is lost in view; waits, heartbeat, request size folded
+  // modbus_tcp: the connection, what tells it is lost and the heartbeat (safety) in view; waits, request size folded
   const tcp = M.driverFields('modbus_tcp', {});
-  deq(keys(tcp.main), ['host', 'port', 'unit_id', 'poll_ms', 'status_tag', 'comm_alarm', 'write_ranges']);
-  deq(keys(tcp.more), ['timeout_ms', 'reconnect_ms', 'heartbeat_tag', 'heartbeat_ms', 'send_wait_ms', 'read_max', 'default_swap_words']);
+  deq(keys(tcp.main), ['host', 'port', 'unit_id', 'poll_ms', 'status_tag', 'comm_alarm', 'heartbeat_tag', 'heartbeat_ms', 'write_ranges']);
+  deq(keys(tcp.more), ['timeout_ms', 'reconnect_ms', 'send_wait_ms', 'read_max', 'default_swap_words']);
+  for (const k of ['heartbeat_tag', 'heartbeat_ms']) assert.ok(!SCHEMA.driverFold.includes(k), k + ' is never folded');
   // every field of every driver is in exactly one of the two, in the order of the schema
   for (const [type, sch] of Object.entries(SCHEMA.drivers)) {
     const g = M.driverFields(type, {}), all = keys(sch.fields || []);
@@ -807,7 +808,7 @@ test('M.driverFields: the rarely changed settings of a driver are folded, so its
   const known = new Set(Object.values(SCHEMA.drivers).flatMap(s => keys(s.fields || [])));
   for (const k of SCHEMA.driverFold) assert.ok(known.has(k), k);
   // the folded settings that hold a value are named on the fold (seen without opening it)
-  deq(M.driverFields('modbus_tcp', { timeout_ms: 1000, heartbeat_tag: '', read_max: 8, host: 'x' }).set, ['timeout_ms', 'read_max']);
+  deq(M.driverFields('modbus_tcp', { timeout_ms: 1000, send_wait_ms: '', read_max: 8, host: 'x' }).set, ['timeout_ms', 'read_max']);
   deq(M.driverFields('nothing', {}), { main: [], more: [], set: [] });
 });
 
