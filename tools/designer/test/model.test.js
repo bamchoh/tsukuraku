@@ -4825,6 +4825,7 @@ test('M.flexIgnores: the children a flex layout would place by order although th
   const p = { type: 'panel', children: [{ type: 'led', x: -32, align: 'right_mid' }, { type: 'label', align: 'center' }, { type: 'label' }, { type: 'label', y: 4 }] };
   assert.equal(M.flexIgnores(p), 3);
   assert.equal(M.flexIgnores({ type: 'panel', children: [{ type: 'label' }] }), 0);
+  assert.equal(M.flexIgnores({ type: 'panel', children: [{ type: 'keyboard', align: 'bottom_mid' }] }), 0);   // floating: not in the flow
   assert.equal(M.flexIgnores({ type: 'panel' }), 0);
   assert.equal(M.flexIgnores(null), 0);
 });
