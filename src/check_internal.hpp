@@ -59,6 +59,7 @@ struct Checker {
     std::set<std::string> tags, screens, popups, scripts, texts, languages, books;
     std::set<std::string> driver_pages;              // "__system_driver_<key>" of the drivers of the project
     std::map<std::string, std::string> tag_types;                 // name -> "bool" / "int" / "float" / "string"
+    std::set<std::string> float_said;                             // tags whose "type": "float" is written (not by default)
     std::map<std::string, std::pair<double, double>> tag_range;   // name -> min, max (when the tag has them)
     std::map<std::string, std::set<std::string>> groups;      // data log group -> its tags (empty = all)
     bool has_texts = false, has_alarms = false, has_users = false;
