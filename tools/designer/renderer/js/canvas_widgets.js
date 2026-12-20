@@ -559,6 +559,13 @@ Object.assign(Canvas, {
     if (history) el.append(U.el('div', { class: 'lv-al-foot' }, U.el('span', { class: 'lv-al-btn' }, '◀'), U.el('span', null, '1 / 3'),
       U.el('span', { class: 'lv-al-btn' }, '▶'), w.severity ? null : U.el('span', { class: 'lv-al-dd' }, (lab.all || 'All') + ' ▾')));
   },
+  // the place of the runtime's sign: a dashed box with the symbol as it comes when a device is away (empty on the device
+  // while all is well)
+  w_comm_badge(el) {
+    el.style.outline = '1px dashed rgba(128,128,128,0.7)';
+    el.style.display = 'flex'; el.style.alignItems = 'center'; el.style.justifyContent = 'center';
+    el.append(U.el('span', { style: 'background:#c62828;color:#fff;border-radius:4px;padding:4px 6px;opacity:0.6;line-height:1' }, '⚠'));
+  },
   w_alarm_banner(el, w) {
     const a = this.alarmSamples()[0];
     if (!a) { el.append(U.el('span', { class: 'lv-grow' }, (w.labels && w.labels.idle) || 'No alarms')); return; }    // (no alarm with the values tried: as the device)

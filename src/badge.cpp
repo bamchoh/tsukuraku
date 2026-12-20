@@ -21,7 +21,8 @@ bool s_proj_open = false;
 uint32_t s_reopen_ms = kBadgeReopenMin * 60000;
 lv_obj_t* s_lines = nullptr;              // on the top layer: the lines
 lv_obj_t* s_corner = nullptr;             // on the top layer: the symbol
-std::vector<lv_obj_t*> s_slots;           // the places in the headers of the runtime's own screens
+std::vector<lv_obj_t*> s_slots;           // the places in the headers of the runtime's own screens, and "comm_badge" widgets
+std::set<lv_obj_t*> s_widget_slots;       // ... which of them are "comm_badge" widgets (the lines open under the widget)
 bool s_open = false;                      // the lines are shown now
 bool s_hold = false;                      // an on-screen keyboard is open: the badge steps aside (badge_hold)
 lv_timer_t* s_timer = nullptr;
@@ -67,6 +68,7 @@ void on_reach(lv_event_t* e) { lv_event_set_ext_draw_size(e, s_reach); }
 void on_slot_delete(lv_event_t* e)
 {
     s_slots.erase(std::remove(s_slots.begin(), s_slots.end(), lv_event_get_target_obj(e)), s_slots.end());
+    s_widget_slots.erase(lv_event_get_target_obj(e));
 }
 
 // What is touched: nothing of the theme, no scrolling, a little lighter while it is pressed.
@@ -127,11 +129,36 @@ void set_symbol(lv_obj_t* o, size_t problems, bool red)
     lv_obj_set_style_text_color(l, text_colour(red ? BadgeSource::Comm : BadgeSource::Write), 0);
 }
 
+// Something of the top layer over a "comm_badge" widget - a popup (its backdrop), the procedure of an alarm, a dialog
+// of a recipe table: the symbol in the widget would be under it, unseen and out of reach (review #722).
+bool covered(lv_obj_t* slot)
+{
+    lv_area_t a;
+    lv_obj_get_coords(slot, &a);
+    lv_obj_t* top = lv_layer_top();
+    lv_obj_update_layout(top);                                   // (a popup just opened: its size)
+    for(uint32_t i = 0; i < lv_obj_get_child_count(top); i++) {
+        lv_obj_t* o = lv_obj_get_child(top, static_cast<int32_t>(i));
+        if(o == s_lines || o == s_corner || lv_obj_is_hidden(o)) continue;
+        lv_area_t b;
+        lv_obj_get_coords(o, &b);
+        if(a.x1 <= b.x2 && b.x1 <= a.x2 && a.y1 <= b.y2 && b.y1 <= a.y2) return true;
+    }
+    return false;
+}
+
 // The place of the screen that is shown (one of the runtime's own), or nullptr.
 lv_obj_t* slot_shown()
 {
     lv_obj_t* scr = lv_screen_active();
-    for(lv_obj_t* s : s_slots) if(lv_obj_get_screen(s) == scr) return s;
+    for(lv_obj_t* s : s_slots) {
+        if(lv_obj_get_screen(s) != scr) continue;
+        // (a "comm_badge" widget hidden - by a "visible" bind, in a hidden panel - or scrolled out of sight is no place:
+        // the sign goes to the corner then; it must be seen)
+        // ... nor one under a popup or another window of the top layer
+        if(s_widget_slots.count(s) && (!lv_obj_is_visible(s) || covered(s))) continue;
+        return s;
+    }
     return nullptr;
 }
 
@@ -159,7 +186,7 @@ void render()
     lv_obj_t* slot = slot_shown();
     if(!slot) s_fresh = false;                                   // (it was seen open on the project's screen)
     s_open = any && !shown.empty() && s_tap != Tap::Folded && (s_tap == Tap::Opened || !slot || s_fresh);
-    if(!(s_open && slot)) s_own_open = false;
+    if(!(s_open && slot) || s_hold) s_own_open = false;      // (held by a keyboard: not seen, the time starts when it closes)
     else if(!s_own_open) { s_own_open = true; s_own_open_at = s_now; }
     if(!(s_open && !slot) || s_hold) s_proj_open = false;   // (held by a keyboard: not seen, the time starts when it closes)
     else if(!s_proj_open) { s_proj_open = true; s_proj_open_at = s_now; }
@@ -223,7 +250,20 @@ void render()
         if(i == 0 || more > s_reach) s_reach = more;
     }
     lv_obj_refresh_ext_draw_size(s_lines);                       // (on_reach: a touch that far around the lines is looked at by them)
-    if(slot) {
+    if(slot && s_widget_slots.count(slot)) {
+        // a "comm_badge" widget: under it, their right edge at its right edge - above it when they would go below the display
+        lv_obj_update_layout(lv_obj_get_screen(slot));
+        lv_area_t s;
+        lv_obj_get_coords(slot, &s);
+        const int32_t dw = lv_display_get_horizontal_resolution(disp), dh = lv_display_get_vertical_resolution(disp);
+        const int32_t h = lv_obj_get_height(s_lines), w = lv_obj_get_width(s_lines);
+        const int32_t gap = std::max<int32_t>(4, around);
+        int32_t y = s.y2 + 1 + gap;
+        if(y + h > dh && s.y1 - gap - h >= 0) y = s.y1 - gap - h;
+        const int32_t right = std::clamp<int32_t>(s.x2, w - 1, dw - 1);
+        lv_obj_align(s_lines, LV_ALIGN_TOP_LEFT, right - w + 1, y);
+    }
+    else if(slot) {
         // under the header of the screen, at the right end of what is in it (what takes the tap ends under the header too)
         lv_obj_t* header = lv_obj_get_parent(slot);
         lv_obj_update_layout(lv_obj_get_screen(slot));
@@ -296,8 +336,9 @@ void badge_start()
     if(!s_timer) s_timer = lv_timer_create([](lv_timer_t*) { badge_poll(millis()); }, 100, nullptr);
 }
 
-void badge_slot(lv_obj_t* slot)
+void badge_slot(lv_obj_t* slot, bool header)
 {
+    if(!header) s_widget_slots.insert(slot);
     lv_obj_set_clickable(slot, false);
     lv_obj_set_scrollable(slot, false);
     s_slots.push_back(slot);

@@ -197,6 +197,9 @@ const SCHEMA = {
                 props: [{ k: 'blink', t: 'bool' }, { k: 'ack_on_tap', t: 'bool' }, { k: 'procedure', t: 'bool', d: true, hint: 'alarms with a procedure get a mark; a tap on it opens the steps' },
                         { k: 'colors', t: 'map', vt: 'color', hint: 'the colours of the banner, to match the project (empty: the built-in ones)',
                           keys: () => ['critical', 'warning', 'info', 'text'] }] },
+    // the place of the runtime's "No connection" / "Not sent" sign on this screen (#722): empty while all is well; the
+    // sign is drawn in it and its lines open under it - not in the top right corner, over what is there
+    comm_badge: { label: 'Connection status', def: { w: 56, h: 44 }, props: [] },
   },
 
   // keys of the widget object that are not "props" (handled by dedicated editors)

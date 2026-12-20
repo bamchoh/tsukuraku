@@ -3,6 +3,7 @@
 // reading the screen files with their names and popups; templates.
 // (The parts of the check: see check_internal.hpp.)
 #include <cctype>
+#include <functional>
 #include <optional>
 #include "alarm_view.hpp"
 #include "check_internal.hpp"
@@ -704,8 +705,21 @@ void read_screens(Checker& c, const json& root, const std::string& pj, std::vect
         if(dl && dl->is_array() && !dl->empty()) {
             const double side = dw < 600 ? 44 : 48;
             static const std::set<std::string> takes{ "button", "switch", "checkbox", "slider", "arc", "dropdown", "roller", "textarea" };
+            // a screen with a "comm_badge" widget (or a template with one) has the sign there, not in the corner
+            std::function<bool(const json*)> has_place = [&](const json* ch) {
+                if(!ch || !ch->is_array()) return false;
+                for(const json& w : *ch)
+                    if(w.is_object() && (jstr(w, "type", "") == "comm_badge" || has_place(jget(w, "children")))) return true;
+                return false;
+            };
             for(const Screen& s : screens) {
                 if(!s.def.is_object() || jbool(s.def, "popup", false)) continue;
+                if(has_place(jget(s.def, "children"))) continue;
+                if(const std::string tpl = jstr(s.def, "template", ""); !tpl.empty()) {
+                    bool placed = false;
+                    for(const Screen& t : screens) placed = placed || (t.def.is_object() && jstr(t.def, "name", "") == tpl && has_place(jget(t.def, "children")));
+                    if(placed) continue;
+                }
                 const json* ch = jget(s.def, "children");
                 if(!ch || !ch->is_array()) continue;
                 c.file = s.file;
@@ -727,7 +741,7 @@ void read_screens(Checker& c, const json& root, const std::string& pj, std::vect
                     if(left < dw && left + wv > dw - side && top < side && top + hv > 0)
                         c.advise("children[" + std::to_string(i) + "] (" + type + ")", "the corner sign of the runtime (\"No connection\", \"Not sent\": the top right, " +
                                  std::to_string(static_cast<int>(side)) + " x " + std::to_string(static_cast<int>(side)) + " px) lies over it while a device is away - a touch there opens the sign, "
-                                 "not this widget: keep it " + std::to_string(static_cast<int>(side)) + " px away from the top right corner");
+                                 "not this widget: keep it " + std::to_string(static_cast<int>(side)) + " px away from the top right corner, or give the sign a place on the screen (a \"comm_badge\" widget)");
                 }
             }
         }

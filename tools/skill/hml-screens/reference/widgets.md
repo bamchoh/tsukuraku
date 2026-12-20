@@ -43,6 +43,7 @@ How to use bindings, actions, popups and the special widgets (alarm list, trend,
 | `alarm_summary` | Alarm summary | `days` (number — default 7 · 1 .. 3650, a whole number), `sort` (`count` / `time` — default count), `rows` (number — default 10), `severity` (text), `bars` (true / false), `refresh_ms` (number — default 5000 ms · ≥ 1000 ms (or 0)), `kpis` (true / false), `labels` (object: a text per key (the texts of the widget)) | `{"w":"100%","h":300,"days":7}` |
 | `alarm_list` | Alarm list | `mode` (`current` / `history` — default current), `rows` (number — default 20 (current), 50 (history)), `row_height` (number — default 40), `columns` (array of texts), `ack_on_tap` (true / false), `shelve_on_hold` (true / false — default on), `procedure` (true / false — default on), `severity` (text), `days` (number — default 0), `colors` (object: a text per key (the colours of the rows, to match the project (empty: the built-in ones))), `labels` (object of texts) | `{"w":"100%","h":240,"ack_on_tap":true}` |
 | `alarm_banner` | Alarm banner | `blink` (true / false), `ack_on_tap` (true / false), `procedure` (true / false — default on), `colors` (object: a text per key (the colours of the banner, to match the project (empty: the built-in ones))), `labels` (object of texts) | `{"w":"100%","h":36}` |
+| `comm_badge` | Connection status | - | `{"w":56,"h":44}` |
 
 A short `"bind": "tag"` binds this property of each type:
 

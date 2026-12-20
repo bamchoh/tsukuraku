@@ -1660,7 +1660,7 @@ TEST_CASE("check: an alarm value written as a text for a bool / number tag - \"x
 TEST_CASE("check: advice - the sound off from the start (#719); a pressed widget under the corner sign of the runtime (#722)")
 {
     Proj p;
-    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json", "screens/b.json" ], "display": { "width": 480, "height": 320 },
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json", "screens/b.json", "screens/c.json", "screens/d.json" ], "display": { "width": 480, "height": 320 },
       "tags": [ { "name": "t" } ], "sound": { "mute": true },
       "drivers": [ { "type": "modbus_tcp", "host": "10.0.0.2", "map": [ { "tag": "t", "area": "holding", "addr": 1 } ] } ] })json");
     p.write("screens/a.json", R"json({ "name": "a", "children": [
@@ -1670,6 +1670,12 @@ TEST_CASE("check: advice - the sound off from the start (#719); a pressed widget
         { "type": "label", "x": 400, "y": 0, "w": 80, "h": 40, "bind": "t" },
         { "type": "button", "x": 400, "y": 50, "w": 80, "h": 40 } ] })json");
     p.write("screens/b.json", R"json({ "name": "b", "children": [ { "type": "button", "x": 0, "y": 0, "w": 60, "h": 40, "on_click": { "action": "goto", "screen": "a" } } ] })json");
+    // a screen with a place for the sign ("comm_badge", in a panel), and one built on it: the corner is free there
+    p.write("screens/c.json", R"json({ "name": "c", "children": [
+        { "type": "panel", "x": 0, "y": 0, "w": 200, "h": 50, "children": [ { "type": "comm_badge" } ] },
+        { "type": "button", "x": 400, "y": 0, "w": 80, "h": 40, "on_click": { "action": "goto", "screen": "a" } } ] })json");
+    p.write("screens/d.json", R"json({ "name": "d", "template": "c", "children": [
+        { "type": "button", "x": 400, "y": 0, "w": 80, "h": 40, "on_click": { "action": "goto", "screen": "a" } } ] })json");
     std::vector<CheckProblem> advice;
     check_project((p.dir / "project.json").generic_string(), nullptr, nullptr, &advice);
     std::vector<std::string> a;
@@ -1680,6 +1686,9 @@ TEST_CASE("check: advice - the sound off from the start (#719); a pressed widget
     CHECK(has(a, "children[2] (button): the corner sign"));
     CHECK_FALSE(has(a, "children[3]"));
     CHECK_FALSE(has(a, "children[4] (button): the corner sign"));
+    CHECK(has(a, "px away from the top right corner, or give the sign a place on the screen (a \"comm_badge\" widget)"));
+    CHECK_FALSE(has(a, "screens/c.json: children[1]"));
+    CHECK_FALSE(has(a, "screens/d.json: children[0]"));
 }
 
 TEST_CASE("check: \"local_port\" of SLMP / FINS - for UDP only; SLMP with it needs 4E (#715)")
