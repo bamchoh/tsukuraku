@@ -271,6 +271,23 @@ const M = {
   parent(path) { return path && path.length ? this.get(path.slice(0, -1)) : null; },
   selected() { return this.st.sel ? this.get(this.st.sel) : null; },
   isContainer(w) { return !!w && (w.type === 'panel' || w.type === 'container' || w.type === 'obj' || w.type === undefined); },
+  // What a click takes whole, as one: a group (made by "Group into a panel"), and a button with widgets in it (an icon
+  // and a label: a click took the label, and Ctrl+C copied the label alone)
+  clickHolder(w) { return !!w && (this.flag(w, 'group') || (w.type === 'button' && Array.isArray(w.children) && w.children.length > 0)); },
+  // the widget a click on `path` selects: the outermost holder round it that the selection is not in (path itself when
+  // there is none) - once the holder is selected, a click in it selects the widget there, and so on inside it
+  // (mod: Ctrl / Shift - a holder that is one of the widgets selected is the one meant: taken out of the selection
+  // again; it went into it, and the selection started again with the widget there)
+  clickTarget(path, mod) {
+    const sel = this.st.sel || [], sels = mod ? this.selection() : [];
+    for (let k = 1; k < path.length; k++) {
+      const pre = path.slice(0, k);
+      if (!this.clickHolder(this.get(pre))) continue;
+      if (sels.some(s => U.samePath(s, pre))) return pre;
+      if (!(sel.length >= k && U.samePath(sel.slice(0, k), pre))) return pre;
+    }
+    return path;
+  },
 
   // The tags a tag field offers: the project's (with their type), then those the runtime makes.
   tagChoices() {

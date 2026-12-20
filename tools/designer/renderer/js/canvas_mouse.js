@@ -191,7 +191,7 @@ Object.assign(Canvas, {
     // out of place - a full card could be moved only by its few px of padding); a click without a drag selects that widget.
     let inner = null;
     { const sp = M.st.sel, one = M.selection().length === 1;
-      if (one && sp && sp.length && path.length > sp.length && U.samePath(path.slice(0, sp.length), sp) && M.isContainer(M.get(sp))) { inner = path; path = sp; } }
+      if (one && sp && sp.length && path.length > sp.length && U.samePath(path.slice(0, sp.length), sp) && (M.isContainer(M.get(sp)) || M.clickHolder(M.get(sp)))) { inner = path; path = sp; } }
     // a click on one of several selected widgets keeps them selected, so that they can be dragged together
     const sels = M.selection(), together = sels.length > 1 && sels.some(p => U.samePath(p, path));
     // A drag from the background of a panel with widgets in it, not selected: a rectangle that selects widgets in it,
@@ -313,19 +313,8 @@ Object.assign(Canvas, {
     }
     return path;
   },
-  // the outermost group round `path` that the selection is not in (path itself when there is none)
-  // (mod: Ctrl / Shift - a group that is one of the widgets selected is the one meant: taken out of the selection again;
-  // it went into it, and the selection started again with the widget there)
-  groupOf(path, mod) {
-    const sel = M.st.sel || [], sels = mod ? M.selection() : [];
-    for (let k = 1; k < path.length; k++) {
-      const pre = path.slice(0, k);
-      if (!M.flag(M.get(pre), 'group')) continue;
-      if (sels.some(s => U.samePath(s, pre))) return pre;
-      if (!(sel.length >= k && U.samePath(sel.slice(0, k), pre))) return pre;
-    }
-    return path;
-  },
+  // a group, or a button with widgets in it, whole (M.clickTarget)
+  groupOf(path, mod) { return M.clickTarget(path, mod); },
   // where a widget is drawn, in screen pixels relative to its parent's content (for lining up)
   rect(path) {
     const el = this.root.querySelector('[data-path="' + U.pathStr(path) + '"]');
