@@ -2285,6 +2285,28 @@ test('M texts: @id in the preview language, checks, renames, CSV both ways', () 
   assert.equal(Object.keys(p.texts).length, 5);                        // nothing replaced by the bad ones
 });
 
+test('M linkedText: "@id" in the table is edited as the text of the preview language, the widget keeps "@id" (one undo step)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  const p = M.st.project;
+  p.languages = ['en', 'ja', 'zh'];
+  p.texts = { auto: { en: 'Auto', ja: '自動', zh: '自动' }, only_en: { en: 'Only' } };
+  M.screen().children = [{ type: 'label', text: '@auto' }];
+  M.st.previewLang = 'ja';
+  deq(M.linkedText('@auto'), { id: 'auto', lang: 'ja', value: '自動' });
+  deq(M.linkedText('@only_en'), { id: 'only_en', lang: 'ja', value: '' });      // (no ja yet: typed text becomes the ja)
+  for (const s of ['@nope', '@@auto', 'auto', '', undefined, 5]) assert.equal(M.linkedText(s), null, String(s));
+  const undo = M.st.undo.length;
+  M.setLinkedText('auto', 'ja', 'オート');
+  assert.equal(M.screen().children[0].text, '@auto');
+  deq(p.texts.auto, { en: 'Auto', ja: 'オート', zh: '自动' });
+  assert.equal(M.st.undo.length, undo + 1);
+  M.undo();
+  assert.equal(M.st.project.texts.auto.ja, '自動');
+  M.setLinkedText('auto', 'ja', '');                                           // (empty: that language has no text)
+  deq(M.st.project.texts.auto, { en: 'Auto', zh: '自动' });
+});
+
 test('M mqtt driver: missing host, no TLS, password in the project, wildcards; tag renames follow', () => {
   const { M } = load();
   M.newProject('T', 800, 480);
@@ -2809,6 +2831,26 @@ test('problems: what --check finds in alarms and schedules, the designer finds t
   assert.ok(texts.includes('schedule "s": set without a tag'));
   assert.ok(texts.includes('schedule "s": goto without a screen'));
   assert.ok(!texts.some(t => /undefined/.test(t)));
+});
+
+test('problems: set / toggle / inc / dec without a tag in a widget\'s event or the scanner\'s on_scan - as --check ("+ action" adds a set with an empty tag)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.tags = [{ name: 'b', type: 'bool' }];
+  M.st.project.scanner = { on_scan: [{ action: 'inc' }] };
+  M.screen().children = [{ type: 'button', on_click: [{ action: 'set', tag: '', value: true }, { action: 'Toggle' }, { action: 'set', tag: 'b', value: true }],
+    on_release: { action: 'dec', tag: '' } }];
+  const found = M.problems().filter(p => /no tag$/.test(p.text));
+  deq(found.map(p => p.text).sort(), ['on_click (set): no tag', 'on_click (toggle): no tag', 'on_release (dec): no tag', 'scanner: on_scan (inc): no tag']);
+  const at = found.find(p => p.text === 'on_click (set): no tag');
+  deq([at.screen, at.path], [0, [0]]);
+  // in Japanese
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  assert.equal(I18N.t('on_click (set): no tag'), 'on_click (set): 書き込むタグが選ばれていません');
+  assert.equal(I18N.t('scanner: on_scan (inc): no tag'), 'スキャナー: on_scan (inc): 書き込むタグが選ばれていません');
 });
 
 // ---------------------------------------------------------------- tags from a PLC file (plc_import.js)
@@ -4857,4 +4899,24 @@ test('problems: a misspelled tag offers the close tag first ("use"), at that pla
   assert.equal(M.closeTag('temp1'), '');
   assert.equal(M.closeTag('tank_1'), '');
   assert.equal(M.closeTag('tnak_12'), 'tank_12');
+});
+test('problems: a float tag on a Modbus register read as a 16-bit integer is advice, like --check (round 6 H3)', () => {
+  const { M } = load();
+  M.newProject('T');
+  M.st.project.tags = [{ name: 'level', type: 'float' }, { name: 'sp', type: 'float' }, { name: 'real', type: 'float' }, { name: 'tenths', type: 'float' }, { name: 'plain' }, { name: 'count', type: 'int' }];
+  M.st.project.drivers = [{ type: 'modbus_tcp', host: 'h', write_ranges: ['holding:0-99'], map: [
+    { tag: 'level', addr: 0 }, { tag: 'sp', addr: 2, dtype: 'int16' }, { tag: 'real', addr: 4, dtype: 'float' }, { tag: 'tenths', addr: 6, scale: 0.1 },
+    { tag: 'plain', addr: 7 }, { tag: 'count', addr: 8 }, { tag: 'level', area: 'DI', addr: 1 }, { tag: 'sp', area: 'Coil', addr: 2 }, { tag: 'level', addr: 9, dtype: 16 }] }];
+  assert.ok(!M.problems().some(p => /is float, the register/.test(p.text)));
+  const said = M.advice().filter(p => /is float, the register is read as a 16-bit integer/.test(p.text));
+  deq(said.map(p => p.row), [0, 1, 8]);   // (DI / Coil are bits; a dtype that is not a text is uint16, as the driver reads it)
+  assert.ok(said.every(p => p.advice), 'advice, not a problem: the register may hold a whole number on purpose');
+  assert.match(said[0].text, /map row 1: tag "level" is float, the register is read as a 16-bit integer \(no "dtype": uint16\)/);
+  assert.match(said[1].text, /\("dtype": int16\)/);
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  assert.match(I18N.t(said[0].text), /16 ビットの整数/);
+  assert.equal(I18N.t('uint16 (default)'), 'uint16（既定）');
 });
