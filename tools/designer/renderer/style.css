@@ -348,6 +348,7 @@ select.add-event { flex: 1; }
 .lv-textarea .lv-placeholder { color: var(--lv-muted); }
 .lv-data { white-space: nowrap; }
 .lv-data.lv-readonly { border-style: dashed; }
+.lv-data.lv-input { padding-left: 18px; }                 /* (the text does not run under the pen) */
 .lv-data.lv-input::before { content: '\270E'; position: absolute; left: 3px; top: 50%; transform: translateY(-50%); font: 12px/1 sans-serif; opacity: .6; pointer-events: none; }
 .lv-data .lv-num { text-align: right; font-variant-numeric: tabular-nums; }
 .lv-image img { display: block; transform-origin: center; }
