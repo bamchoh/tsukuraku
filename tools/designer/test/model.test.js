@@ -5034,6 +5034,52 @@ test('M palette: every pressable widget comes large enough to press (usability "
   }
   assert.ok(n >= 10, 'pressable palette entries: ' + n);
 });
+test('M.paste: a widget copied out of a flex panel (no x / y) goes where it was drawn, not to 0, 0', () => {
+  const { M } = load();
+  M.newProject('T');
+  M.st.sel = [];
+  M.mutate(() => { M.screen().children = [{ type: 'label', x: 0, y: 0, w: 800, h: 40, text: 'header' }]; });
+  // drawn at 220, 130 by its flex panel; 120 x 40
+  const b = { type: 'button', text: 'Start' };
+  M.paste([b], { w: 800, h: 480 }, [{ w: 120, h: 40, x: 220, y: 130 }]);
+  const w = M.screen().children[1];
+  deq([w.x, w.y], [220, 130]);
+  // near the edge of a smaller room: moved in, whole
+  M.paste([b], { w: 300, h: 150 }, [{ w: 120, h: 40, x: 220, y: 130 }]);
+  const v = M.screen().children[2];
+  deq([v.x, v.y], [180, 110]);
+  // pasted again at the same spot: moved off the first, as any paste
+  M.paste([b], { w: 800, h: 480 }, [{ w: 120, h: 40, x: 220, y: 130 }]);
+  deq([M.screen().children[3].x, M.screen().children[3].y], [230, 140]);
+  // into a flex panel: still no x / y (the layout places it)
+  M.mutate(() => { M.screen().children.push({ type: 'panel', x: 0, y: 200, w: 400, h: 200, flex: 'row', children: [] }); });
+  M.paste([b], { w: 400, h: 200 }, [{ w: 120, h: 40, x: 220, y: 130 }], null, [4]);
+  const f = M.get([4, 0]);
+  assert.equal(f.x, undefined); assert.equal(f.y, undefined);
+  // a widget that has its x / y: they are kept (the drawn position is not used)
+  M.paste([{ type: 'button', x: 30, y: 300, w: 50, h: 20 }], { w: 800, h: 480 }, [{ w: 50, h: 20, x: 500, y: 10 }], null, []);
+  const k = M.screen().children[5];
+  deq([k.x, k.y], [30, 300]);
+});
+
+test('M.paste: a widget of a panel that does not lay out, with no y, keeps y 0 (no drawn position is recorded for it)', () => {
+  const { M } = load();
+  M.newProject('T');
+  M.mutate(() => { M.screen().children = [
+    { type: 'panel', x: 100, y: 200, w: 300, h: 150, children: [{ type: 'button', x: 20, w: 80, h: 30 }] },
+    { type: 'panel', x: 0, y: 0, w: 400, h: 100, flex: 'row', children: [{ type: 'button', w: 80, h: 30 }] }] });
+  assert.equal(M.layoutPlaced([0, 0]), false, 'not placed by a layout');
+  assert.equal(M.layoutPlaced([1, 0]), true, 'placed by the flex panel');
+  assert.equal(M.layoutPlaced([1]), false);
+  // copied as App.copy does: a size, and no x / y (its panel does not lay out); pasted into the same panel
+  M.st.sel = [0, 0]; M.st.more = [];
+  const clip = M.copySelection();
+  M.paste(clip, { w: 300, h: 150 }, [{ w: 80, h: 30 }], null, [0]);
+  const w = M.get([0, 1]);
+  deq([w.x, w.y], [30, 10]);                      // +10 off the first, as before (not y 200 pushed to the bottom)
+  // a widget with no x / y and no drawn position: as it is
+  assert.equal(M.withDrawnPos({ type: 'button', y: 40 }, { w: 80, h: 30 }).x, undefined);
+});
 test('problems: a float tag on a Modbus register read as a 16-bit integer is advice, like --check (round 6 H3)', () => {
   const { M } = load();
   M.newProject('T');

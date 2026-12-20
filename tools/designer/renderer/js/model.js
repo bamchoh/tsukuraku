@@ -482,11 +482,30 @@ const M = {
     const x = Math.min(...pts.map(p => p[0])), y = Math.min(...pts.map(p => p[1]));
     return { x, y, w: Math.max(1, Math.max(...pts.map(p => p[0])) - x), h: Math.max(1, Math.max(...pts.map(p => p[1])) - y) };
   },
+  // Placed by the layout of a flex panel (its x / y are not used): a copy of it records where it was drawn.
+  layoutPlaced(path) {
+    const p = path && path.length ? this.get(path.slice(0, -1)) : null;
+    return !!(p && p.flex);
+  },
+  // The widget with the x / y it has not got taken from where it was drawn (m: { x, y } of a copy - only a widget a
+  // flex panel placed has them), else as it is.
+  withDrawnPos(w, m) {
+    if (!w || !m || (w.align !== undefined && w.align !== 'top_left')) return w;
+    const fx = w.x === undefined && typeof m.x === 'number', fy = w.y === undefined && typeof m.y === 'number';
+    if (!fx && !fy) return w;
+    const c = U.clone(w);
+    if (fx) c.x = Math.max(0, Math.round(m.x));
+    if (fy) c.y = Math.max(0, Math.round(m.y));
+    return c;
+  },
   // into: the container to paste into (else the one of the selection)
   paste(widgets, room, sizes, point, into) {
     if (!widgets || !widgets.length || !this.screen()) return;
     this.mutate(() => {
       const cp = Array.isArray(into) ? into : this.containerPathFor(this.st.sel), parent = this.get(cp);
+      // a widget copied out of a flex panel has no x / y (the layout placed it): into a panel that does not lay out,
+      // it goes where it was drawn (sizes[i].x / y), not to 0, 0 over the header of the screen
+      if (!parent.flex) widgets = widgets.map((w, i) => this.withDrawnPos(w, sizes && sizes[i]));
       parent.children = parent.children || [];
       const first = parent.children.length;
       let sx = 0, sy = 0;
