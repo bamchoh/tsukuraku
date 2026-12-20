@@ -170,10 +170,10 @@ Object.assign(M, {
       const k = kinds.get(u.name), type = k.has('string') ? 'string' : k.has('bool') ? 'bool' : 'int';
       const add = this.validTagName(u.name) && !offered.has(u.name) ? { name: u.name, type } : undefined;
       if (add) offered.add(u.name);
-      // (a misspelled name - "Level_sp" for the tag "level_sp" - offers that tag first: adding it made a second tag
-      // that never changes. round 6, H4)
-      const to = /^sys\./.test(u.name) ? '' : this.closeTag(u.name);
-      out.push(Object.assign({ text: 'unknown tag "' + u.name + '" (' + u.what + ')', addTag: add, useTag: to ? { from: u.name, to, ref: u.ref } : undefined }, u.loc));
+      // (useTag: the place, for the dialog to offer the defined tag a misspelled name means - "Level_sp" for "level_sp"
+      // - before "Add tag", which made a second tag that never changes. round 6, H4. The close tag is looked for there,
+      // not here: problems() runs after every edit)
+      out.push(Object.assign({ text: 'unknown tag "' + u.name + '" (' + u.what + ')', addTag: add, useTag: /^sys\./.test(u.name) ? undefined : { from: u.name, ref: u.ref } }, u.loc));
     }
     // A tag of a system settings page ("sys.<page>.<key>") is written by a person on that page only (as --check; the
     // runtime refuses the write): an action that writes one, a widget one enters with that is bound to one.

@@ -971,6 +971,7 @@ Object.assign(I18N.TEXT_JA, {
   'Tag "{0}" was added ({1}). Connect it to a device in the Tags tab': 'タグ「{0}」を追加しました（{1}）。機器とのつなぎ方は「タグ」タブで設定します',
   'Use "{0}"': '「{0}」に直す',
   '"{0}" was changed to the tag "{1}" (Undo puts it back)': '「{0}」をタグ「{1}」に直しました（元に戻すで戻せます）',
+  'Nothing was changed: the project changed since': '変更していません: その後にプロジェクトが変わっています',
 });
 Object.assign(I18N.TEXT_JA, {
   'no data log group "{0}"': 'ロギンググループ「{0}」がありません',

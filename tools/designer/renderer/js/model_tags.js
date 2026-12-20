@@ -462,7 +462,8 @@ Object.assign(M, {
   },
   removeTag(i) { this.mutate(() => this.st.project.tags.splice(i, 1)); },
   // The defined tag a misspelled name most likely means: the same but for upper / lower case, else the one tag a typo
-  // or two away (1 for a name below 7 letters, none below 4; two equally close: none). '' when there is none.
+  // or two away (1 for a name below 7 letters, none below 4; two equally close: none) with the same numbers in it
+  // ("pump1_run" is no typo of "pump2_run", nor "temp1" of "temp": another machine). '' when there is none.
   closeTag(name) {
     const names = this.tagNames().filter(n => n && n !== name), low = String(name).toLowerCase();
     const same = names.find(n => n.toLowerCase() === low);
@@ -478,16 +479,17 @@ Object.assign(M, {
       }
       return prev[b.length];
     };
+    const nums = s => (s.match(/[0-9]+/g) || []).join(','), mine = nums(low);
     let best = '', bestD = max + 1, tie = false;
     for (const n of names) {
-      if (Math.abs(n.length - low.length) > max) continue;
+      if (Math.abs(n.length - low.length) > max || nums(n) !== mine) continue;
       const d = dist(low, n.toLowerCase());
       if (d < bestD) { best = n; bestD = d; tie = false; } else if (d === bestD) tie = true;
     }
     return bestD <= max && !tie ? best : '';
   },
-  // The name of the use ref (its number among the calls of eachTagRef: a problem's useTag) changed to another tag, if
-  // it still is from. One undo step.
+  // The name of the use ref (its number among the calls of eachTagRef: a problem's useTag) changed to the tag to, if
+  // it still is from. One undo step. -> false when nothing was changed (the project changed since)
   useTagAt(use) {
     if (!use) return false;
     let k = -1, setAt = null;
