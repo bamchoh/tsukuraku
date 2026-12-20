@@ -13,6 +13,32 @@ Each release lists, where there is something to say:
 
 Nothing yet: the entries wait in changelog.d/ until the release.
 
+## 0.18.2 - 2026-12-20
+
+The "No connection" / "Not sent" badge no longer takes the taps of a button in the top right corner: it folds by itself,
+and a new `comm_badge` widget gives it a place of the project's choosing. A keyboard always comes up inside the display.
+
+**Changed**
+
+- The "No connection" / "Not sent" badge folds by itself on the project's screens too, 10 seconds after it opened; the
+  symbol in the corner stays and says it on. Opened by something new (or after `comm_warning_reopen_min`), its lines
+  took the next tap meant for a button in the top right corner. Nothing to do: a tap on the symbol opens it again.
+
+**Added**
+
+- A `comm_badge` widget ("Connection status" in the palette) gives the "No connection" / "Not sent" badge a place on a
+  screen of the project, e.g. in a top band: the folded symbol is drawn in it and the lines open under it, so the top
+  right corner stays free for a button (#722). A screen without one keeps the corner badge; `--check` and the designer
+  advice about a widget under the corner name the new widget.
+
+**Fixed**
+
+- Designer: a keyboard on a screen or a panel with `"flex"` was drawn in the flow, after the widget before it, and
+  pushed the next ones down. It is drawn where it is aligned now, over the screen, as the device shows it since 0.18.1.
+- A keyboard placed outside the display (below the end of a long screen, `"y": 600` on a display 480 high) came up out
+  of reach since 0.18.1, which keeps a keyboard in its place while the screen scrolls. It comes in by as much as it was
+  out now.
+
 ## 0.18.1 - 2026-12-20
 
 Fixes from the review of 0.18.0: the keyboard on a screen with `"flex"` comes up at the bottom of the display (its OK key
