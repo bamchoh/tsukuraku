@@ -323,8 +323,9 @@ select.add-event { flex: 1; }
 .lv-button { display: inline-flex; align-items: center; justify-content: center; background: var(--lv-primary); color: #fff; border-radius: 8px; padding: 10px 12px; white-space: nowrap; }
 .lv-button > .lv-btn-content { position: absolute; inset: 0; }      /* (what a button holds: an icon, a label - placed in it) */
 .lv-button.lv-checked { filter: brightness(.8); }
-.lv-switch { display: block; width: 52px; height: 26px; background: var(--lv-grey); border-radius: 13px; position: relative; }
-.lv-switch .lv-knob { position: absolute; left: 2px; top: 2px; width: 22px; height: 22px; border-radius: 50%; background: #fff; }
+.lv-switch { display: block; width: 52px; height: 26px; background: var(--lv-grey); border-radius: 999px; position: relative; }
+/* (the knob as high as the switch, as on the device: a 48 px switch had a 22 px knob at its top) */
+.lv-switch .lv-knob { position: absolute; left: 2px; top: 2px; bottom: 2px; aspect-ratio: 1; border-radius: 50%; background: #fff; }
 .lv-switch.lv-checked { background: var(--lv-primary); }
 .lv-switch.lv-checked .lv-knob { left: auto; right: 2px; }
 .lv-checkbox { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
@@ -335,6 +336,8 @@ select.add-event { flex: 1; }
 .lv-slider .lv-knob { position: absolute; top: 50%; width: 20px; height: 20px; margin-top: -10px; border-radius: 50%; background: var(--lv-primary); border: 4px solid rgba(255,255,255,.25); box-sizing: border-box; }
 .lv-vert .lv-ind { top: auto; right: 0; bottom: 0; }
 .lv-slider.lv-vert .lv-knob { top: auto; left: 50%; margin-top: 0; margin-left: -10px; }
+/* (a little higher than the slider, as on the device: a 48 px slider had a 20 px knob) */
+.lv-slider:not(.lv-vert) .lv-knob { top: -4px; bottom: -4px; height: auto; aspect-ratio: 1; margin-top: 0; width: auto; transform: translateX(calc(10px - 50%)); }
 .lv-arc { position: relative; }
 .lv-arc .lv-knob { position: absolute; width: 18px; height: 18px; border-radius: 50%; background: var(--lv-primary); }
 .lv-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }

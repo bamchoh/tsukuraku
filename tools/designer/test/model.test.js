@@ -4819,3 +4819,40 @@ test('M groups: only a group the operation took from, and only as "Group into a 
   M.orderSelection('front');
   assert.ok(M.flag(M.get([0]), 'group'), 'front: the group of one stays');
 });
+
+// Round 6 M9: a widget placed from the palette as it comes is large enough to press (src/usability.cpp "small", at the
+// default dpi): it was content-sized - a button 40 px high, "Next" 79 px wide, a switch 30 px, a dropdown 44 px.
+test('M palette: every pressable widget comes large enough to press (usability "small" at the default dpi)', () => {
+  const { M, SCHEMA } = load();
+  M.newProject('T', 800, 480);
+  const dpi = SCHEMA.values.display.dpi.d, u = SCHEMA.values.usability;
+  const px = mm => Math.round(mm * dpi / 25.4);
+  const touch = px(u.touch_mm.d), touchText = px(u.touch_text_mm.d);
+  assert.deepEqual([touch, touchText], [48, 80]);
+  // as pressable() of src/usability.cpp: these kinds, an input display, an adjustable arc, a widget with an event
+  const kinds = ['button', 'switch', 'checkbox', 'slider', 'dropdown', 'roller', 'textarea', 'datetime_input'];
+  const shortSide = ['switch', 'checkbox', 'slider', 'arc', 'roller'];     // (only their short side counts)
+  const words = ['dropdown', 'textarea', 'datetime_input', 'numeric_display', 'text_display', 'password_display'];
+  // drawn by what they hold, never small: a roller and a date input by their rows, a checkbox by its box and its text
+  const content = { roller: ['h'], datetime_input: ['w', 'h'], checkbox: ['w'] };
+  const pressable = w => kinds.includes(w.type) || (w.type === 'arc' && w.adjustable === true) ||
+    (['numeric_display', 'text_display'].includes(w.type) && w.input === true) || (w.type === 'password_display' && w.input !== false) ||
+    SCHEMA.events.some(e => w[e]) || w.clickable === true;
+  let n = 0;
+  for (const id of Object.keys(SCHEMA.types).concat(Object.keys(SCHEMA.presets))) {
+    const w = M.newWidget(id);
+    if (!pressable(w)) continue;
+    n++;
+    const free = content[w.type] || [];
+    for (const k of ['w', 'h']) if (!free.includes(k)) assert.equal(typeof w[k], 'number', id + ': ' + k + ' in px (content-sized was too small)');
+    const has = k => typeof w[k] === 'number';
+    if (shortSide.includes(w.type)) {
+      for (const k of ['w', 'h']) if (has(k)) assert.ok(w[k] >= touch, id + ': ' + k + ' ' + w[k] + ' < ' + touch);
+    } else {
+      if (has('h')) assert.ok(w.h >= touch, id + ': h ' + w.h + ' < ' + touch);
+      const need = words.includes(w.type) || (typeof w.text === 'string' && w.text) ? touchText : touch;
+      if (has('w')) assert.ok(w.w >= need, id + ': w ' + w.w + ' < ' + need);
+    }
+  }
+  assert.ok(n >= 10, 'pressable palette entries: ' + n);
+});
