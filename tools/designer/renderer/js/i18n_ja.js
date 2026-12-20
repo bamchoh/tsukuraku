@@ -22,7 +22,7 @@ Object.assign(I18N.TEXT_JA, {
 
   // ---- screens / tags
   'start screen': '開始画面', 'rename': '名前の変更', 'delete': '削除', 'remove': '削除', 'filter by name': '名前で絞り込み', '+ Add tag': '+ タグを追加',
-  'Screen name': '画面の名前', 'New screen name': '新しい画面の名前', 'name already used or invalid': 'その名前はすでに使われているか、使えない名前です',
+  'Screen name': '画面の名前', 'New screen name': '新しい画面の名前', 'A screen name is letters A-Z, digits, _ and - only (it is the file name)': '画面の名前に使えるのは、半角の英字・数字・_・- だけです（ファイル名になるため）', 'Another screen has this name': 'この名前の画面がもうあります', 'Type a name': '名前を入れてください', 'Use "{0}"': '「{0}」にする', 'name already used or invalid': 'その名前はすでに使われているか、使えない名前です',
   'Discard unsaved changes?': '保存していない変更を破棄しますか？',
 
   // ---- property panel

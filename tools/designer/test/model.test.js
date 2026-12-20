@@ -510,6 +510,25 @@ test('M undo / redo restore snapshots and cap the history', () => {
   assert.equal(M.st.undo.length, 100);
 });
 
+// A name typed into the "new screen" / rename dialog is checked there (Japanese was refused only after the dialog had
+// closed: the name and the screen were lost); a name that can be used is offered
+test('M.screenNameProblem / M.freeScreenName: what is wrong with a screen name, and a name that is free', () => {
+  const { M } = load();
+  M.newProject('T');
+  M.addScreen('screen2');
+  M.selectScreen(0);
+  assert.equal(M.screenNameProblem('tank_01-a'), '');
+  assert.equal(M.screenNameProblem('  tank  '), '', 'spaces around are dropped (as addScreen does)');
+  assert.equal(M.screenNameProblem('詳細'), 'chars');
+  assert.equal(M.screenNameProblem('Set up'), 'chars');
+  assert.equal(M.screenNameProblem('MAIN'), 'taken', 'also in other case letters');
+  assert.equal(M.screenNameProblem('main', 0), '', 'its own name (a rename that keeps it)');
+  assert.equal(M.screenNameProblem('   '), 'empty');
+  assert.equal(M.freeScreenName(), 'screen3', 'the number after the count of screens');
+  M.addScreen('screen3');
+  assert.equal(M.freeScreenName(), 'screen4');
+});
+
 test('M screens: add, remove, rename, select', () => {
   const { M, refreshes } = load();
   M.newProject('T');

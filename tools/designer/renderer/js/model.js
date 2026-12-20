@@ -979,6 +979,18 @@ const M = {
   },
   // a screen name another screen has, also in other case letters ("Main" next to "main")
   screenNameTaken(name, except) { const n = String(name).toLowerCase(); return this.st.screens.some((s, i) => i !== except && String(s.data.name).toLowerCase() === n); },
+  // what keeps `name` from being a screen's name: '' (none), 'empty', 'chars' (it is the file name: letters A-Z,
+  // digits, _ and - only) or 'taken' (`except`: the screen being renamed)
+  screenNameProblem(name, except) {
+    const n = String(name == null ? '' : name).trim();
+    return !n ? 'empty' : !/^[A-Za-z0-9_\-]+$/.test(n) ? 'chars' : this.screenNameTaken(n, except) ? 'taken' : '';
+  },
+  // a name no screen has: screenN, from the number after the count of screens
+  freeScreenName() {
+    let i = this.st.screens.length + 1;
+    while (this.screenNameTaken('screen' + i)) i++;
+    return 'screen' + i;
+  },
   addScreen(name, template) {
     name = String(name || '').trim().replace(/[^A-Za-z0-9_\-]/g, '_');
     if (!name || this.screenNameTaken(name)) return false;
