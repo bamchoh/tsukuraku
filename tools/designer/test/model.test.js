@@ -1153,6 +1153,13 @@ test('M renameTag: the "from" of the tags made from it follows (#950)', () => {
   deq(M.tagUses().get('other'), undefined);
   M.st.project.tags[1].from = [ 'other' ];
   deq(M.tagUses().get('other'), [ { loc: { view: 'tags', index: 1 }, what: 'tag_from' } ], 'a tag another is made from is used');
+  // find and replace over the project, "make the tags the new names need": a name only a "from" has is made too
+  M.st.project.tags = [ { name: 'flow1', type: 'int' }, { name: 'sum', type: 'int', from: [ 'flow1' ] } ];
+  const r = M.replaceApply({ what: 'tags', find: 'flow1', replace: 'flow9', whole: true, scope: 'project', createTags: true });
+  assert.equal(r.created, 1);
+  deq(M.st.project.tags.map(t => t.name), [ 'flow1', 'flow9', 'sum' ]);
+  deq(M.st.project.tags[2].from, [ 'flow9' ]);
+  assert.equal(r.newProblems.length, 0, r.newProblems.map(x => x.text).join(' | '));
 });
 
 test('M renameTag: the conditions of "animate" and script code written as lines follow too', () => {

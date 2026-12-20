@@ -304,7 +304,7 @@ Object.assign(M, {
       if (isTags && opt.createTags) {
         const byName = new Map(tags.map(t => [t && t.name, t]));
         for (const c of todo) {
-          if (c.loc.view === 'tags' || !c.after || byName.has(c.after) || /^sys\./.test(c.after)) continue;
+          if ((c.loc.view === 'tags' && c.what === 'tag') || !c.after || byName.has(c.after) || /^sys\./.test(c.after)) continue;
           const src = byName.get(c.before);
           if (!src) continue;
           const copy = Object.assign(U.clone(src), { name: c.after });
