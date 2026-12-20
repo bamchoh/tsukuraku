@@ -868,6 +868,7 @@ Object.assign(I18N.KEYS_JA, { fit: '大きさの合わせ方', bg_image: '背景
 Object.assign(I18N.VALUES_JA, { contain: '全体が入るように', stretch: '引き伸ばす', tile: '敷き詰める' });
 Object.assign(I18N.TEXT_JA, {
   '(its own size)': '（元の大きさ）',
+  'uint16 (default)': 'uint16（既定）',
   'how the picture fills w / h: contain (whole picture, proportions kept), stretch, tile (repeated), center. PNG only: a JPEG / BMP is shown in its own size': '画像を w / h にどう合わせるか: contain（比率を保って全体が入る）、stretch（引き伸ばす）、tile（敷き詰める）、center（中央に元の大きさで）。PNG だけ（JPEG / BMP は元の大きさで表示されます）',
   'choose an image: PNG, JPEG, BMP or GIF (copied into the project)': '画像を選ぶ: PNG、JPEG、BMP、GIF（プロジェクトにコピーされます）',
 });
@@ -925,6 +926,8 @@ Object.assign(I18N.TEXT_JA, {
 I18N.PATTERNS_JA.push(
   [/^(.*): map row (\d+): no tag \(the row is skipped\)$/, '$1: 割り付けの $2 行目: タグがありません（この行は読み飛ばされます）'],
   [/^(.*): map row (\d+): no address \(the row is skipped\)$/, '$1: 割り付けの $2 行目: アドレスがありません（この行は読み飛ばされます）'],
+  [/^(.*): map row (\d+): tag "(.*)" is float, the register is read as a 16-bit integer \((.*)\): a real number of the PLC needs "dtype": "float" \(two registers\); a value in tenths needs a "scale"$/,
+   '$1: 割り付けの $2 行目: タグ「$3」は float ですが、レジスタは 16 ビットの整数として読まれます（$4）。PLC の実数なら "dtype": "float"（2 レジスタ）に、0.1 単位の値なら "scale" を指定してください'],
   [/^alarm (\d+) has no name \(the runtime skips it\)$/, 'アラーム $1 に名前がありません（ランタイムは読み飛ばします）'],
   [/^data log group (\d+) has no name \(the runtime skips it\)$/, '変数ロギングのグループ $1 に名前がありません（ランタイムは読み飛ばします）'],
 );

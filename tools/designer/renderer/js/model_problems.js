@@ -527,6 +527,12 @@ Object.assign(M, {
         if (!r.tag) out.push(Object.assign({ text: n + ': no tag (the row is skipped)' }, at));
         accessSaid(n, r, at);
         if (/^(modbus|slmp|fins)/.test(d.type) && r.addr === undefined && r.address === undefined && r.device === undefined) out.push(Object.assign({ text: n + ': no address (the row is skipped)' }, at));
+        // (round 6 H3; --check says the same) a tag made float on purpose, on a register read as a 16-bit integer, no scale
+        if (/^modbus/.test(d.type) && r.tag && (p.tags || []).some(t => t && typeof t === 'object' && t.name === r.tag && t.type === 'float')
+            && !['coil', 'discrete', 'di'].includes(String(r.area || '').toLowerCase()) && ['', 'uint16', 'u16', 'int16', 's16'].includes(typeof r.dtype === 'string' ? r.dtype.toLowerCase() : '')
+            && (r.scale === undefined || r.scale === 1) && (r.offset === undefined || r.offset === 0))
+          out.push(Object.assign({ text: n + ': tag "' + r.tag + '" is float, the register is read as a 16-bit integer (' + (typeof r.dtype === 'string' && r.dtype ? '"dtype": ' + r.dtype : 'no "dtype": uint16')
+                                         + '): a real number of the PLC needs "dtype": "float" (two registers); a value in tenths needs a "scale"', advice: true }, at));
       });
       if ((d.type === 'modbus_rtu' || d.type === 'modbus_ascii') && !d.device && !d.host) out.push({ text: (d.name || d.type) + ': no serial port (device) is set', view: 'drivers', index: i });
       if (d.type === 'opcua_server' || d.type === 'opcua') {

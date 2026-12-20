@@ -434,6 +434,7 @@ void check_definitions(Checker& c, const json& root)
                                                ? std::string("a dot is for the runtime's sys. tags, and a script cannot write tag.a.b") : std::string("it starts with a letter or _")) + "): rename it");
             else {
                 c.tag_types[n] = t.is_object() ? jstr(t, "type", "float") : "float";
+                if(t.is_object() && jstr(t, "type", "") == "float") c.float_said.insert(n);
                 if(t.is_object() && (t.contains("min") || t.contains("max")))
                     c.tag_range[n] = { jnum(t, "min", -1e300), jnum(t, "max", 1e300) };
             }
