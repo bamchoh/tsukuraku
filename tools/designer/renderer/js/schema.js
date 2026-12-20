@@ -595,12 +595,17 @@ const SCHEMA = {
   },
 
   // Ready-made widgets of the palette: a type with what one usually sets right after adding it.
-  // (`goto`: the screen is filled in when it is added - another screen of the project.)
+  // (`goto`: the screen is filled in when it is added - another screen of the project, if there is one.)
+  // `words`: the text of the button in the language of the project (M.presetLanguage); English for any other.
   presets: {
-    btn_goto:   { label: 'Go to a screen', icon: '\u279C', base: 'button', props: { text: 'Next', on_click: { action: 'goto', screen: '' } } },
-    btn_back:   { label: 'Back', icon: '\u21A9', base: 'button', props: { text: 'Back', on_click: { action: 'back' } } },
-    btn_system: { label: 'System settings', icon: '\u2699', base: 'button', props: { text: 'System', on_click: { action: 'system' } } },
-    btn_login:  { label: 'Login / logout', icon: '\u263A', base: 'button', props: { text: 'Login', on_click: { action: 'login' } } },
+    btn_goto:   { label: 'Go to a screen', icon: '\u279C', base: 'button', props: { on_click: { action: 'goto', screen: '' } },
+                  words: { en: 'Next', ja: '次へ', de: 'Weiter', zh: '下一页' } },
+    btn_back:   { label: 'Back', icon: '\u21A9', base: 'button', props: { on_click: { action: 'back' } },
+                  words: { en: 'Back', ja: '戻る', de: 'Zurück', zh: '返回' } },
+    btn_system: { label: 'System settings', icon: '\u2699', base: 'button', props: { on_click: { action: 'system' } },
+                  words: { en: 'System', ja: 'システム', de: 'System', zh: '系统' } },
+    btn_login:  { label: 'Login / logout', icon: '\u263A', base: 'button', props: { on_click: { action: 'login' } },
+                  words: { en: 'Login', ja: 'ログイン', de: 'Anmelden', zh: '登录' } },
     // (beside the bar in the palette: a bar is upright when it is higher than wide - a tank level is one - and nothing said so)
     bar_vertical: { label: 'Vertical bar', icon: '\u2759', base: 'bar', props: { w: 24, h: 150 }, after: 'bar' },
   },
