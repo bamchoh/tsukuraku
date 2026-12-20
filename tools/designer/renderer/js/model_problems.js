@@ -422,6 +422,8 @@ Object.assign(M, {
               else if (!target.data.popup) out.push(Object.assign({ text: 'screen "' + a.screen + '" is not a popup (' + a.action + ')' }, at));
             }
             if (a.action === 'popup' && !a.screen) out.push(Object.assign({ text: 'popup without a screen' }, at));
+            // (as --check: "no screen"; a ready-made "go to a screen" in a project of one screen has none yet)
+            if (a.action === 'goto' && !a.screen) out.push(Object.assign({ text: 'goto without a screen' }, at));
             if (a.action === 'script' && a.name && !scripts.has(a.name)) out.push(Object.assign({ text: 'unknown script "' + a.name + '"' }, at));
             if ((a.action === 'login' || a.action === 'logout') && !usersOn) out.push(Object.assign({ text: 'action "' + a.action + '" needs user management (Users tab)' }, at));
             if (noTag(k, a)) out.push(Object.assign({ text: noTag(k, a) }, at));

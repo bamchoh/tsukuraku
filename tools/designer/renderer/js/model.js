@@ -784,14 +784,26 @@ const M = {
     const preset = SCHEMA.presets && SCHEMA.presets[type];
     if (preset) {                                    // a ready-made widget of the palette
       const w = Object.assign(this.newWidget(preset.base), U.clone(preset.props));
+      if (preset.words) w.text = preset.words[this.presetLanguage()] || preset.words.en;
+      // (no other screen: left empty, and "goto without a screen" says so - it went to the screen it is on)
       if (w.on_click && w.on_click.action === 'goto' && !w.on_click.screen) {
         const cur = (this.screen() || {}).name;
-        w.on_click.screen = this.screenNames().find(n => n !== cur) || cur || '';
+        w.on_click.screen = this.screenNames().find(n => n !== cur) || '';
       }
       return w;
     }
     const t = SCHEMA.types[type] || {};
     return Object.assign({ type }, U.clone(t.def) || {});
+  },
+
+  // The language of the texts a ready-made widget brings: the project's start language when it has languages, else the
+  // designer's. Not English only when the project has a font: the built-in one has Latin letters only (no 次, no ü).
+  // (a code with a region, "ja-JP", is taken by its language: "ja")
+  uiLang() { return typeof I18N !== 'undefined' ? I18N.lang : 'en'; },
+  presetLanguage() {
+    const p = this.st.project || {}, langs = this.languages();
+    const lang = langs.length ? (langs.includes(p.language) ? p.language : langs[0]) : this.uiLang();
+    return p.font && p.font.file ? String(lang || 'en').split(/[-_]/)[0].toLowerCase() : 'en';
   },
 
   // container that receives new widgets for the current selection

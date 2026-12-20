@@ -2550,8 +2550,7 @@ test('M presets: a ready-made button comes with what it does', () => {
   assert.equal(M.selected(), sys);                   // selected, like any widget just added
   deq(M.addWidget('btn_back', []).on_click, { action: 'back' });
   deq(M.addWidget('btn_login', []).on_click, { action: 'login' });
-  // "go to a screen": another screen of the project when there is one, never an empty name
-  assert.equal(M.addWidget('btn_goto', []).on_click.screen, 'main');
+  // "go to a screen": another screen of the project when there is one
   M.addScreen ? M.addScreen('second') : M.st.screens.push({ file: 'screens/second.json', data: M.blankScreen('second') });
   const other = M.addWidget('btn_goto', []).on_click.screen;
   assert.notEqual(other, M.screen().name);            // (not the screen the button is on)
@@ -2559,7 +2558,49 @@ test('M presets: a ready-made button comes with what it does', () => {
   // the presets leave the widget types as they are
   assert.equal(M.newWidget('button').on_click, undefined);
   // and nothing of it is a problem
-  deq(M.problems().filter(p => /on_click|button/.test(JSON.stringify(p))), []);
+  deq(M.problems().filter(p => /on_click|button|goto/.test(JSON.stringify(p))), []);
+});
+
+// (round 6, M19: with one screen the button went to the screen it is on, and nothing said so)
+test('M presets: "go to a screen" with no other screen has no screen yet, and that is a problem (as --check)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  const w = M.addWidget('btn_goto', []);
+  assert.equal(w.on_click.screen, '');
+  assert.ok(M.problems().some(p => p.text === 'goto without a screen'), JSON.stringify(M.problems()));
+});
+
+// (round 6, M19: "Next" / "Back" in English on the HMI of a Japanese project)
+test('M presets: the text of a ready-made button is in the language of the project', () => {
+  const texts = M => ['btn_goto', 'btn_back', 'btn_system', 'btn_login'].map(id => M.addWidget(id, []).text);
+  // a project without languages: the designer's language, when the project's font can show it
+  let { M } = load();
+  M.newProject('T', 800, 480);
+  M.uiLang = () => 'ja';
+  deq(texts(M), ['Next', 'Back', 'System', 'Login']);            // (no font: the built-in one has Latin letters only)
+  M.st.project.font = { file: 'fonts/NotoSansJP.otf', size: 16 };
+  deq(texts(M), ['次へ', '戻る', 'システム', 'ログイン']);
+  M.uiLang = () => 'ja-JP';
+  deq(texts(M), ['次へ', '戻る', 'システム', 'ログイン']);
+  M.uiLang = () => 'en';
+  deq(texts(M), ['Next', 'Back', 'System', 'Login']);
+  // a project with languages: its start language, whatever the designer's language is
+  ({ M } = load());
+  M.newProject('T', 800, 480);
+  M.uiLang = () => 'en';
+  M.st.project.font = { file: 'fonts/NotoSansJP.otf', size: 16 };
+  M.st.project.languages = ['ja', 'en'];
+  deq(texts(M), ['次へ', '戻る', 'システム', 'ログイン']);
+  M.st.project.language = 'de';
+  M.st.project.languages = ['en', 'de'];
+  deq(texts(M), ['Weiter', 'Zurück', 'System', 'Anmelden']);
+  M.st.project.language = 'ja-JP';                             // (a code with a region: its language)
+  M.st.project.languages = ['ja-JP', 'en'];
+  deq(texts(M), ['次へ', '戻る', 'システム', 'ログイン']);
+  M.st.project.language = 'fr';                                 // (a language without words here: English)
+  M.st.project.languages = ['fr'];
+  deq(texts(M), ['Next', 'Back', 'System', 'Login']);
+  assert.equal(M.problems().filter(p => /font/.test(p.text)).length, 0);
 });
 
 test('M presets: "Numeric input" places a numeric display one can type into, and the palette finds it', () => {
