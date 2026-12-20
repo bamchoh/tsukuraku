@@ -986,6 +986,8 @@ Object.assign(I18N.TEXT_JA, {
   'Use "{0}"': '「{0}」に直す',
   '"{0}" was changed to the tag "{1}" (Undo puts it back)': '「{0}」をタグ「{1}」に直しました（元に戻すで戻せます）',
   'Nothing was changed: the project changed since': '変更していません: その後にプロジェクトが変わっています',
+  'Make write_ranges from the map': '「書き込みを許す範囲」を割り付けから作る',
+  'write_ranges is now {0}. Add a range in the Drivers tab when the HMI writes more': '書き込みを許す範囲を {0} にしました。ほかにも書き込むときは「ドライバー」タブで範囲を足してください',
 });
 Object.assign(I18N.TEXT_JA, {
   'no data log group "{0}"': 'ロギンググループ「{0}」がありません',
