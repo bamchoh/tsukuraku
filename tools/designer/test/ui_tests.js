@@ -2086,6 +2086,34 @@
     } finally { App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
+  // (the select of a font had two change handlers: two undo steps, and one Ctrl+Z left "24" as a text in the file)
+  await test('a font chosen in the props panel: one undo step and a number, for one widget and for several', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur;
+    M.addScreen('ui_font_select');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.screen().children = [{ type: 'label', x: 20, y: 20, text: 'a' }, { type: 'label', x: 20, y: 80, text: 'b' }]; });
+      const pick = async v => {
+        const s = document.querySelector('#props select[data-fk$=".font"]');
+        ok(s, 'a font select');
+        const n = M.st.undo.length;
+        s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); await frame();
+        eq(M.st.undo.length, n + 1, 'one undo step');
+      };
+      M.st.sel = [0]; M.st.more = []; App.doRefresh(); await frame();
+      await pick('24');
+      eq(M.get([0]).style.font, 24, 'a number');
+      M.undo(); App.doRefresh(); await frame();
+      eq((M.get([0]).style || {}).font, undefined, 'one Ctrl+Z: as before');
+      M.st.sel = [0]; M.st.more = [[1]]; App.doRefresh(); await frame();
+      await pick('18');
+      eq([M.get([0]).style.font, M.get([1]).style.font], [18, 18], 'numbers on both');
+      await pick('');
+      eq([(M.get([0]).style || {}).font, (M.get([1]).style || {}).font], [undefined, undefined], 'the default: no key');
+    } finally { M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
+  });
+
   await test('several widgets to one type: those of it already are not "stayed"; one undo step with a full history', async () => {
     Panels.showView('screen');
     const cur = M.st.cur, toast = App.toast, said = [];
