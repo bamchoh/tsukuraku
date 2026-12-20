@@ -148,6 +148,7 @@ const Panels = {
   },
 
   thumbs: (() => { try { return localStorage.getItem('hml.thumbs') !== '0'; } catch (_) { return true; } })(),
+  drvMore: (() => { try { return localStorage.getItem('hml.drvMore') === '1'; } catch (_) { return false; } })(),
   renderScreens() {
     const el = document.getElementById('tab-screens'); el.innerHTML = '';
     if (!M.st.project) return;
@@ -309,7 +310,9 @@ const Panels = {
     const sch = SCHEMA.drivers[d.type], fk = 'drv.' + this.driverSel;
     const body = U.el('div', { class: 'drv-form' });
     if (sch) {
-      body.append(U.el('div', { class: 'drv-fields' }, ...Props.fields(d, sch.fields, fk)));
+      // (the seldom changed settings folded: the map came at the bottom of the window, every row a scroll away - round 6 L4)
+      const grp = M.driverFields(d.type, d);
+      body.append(U.el('div', { class: 'drv-fields' }, ...Props.fields(d, grp.main, fk)));
       // a setting of an earlier designer that no runtime ever used (schema.js driverKeys.unused): shown as what it
       // is, with one click to move it to the key that does it - or to take it out
       for (const [old, now] of Object.entries(SCHEMA.driverKeys.unused)) {
@@ -337,6 +340,14 @@ const Panels = {
           Props.row('device on this PC', here, 'the port to use when the project runs on this PC (Run / Preview). Kept on this PC (project.local.json), not deployed'),
           U.el('div', { class: 'row' }, U.el('label'), U.el('button', { class: 'mini', onclick: () => App.serialPortDialog(i) }, 'Find serial ports …'),
             U.el('span', { class: 'dim' }, M.st.path ? 'lists the ports of the target and of this PC' : 'save the project first'))));
+      }
+      if (grp.more.length) {
+        // (open or shut as it was left, on every driver's page; the folded ones that hold a value named on it)
+        const more = U.el('details', { class: 'log-more drv-more', open: this.drvMore, dataset: { fk: fk + '.more' },
+          ontoggle: e => { Panels.drvMore = e.target.open; try { localStorage.setItem('hml.drvMore', Panels.drvMore ? '1' : '0'); } catch (_) {} } },
+          U.el('summary', null, grp.set.length ? I18N.f('More settings ({0})', grp.set.join(', ')) : I18N.t('More settings')),
+          U.el('div', { class: 'drv-fields' }, ...Props.fields(d, grp.more, fk)));
+        body.append(more);
       }
       (sch.tables || (sch.table ? [sch.table] : [])).forEach((t, ti) => body.append(this.tableEditor(d, t, ti ? fk + '.' + t.key : fk)));
     } else body.append(U.el('div', { class: 'hint' }, 'Unknown driver type; edit the JSON below.'));
@@ -477,9 +488,15 @@ const Panels = {
       items.push(it);
     });
     // the new row in view, its first field to type in (it came below the fold, nothing scrolled)
-    if (tdef.focusNew) { const want = fk + '.' + tdef.key + '.' + (items.length - 1) + '.' + tdef.focusNew; let n = 0;
-      const look = () => { const e = document.querySelector('[data-fk="' + want + '"]'); if (e) { e.scrollIntoView({ block: 'center' }); e.focus(); if (e.select) e.select(); } else if (n++ < 30) requestAnimationFrame(look); };
-      requestAnimationFrame(look); } } }, '+ row');
+    // (every table: the cursor stayed in the field it was in before - round 6 L4; a long table has the row drawn first)
+    const last = items.length - 1, want = fk + '.' + tdef.key + '.' + last + '.' + (tdef.focusNew || tdef.columns[0].k); let n = 0;
+    const look = () => {
+      let e = document.querySelector('[data-fk="' + want + '"]');
+      const t = this.tableWins[tdef.key];
+      if (!e && t && t.win && t.win.tbl.isConnected) { t.win.show(last); e = document.querySelector('[data-fk="' + want + '"]'); }
+      if (e) { e.scrollIntoView({ block: 'center' }); e.focus(); if (e.select) e.select(); } else if (n++ < 30) requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look); } }, '+ row');
     // the whole table to and from a spreadsheet (a register map of a few hundred rows is kept in one)
     const io = U.el('button', { class: 'mini', title: 'The rows as lines of text: copy them into a spreadsheet, or paste lines from one',
       onclick: () => App.rowsCsvDialog(obj, tdef) }, 'Import / export …');

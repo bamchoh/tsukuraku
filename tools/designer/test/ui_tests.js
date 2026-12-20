@@ -1191,6 +1191,20 @@
     eq(d.tags, undefined, 'the last row removed: all tags again (no empty list)');
   });
 
+  await test('drivers: the seldom changed settings are folded, "+ row" puts the cursor in the new row\'s tag (round 6 L4)', async () => {
+    M.mutate(() => { M.st.project.drivers = (M.st.project.drivers || []).concat([{ type: 'modbus_tcp', host: 'h', timeout_ms: 1000, map: [] }]); });
+    const i = M.st.project.drivers.length - 1;
+    Panels.showView('drivers'); Panels.driverSel = i; App.doRefresh();
+    const q = s => document.querySelector('#view-drivers [data-fk="drv.' + i + '.' + s + '"]');
+    const more = q('more');
+    ok(more && more.tagName === 'DETAILS' && more.contains(q('timeout_ms')) && !more.contains(q('host')), 'timeout_ms is folded, host is not');
+    ok(more.querySelector('summary').textContent.includes('timeout_ms'), 'the fold names what is set in it: ' + more.querySelector('summary').textContent);
+    q('host').focus();
+    [...document.querySelectorAll('#view-drivers button')].find(b => b.textContent === '+ row' || b.textContent === '+ 行').click();
+    for (let n = 0; n < 5; n++) await frame();
+    eq(document.activeElement && document.activeElement.dataset.fk, 'drv.' + i + '.map.0.tag', 'the new row\'s tag has the cursor');
+  });
+
   await test('drivers: a driver\'s own "swap_words" (never used) is shown as not used, one click moves it to default_swap_words (review 5 Q2)', async () => {
     M.mutate(() => { M.st.project.drivers = (M.st.project.drivers || []).concat([{ type: 'modbus_tcp', name: 'old', host: 'h', swap_words: true, write_ranges: ['holding:0-9'], map: [] }]); });
     const i = M.st.project.drivers.length - 1, d = M.st.project.drivers[i];

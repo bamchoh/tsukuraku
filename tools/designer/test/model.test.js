@@ -790,6 +790,27 @@ test('M.driverKey names drivers like the runtime does; local driver settings are
   deq(M.withLocalDriverSetting(null, 'PLC', 'device', ''), {});
 });
 
+test('M.driverFields: the rarely changed settings of a driver are folded, so its map comes soon after the connection (round 6 L4)', () => {
+  const { M, SCHEMA } = load();
+  const keys = defs => defs.map(f => f.k);
+  // modbus_tcp: the connection and what tells it is lost in view; waits, heartbeat, request size folded
+  const tcp = M.driverFields('modbus_tcp', {});
+  deq(keys(tcp.main), ['host', 'port', 'unit_id', 'poll_ms', 'status_tag', 'comm_alarm', 'write_ranges']);
+  deq(keys(tcp.more), ['timeout_ms', 'reconnect_ms', 'heartbeat_tag', 'heartbeat_ms', 'send_wait_ms', 'read_max', 'default_swap_words']);
+  // every field of every driver is in exactly one of the two, in the order of the schema
+  for (const [type, sch] of Object.entries(SCHEMA.drivers)) {
+    const g = M.driverFields(type, {}), all = keys(sch.fields || []);
+    deq(keys(g.main).concat(keys(g.more)).sort(), all.slice().sort(), type);
+    deq(keys(g.more), all.filter(k => keys(g.more).includes(k)), type + ': order kept');
+  }
+  // every folded key is a field of some driver (a typo would fold nothing)
+  const known = new Set(Object.values(SCHEMA.drivers).flatMap(s => keys(s.fields || [])));
+  for (const k of SCHEMA.driverFold) assert.ok(known.has(k), k);
+  // the folded settings that hold a value are named on the fold (seen without opening it)
+  deq(M.driverFields('modbus_tcp', { timeout_ms: 1000, heartbeat_tag: '', read_max: 8, host: 'x' }).set, ['timeout_ms', 'read_max']);
+  deq(M.driverFields('nothing', {}), { main: [], more: [], set: [] });
+});
+
 // ---------------------------------------------------------------- project as one file
 test('project files: name helpers and where the files live', () => {
   const { U, M } = load();
