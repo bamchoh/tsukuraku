@@ -4816,7 +4816,7 @@
       eq(rows[0].title, 'critical', 'its key in the tooltip');
     } finally { M.screen().children.pop(); M.st.sel = null; I18N.set(lang); App.doRefresh(); }
   });
-  await test('the designer starts with the project used last; one that is gone gives an empty project and a note', async () => {
+  await test('the designer starts with the project used last; one that is gone gives an empty project and a note, once', async () => {
     const recent = App.recent.slice(), was = M.st.path, offerWas = App.offerRecovery, localWas = App.loadLocal;
     App.offerRecovery = App.loadLocal = async () => {};   // (a copy of unsaved work, left by another test, would ask in a box)
     try {
@@ -4830,13 +4830,19 @@
       ok(M.st.project && !M.st.path, 'an empty project');
       ok(document.getElementById('modal').hidden, 'no box for it');
       ok(document.getElementById('toast').textContent.includes('gone_here'), 'a note names it: ' + document.getElementById('toast').textContent);
+      const locks = [], lock0 = host.projectLock;
+      host.projectLock = key => { locks.push(key); return lock0(key); };
+      document.getElementById('toast').textContent = '';
+      try { await App.startProject(undefined); } finally { host.projectLock = lock0; }
+      eq(document.getElementById('toast').textContent, '', 'the same one gone at the next start: no note again');
+      eq(locks[locks.length - 1], '', 'and its lock let go');
       const lockWas = host.projectLock;
       host.projectLock = key => Promise.resolve({ ok: true, other: !!key });       // (as if another window had it open)
       try { App.recent = [was]; await App.startProject(undefined); } finally { host.projectLock = lockWas; }
       ok(M.st.project && !M.st.path && !App.second, 'open in another window: the empty project, not a second window on it');
       ok(document.getElementById('modal').hidden, 'and no box');
     } finally {
-      App.recent = recent; closeModal(); if (M.st.path !== was) { M.st.dirty = false; await App.open(was); closeModal(); }
+      App.recent = recent; App.startSettings({ startFailed: '' }); closeModal(); if (M.st.path !== was) { M.st.dirty = false; await App.open(was); closeModal(); }
       App.offerRecovery = offerWas; App.loadLocal = localWas;
       await pause(150);                          // (an opened project fits its zoom 50 ms later: not in the next test)
     }
