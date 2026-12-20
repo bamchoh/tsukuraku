@@ -4439,6 +4439,18 @@ test('connections: every text has a Japanese form (#491)', () => {
   }
 });
 
+test('a kind of widget at the start of a problem or an advice is named as the palette names it (#950)', () => {
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['schema.js', 'i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  const label = k => I18N.t(vm.runInContext('SCHEMA', ctx).types[k].label);
+  assert.ok(/^ボタン "idle": 押しても/.test(I18N.t('button "idle": pressing it does nothing - give it an action (on_click), or make it a label')));
+  assert.ok(I18N.t('image: pressing it does nothing - give it an action, or take its empty on_click out').startsWith(label('image') + ': '));
+  assert.ok(I18N.t('alarm_banner: the project has no "alarms" (Logs, Alarms: tick "record" and add them)').startsWith('アラームバナー: '));
+  assert.equal(I18N.kind('no_such_kind'), 'no_such_kind');
+});
+
 // ---------------------------------------------------------------- "equipment" (#491 stage 3; as src/check_equipment.cpp)
 
 const eqTags = [{ name: 'P1_RUN', type: 'bool' }, { name: 'P1_FLT', type: 'bool' }, { name: 'P1_OVL', type: 'bool' }, { name: 'P1_SPD', type: 'float' }, { name: 'P2_RUN', type: 'bool' }];
