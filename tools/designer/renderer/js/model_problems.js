@@ -155,9 +155,11 @@ Object.assign(M, {
     const boolUse = ['visible', 'hidden', 'enabled', 'disabled', 'checked', 'on', 'toggle'];
     const unknown = [], kinds = new Map();
     const widgetAt = loc => { const sc = loc.screen !== undefined ? st.screens[loc.screen] : null; if (!sc) return null; let w = sc.data; for (const i of loc.path || []) w = w && (w.children || [])[i]; return w || null; };
+    let refNo = -1;
     this.eachTagRef((name, set, loc, what, soft, written) => {
+      refNo++;
       if (soft || okTag(name)) return;
-      unknown.push({ name, loc, what });
+      unknown.push({ name, loc, what, ref: refNo });
       if (typeof written === 'boolean' || (typeof written === 'string' && /^(true|false)$/i.test(written.trim()))) { const kb = kinds.get(name) || new Set(); kb.add('bool'); kinds.set(name, kb); }
       else if (typeof written === 'string' && written.trim() !== '' && !Number.isFinite(Number(written)) && !/^\{.*\}$/.test(written.trim())) { const ks = kinds.get(name) || new Set(); ks.add('string'); kinds.set(name, ks); }
       const w = widgetAt(loc) || {}, t = w.type, k = kinds.get(name) || new Set();
@@ -174,7 +176,10 @@ Object.assign(M, {
       const k = kinds.get(u.name), type = k.has('string') ? 'string' : k.has('bool') ? 'bool' : 'int';
       const add = this.validTagName(u.name) && !offered.has(u.name) ? { name: u.name, type } : undefined;
       if (add) offered.add(u.name);
-      out.push(Object.assign({ text: 'unknown tag "' + u.name + '" (' + u.what + ')', addTag: add }, u.loc));
+      // (useTag: the place, for the dialog to offer the defined tag a misspelled name means - "Level_sp" for "level_sp"
+      // - before "Add tag", which made a second tag that never changes. round 6, H4. The close tag is looked for there,
+      // not here: problems() runs after every edit)
+      out.push(Object.assign({ text: 'unknown tag "' + u.name + '" (' + u.what + ')', addTag: add, useTag: /^sys\./.test(u.name) ? undefined : { from: u.name, ref: u.ref } }, u.loc));
     }
     // A tag of a system settings page ("sys.<page>.<key>") is written by a person on that page only (as --check; the
     // runtime refuses the write): an action that writes one, a widget one enters with that is bound to one.
@@ -417,6 +422,8 @@ Object.assign(M, {
               else if (!target.data.popup) out.push(Object.assign({ text: 'screen "' + a.screen + '" is not a popup (' + a.action + ')' }, at));
             }
             if (a.action === 'popup' && !a.screen) out.push(Object.assign({ text: 'popup without a screen' }, at));
+            // (as --check: "no screen"; a ready-made "go to a screen" in a project of one screen has none yet)
+            if (a.action === 'goto' && !a.screen) out.push(Object.assign({ text: 'goto without a screen' }, at));
             if (a.action === 'script' && a.name && !scripts.has(a.name)) out.push(Object.assign({ text: 'unknown script "' + a.name + '"' }, at));
             if ((a.action === 'login' || a.action === 'logout') && !usersOn) out.push(Object.assign({ text: 'action "' + a.action + '" needs user management (Users tab)' }, at));
             if (noTag(k, a)) out.push(Object.assign({ text: noTag(k, a) }, at));
@@ -436,6 +443,7 @@ Object.assign(M, {
         for (const t of this.heldFeedbackProblems(w)) out.push(Object.assign({ text: t }, at));
         for (const t of this.usabilityProblems(w, false)) out.push(Object.assign({ text: t }, at));
         if (path.length) for (const v of this.pivotProblems(w)) out.push(Object.assign(v, at));
+        if (path.length) for (const v of this.flexFitProblems(w)) out.push(Object.assign(v, at));
         for (const t of this.unknownKeys(w, !path.length)) out.push(Object.assign({ text: t }, at));
         // the range and the values of its own keys (the table: as --check)
         if (path.length) for (const v of SCHEMA.valueProblems('widget:' + (Object.prototype.hasOwnProperty.call(SCHEMA.typeAlias, w.type) ? SCHEMA.typeAlias[w.type] : w.type), w))
@@ -527,6 +535,12 @@ Object.assign(M, {
         if (!r.tag) out.push(Object.assign({ text: n + ': no tag (the row is skipped)' }, at));
         accessSaid(n, r, at);
         if (/^(modbus|slmp|fins)/.test(d.type) && r.addr === undefined && r.address === undefined && r.device === undefined) out.push(Object.assign({ text: n + ': no address (the row is skipped)' }, at));
+        // (round 6 H3; --check says the same) a tag made float on purpose, on a register read as a 16-bit integer, no scale
+        if (/^modbus/.test(d.type) && r.tag && (p.tags || []).some(t => t && typeof t === 'object' && t.name === r.tag && t.type === 'float')
+            && !['coil', 'discrete', 'di'].includes(String(r.area || '').toLowerCase()) && ['', 'uint16', 'u16', 'int16', 's16'].includes(typeof r.dtype === 'string' ? r.dtype.toLowerCase() : '')
+            && (r.scale === undefined || r.scale === 1) && (r.offset === undefined || r.offset === 0))
+          out.push(Object.assign({ text: n + ': tag "' + r.tag + '" is float, the register is read as a 16-bit integer (' + (typeof r.dtype === 'string' && r.dtype ? '"dtype": ' + r.dtype : 'no "dtype": uint16')
+                                         + '): a real number of the PLC needs "dtype": "float" (two registers); a value in tenths needs a "scale"', advice: true }, at));
       });
       if ((d.type === 'modbus_rtu' || d.type === 'modbus_ascii') && !d.device && !d.host) out.push({ text: (d.name || d.type) + ': no serial port (device) is set', view: 'drivers', index: i });
       if (d.type === 'opcua_server' || d.type === 'opcua') {
@@ -851,6 +865,34 @@ Object.assign(M, {
     });
     if (!turns) out.push({ advice: true, text: 'pivot_x / pivot_y: the widget neither turns nor grows (no rotation or zoom of an image, no rotation or zoom of "animate"): the pivot does nothing' });
     return out;
+  },
+
+  // A panel with "flex" (not wrapping) whose children are longer than its inside along the flex direction: what sticks out
+  // is cut off by the panel (round 6 M12: three buttons in a 200 px row, "No problems"). Measured as the canvas draws it
+  // (Canvas.container: pad 14, gap 10 unless the style says otherwise); only children of a size in px are counted - a
+  // "%", "content", a "flex_grow", a hidden one or a keyboard (not in the flow) are not. A panel that scrolls on purpose
+  // ("scrollable": true) is not said. Designer only: --check does not measure flex children. [{ text, advice }]
+  flexFitProblems(w) {
+    const f = typeof w.flex === 'string' ? w.flex.toLowerCase() : '';
+    if (!f || f.includes('wrap') || !Array.isArray(w.children) || w.scrollable === true) return [];
+    // (space_between / _around / _evenly: LVGL narrows the gaps until the row fits - lv_flex.c place_content - nothing is cut)
+    if (/^space_/.test(String(w.flex_main || ''))) return [];
+    const row = f.startsWith('row'), side = row ? 'w' : 'h';
+    if (typeof w[side] !== 'number') return [];
+    const st = w.style && typeof w.style === 'object' ? w.style : {};
+    const num = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d);
+    const pad = num(st.pad, 14), border = num(st.border_width, 0);
+    const inside = w[side] - 2 * border - (row ? num(st.pad_left, pad) + num(st.pad_right, pad) : num(st.pad_top, pad) + num(st.pad_bottom, pad));
+    const gap = row ? num(st.pad_column, num(st.pad_gap, 10)) : num(st.pad_row, num(st.pad_gap, 10));
+    const flow = w.children.filter(c => c && typeof c === 'object' && c.hidden !== true && c.type !== 'keyboard');
+    const need = flow.reduce((n, c) => n + (!(num(c.flex_grow, 0) > 0) && typeof c[side] === 'number' ? c[side] : 0), 0) + gap * Math.max(0, flow.length - 1);
+    const shown = num(w.overflow, 0) ? Math.min(1024, Math.max(1, Math.trunc(Math.abs(w.overflow)))) : 0;
+    if (need <= inside + shown) return [];
+    // (a panel with "overflow" never scrolls - the runtime turns it off: what sticks out beyond N is cut, as "scrollable": false)
+    const wrap = row ? 'row_wrap' : 'column_wrap';
+    return [{ advice: true, text: '"flex": "' + w.flex + '": the children need ' + Math.ceil(need) + ' px, the panel has ' + Math.floor(inside) + ' inside - they do not fit in the panel: '
+      + (w.scrollable === false || shown ? 'the ones that stick out are cut off and cannot be reached - use "' + wrap + '" or make the panel larger'
+        : 'the ones that stick out are cut off, and the panel scrolls, which is easy to miss - use "' + wrap + '", make the panel larger, or "scrollable": true if it is meant to scroll') }];
   },
 
   // What is wrong in "usability" (#368): of the project (its limits, the rules left out) or of a widget ("danger",

@@ -198,20 +198,27 @@
     } finally { Props.bindDraft = null; M.removeScreen(M.st.cur); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
-  await test('a screen name in Japanese is refused with what can be used (it became _____ without a word)', async () => {
-    const cur = M.st.cur;
-    M.addScreen('ui_name_chars');
-    const idx = M.st.cur, prompt = App.prompt, toast = App.toast;
-    let said = '';
-    App.toast = (t, ms) => { said = I18N.t(t); };
+  await test('a screen name in Japanese: the dialog stays open, says what can be used and offers a name (it closed, and the name was lost)', async () => {
+    const cur = M.st.cur, n0 = M.st.screens.length, okBtn = () => document.querySelector('#modal-buttons [data-label="OK"]');
+    Panels.newScreenTemplate = '';
+    const asked = App.newScreen(); await frame();
     try {
-      App.prompt = async () => 'タンク監視';
-      await App.newScreen();
-      eq(M.screenNames().includes('_____'), false, 'no screen _____');
-      ok(/A-Z|英字/.test(said), 'says what can be used: ' + said);
+      const inp = document.querySelector('#modal-body input');
+      inp.value = '詳細';
+      okBtn().click(); await frame();
+      eq(document.getElementById('modal').hidden, false, 'the dialog stays open');
+      eq(M.st.screens.length, n0, 'no screen yet');
+      const warn = document.querySelector('#modal-body .warn');
+      ok(warn && !warn.hidden && /A-Z|英字/.test(warn.textContent), 'says what can be used: ' + (warn && warn.textContent));
+      const name = M.freeScreenName();
+      warn.querySelector('button').click();
+      eq(inp.value, name, 'the name offered is put in');
+      okBtn().click(); await asked; await frame();
+      eq(M.st.screens.length, n0 + 1, 'made');
+      eq(M.screen().name, name);
       eq(App.screenNameOk('tank_01-a'), true);
-    } finally { App.prompt = prompt; App.toast = toast; }
-    M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame();
+      M.removeScreen(M.st.cur);
+    } finally { App.closeBoxes(); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
   await test('keyboard: copy, paste onto another screen, arrows, duplicate, delete', async () => {
@@ -1850,6 +1857,25 @@
     Panels.showView('screen'); Panels.show('project'); App.doRefresh();
     ok(document.querySelector('[data-fk="proj.font.file"]').value.includes('NotoSansJP'), 'the font file on the Project tab');
     Panels.show('widgets');
+  });
+
+  await test('texts: a filter and a use count on the Texts page; the canvas language above the canvas (M16)', async () => {
+    Panels.showView('texts'); App.doRefresh();
+    const rows = () => document.querySelectorAll('#view-texts table.grid tr').length - 1;
+    const all = rows();
+    const f = document.querySelector('#view-texts [data-fk="textfilter"]');
+    ok(f, 'a filter box');
+    f.value = 'ポンプ'; f.dispatchEvent(new Event('input'));
+    ok(rows() > 0 && rows() < all, 'the filter keeps some rows (' + rows() + ' of ' + all + ')');
+    eq(document.activeElement && document.activeElement.dataset.fk, 'textfilter', 'typing goes on in the box');
+    ok(document.querySelector('#view-texts td.uses'), 'a use count per text');
+    f.value = ''; f.dispatchEvent(new Event('input'));
+    Panels.showView('screen'); App.doRefresh(); await frame();
+    const sel = document.querySelector('#screen-tabs select.stab-lang');
+    ok(sel && [...sel.options].some(o => o.value === 'en'), 'the language switch above the canvas');
+    sel.value = 'en'; sel.dispatchEvent(new Event('change')); await frame();
+    eq(M.previewLanguage(), 'en', 'the canvas in English');
+    M.st.previewLang = null; App.doRefresh();
   });
 
   await test('the Project settings are a page of the centre tabs; the palette and the screens only with the canvas (#702)', async () => {

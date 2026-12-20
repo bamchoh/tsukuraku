@@ -271,6 +271,23 @@ const M = {
   parent(path) { return path && path.length ? this.get(path.slice(0, -1)) : null; },
   selected() { return this.st.sel ? this.get(this.st.sel) : null; },
   isContainer(w) { return !!w && (w.type === 'panel' || w.type === 'container' || w.type === 'obj' || w.type === undefined); },
+  // What a click takes whole, as one: a group (made by "Group into a panel"), and a button with widgets in it (an icon
+  // and a label: a click took the label, and Ctrl+C copied the label alone)
+  clickHolder(w) { return !!w && (this.flag(w, 'group') || (w.type === 'button' && Array.isArray(w.children) && w.children.length > 0)); },
+  // the widget a click on `path` selects: the outermost holder round it that the selection is not in (path itself when
+  // there is none) - once the holder is selected, a click in it selects the widget there, and so on inside it
+  // (mod: Ctrl / Shift - a holder that is one of the widgets selected is the one meant: taken out of the selection
+  // again; it went into it, and the selection started again with the widget there)
+  clickTarget(path, mod) {
+    const sel = this.st.sel || [], sels = mod ? this.selection() : [];
+    for (let k = 1; k < path.length; k++) {
+      const pre = path.slice(0, k);
+      if (!this.clickHolder(this.get(pre))) continue;
+      if (sels.some(s => U.samePath(s, pre))) return pre;
+      if (!(sel.length >= k && U.samePath(sel.slice(0, k), pre))) return pre;
+    }
+    return path;
+  },
 
   // The tags a tag field offers: the project's (with their type), then those the runtime makes.
   tagChoices() {
@@ -482,11 +499,30 @@ const M = {
     const x = Math.min(...pts.map(p => p[0])), y = Math.min(...pts.map(p => p[1]));
     return { x, y, w: Math.max(1, Math.max(...pts.map(p => p[0])) - x), h: Math.max(1, Math.max(...pts.map(p => p[1])) - y) };
   },
+  // Placed by the layout of a flex panel (its x / y are not used): a copy of it records where it was drawn.
+  layoutPlaced(path) {
+    const p = path && path.length ? this.get(path.slice(0, -1)) : null;
+    return !!(p && p.flex);
+  },
+  // The widget with the x / y it has not got taken from where it was drawn (m: { x, y } of a copy - only a widget a
+  // flex panel placed has them), else as it is.
+  withDrawnPos(w, m) {
+    if (!w || !m || (w.align !== undefined && w.align !== 'top_left')) return w;
+    const fx = w.x === undefined && typeof m.x === 'number', fy = w.y === undefined && typeof m.y === 'number';
+    if (!fx && !fy) return w;
+    const c = U.clone(w);
+    if (fx) c.x = Math.max(0, Math.round(m.x));
+    if (fy) c.y = Math.max(0, Math.round(m.y));
+    return c;
+  },
   // into: the container to paste into (else the one of the selection)
   paste(widgets, room, sizes, point, into) {
     if (!widgets || !widgets.length || !this.screen()) return;
     this.mutate(() => {
       const cp = Array.isArray(into) ? into : this.containerPathFor(this.st.sel), parent = this.get(cp);
+      // a widget copied out of a flex panel has no x / y (the layout placed it): into a panel that does not lay out,
+      // it goes where it was drawn (sizes[i].x / y), not to 0, 0 over the header of the screen
+      if (!parent.flex) widgets = widgets.map((w, i) => this.withDrawnPos(w, sizes && sizes[i]));
       parent.children = parent.children || [];
       const first = parent.children.length;
       let sx = 0, sy = 0;
@@ -536,6 +572,18 @@ const M = {
       st.sel = [];
     });
     return idx + 1;
+  },
+  // The resize handles the canvas gives a selected widget (null: none - it is locked). The left and the top ones move
+  // the widget too, so only where x / y is its top left corner (no align, or top_left). In a flex panel the layout
+  // places it (x / y and align are not read): the right and the bottom ones, which write w / h only - less the side
+  // whose size flex_grow sets (dragging it did nothing). A keyboard is not in the flow of a flex panel (#962).
+  resizeDirs(w, parent) {
+    if (!w || this.flag(w, 'locked')) return null;
+    if (parent && parent.flex && w.type !== 'keyboard') {
+      if (!U.num(w.flex_grow, 0)) return ['se', 'e', 's'];
+      return [/^column/.test(String(parent.flex).toLowerCase()) ? 'e' : 's'];
+    }
+    return w.align === undefined || w.align === 'top_left' ? ['se', 'e', 's', 'ne', 'n', 'nw', 'w', 'sw'] : ['se', 'e', 's'];
   },
   // ---- the points of a line or a polygon shape, edited on the canvas (#622) ----
   // Which widgets: a line, a shape of kind polygon. The fewest points each keeps (a line 2, a polygon 3).
@@ -736,14 +784,26 @@ const M = {
     const preset = SCHEMA.presets && SCHEMA.presets[type];
     if (preset) {                                    // a ready-made widget of the palette
       const w = Object.assign(this.newWidget(preset.base), U.clone(preset.props));
+      if (preset.words) w.text = preset.words[this.presetLanguage()] || preset.words.en;
+      // (no other screen: left empty, and "goto without a screen" says so - it went to the screen it is on)
       if (w.on_click && w.on_click.action === 'goto' && !w.on_click.screen) {
         const cur = (this.screen() || {}).name;
-        w.on_click.screen = this.screenNames().find(n => n !== cur) || cur || '';
+        w.on_click.screen = this.screenNames().find(n => n !== cur) || '';
       }
       return w;
     }
     const t = SCHEMA.types[type] || {};
     return Object.assign({ type }, U.clone(t.def) || {});
+  },
+
+  // The language of the texts a ready-made widget brings: the project's start language when it has languages, else the
+  // designer's. Not English only when the project has a font: the built-in one has Latin letters only (no 次, no ü).
+  // (a code with a region, "ja-JP", is taken by its language: "ja")
+  uiLang() { return typeof I18N !== 'undefined' ? I18N.lang : 'en'; },
+  presetLanguage() {
+    const p = this.st.project || {}, langs = this.languages();
+    const lang = langs.length ? (langs.includes(p.language) ? p.language : langs[0]) : this.uiLang();
+    return p.font && p.font.file ? String(lang || 'en').split(/[-_]/)[0].toLowerCase() : 'en';
   },
 
   // container that receives new widgets for the current selection
@@ -1026,6 +1086,18 @@ const M = {
   },
   // a screen name another screen has, also in other case letters ("Main" next to "main")
   screenNameTaken(name, except) { const n = String(name).toLowerCase(); return this.st.screens.some((s, i) => i !== except && String(s.data.name).toLowerCase() === n); },
+  // what keeps `name` from being a screen's name: '' (none), 'empty', 'chars' (it is the file name: letters A-Z,
+  // digits, _ and - only) or 'taken' (`except`: the screen being renamed)
+  screenNameProblem(name, except) {
+    const n = String(name == null ? '' : name).trim();
+    return !n ? 'empty' : !/^[A-Za-z0-9_\-]+$/.test(n) ? 'chars' : this.screenNameTaken(n, except) ? 'taken' : '';
+  },
+  // a name no screen has: screenN, from the number after the count of screens
+  freeScreenName() {
+    let i = this.st.screens.length + 1;
+    while (this.screenNameTaken('screen' + i)) i++;
+    return 'screen' + i;
+  },
   addScreen(name, template) {
     name = String(name || '').trim().replace(/[^A-Za-z0-9_\-]/g, '_');
     if (!name || this.screenNameTaken(name)) return false;
