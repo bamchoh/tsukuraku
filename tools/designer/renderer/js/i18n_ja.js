@@ -1511,6 +1511,8 @@ Object.assign(I18N.TEXT_JA, {
   'an int tag the HMI counts up (0, 1, 2 ... 32767, then 0) and writes to the PLC: map it to a word that is written (rw / wo, inside write_ranges). The PLC watches it and drops the jog / held outputs when it stops changing (README: Heartbeat). Empty = no heartbeat':
     'HMI が数え上げて（0, 1, 2 … 32767 の次は 0）PLC に書く int のタグ。書き込むワードに割り付けます（rw / wo、write_ranges の中）。PLC はこれを見張り、変わらなくなったら寸動や押している間だけの出力を落とします（README の「ハートビート」）。空欄 = ハートビートなし',
   'how often the heartbeat counts up': 'ハートビートを数え上げる間隔',
+  'the screens have buttons that are held down (on_press / on_release) and no PLC driver has a heartbeat: if the HMI freezes or its connection goes while one is held, only the PLC can drop the output - give the driver a "heartbeat_tag" and let the PLC watch it (README: Heartbeat)':
+    '画面に押している間だけ ON にするボタン（on_press / on_release）があり、どの PLC ドライバーにもハートビートがありません: 押している間に HMI が止まったり通信が切れたりすると、出力を落とせるのは PLC だけです - ドライバーに「ハートビートのタグ」を設定し、PLC で見張ってください（README の「ハートビート」）',
 });
 I18N.PATTERNS_JA.push(
   [/^(.*): heartbeat_tag "(.*)" is a (bool|string) tag: the heartbeat counts 0, 1, 2 \.\.\. \(an int tag\)$/, '$1: ハートビートのタグ「$2」は $3 のタグです: ハートビートは 0, 1, 2 … と数えます（int のタグにしてください）'],

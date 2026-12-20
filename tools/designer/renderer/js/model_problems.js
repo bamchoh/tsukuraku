@@ -359,6 +359,7 @@ Object.assign(M, {
     const startPopup = st.screens.find(x => x.data.name === p.start_screen && x.data.popup);
     if (startPopup) out.push({ text: 'the start screen "' + p.start_screen + '" is a popup', view: 'project' });
     const seenScr = new Set();
+    let held = false;                                          // a widget with on_press and on_release (held down: a jog)
     st.screens.forEach((s, si) => {
       if (seenScr.has(s.data.name)) out.push({ text: 'screen "' + s.data.name + '" is defined twice', screen: si, path: [] });
       seenScr.add(s.data.name);
@@ -375,6 +376,7 @@ Object.assign(M, {
           + ' ms each there; a data display, a text field, a meter: about ' + C.heavy_ms + ' ms)', screen: si, path: [] });
       const visit = (w, path) => {
         const at = { screen: si, path };
+        if (w && typeof w === 'object' && 'on_press' in w && 'on_release' in w) held = true;
         // colours the device cannot draw (it draws its own colour instead): in the widget and its styles
         const colours = (o, where) => {
           for (const [k, v] of Object.entries(o)) {
@@ -651,6 +653,14 @@ Object.assign(M, {
       out.push({ advice: true, view: 'users', text: 'the project talks to a PLC and has no users: without users anybody who '
         + (corners.includes(hold) && hold !== 'none' ? 'holds the ' + hold + ' corner for ' + s + ' s' : 'presses a button with { "action": "system" }')
         + ' opens the system settings (the driver\'s settings, Deploy, Storage ...) - add users where that matters (Users tab)' });
+    }
+    // held buttons and no heartbeat (as --check, check.cpp): if the HMI freezes, or its connection goes, while one is held,
+    // only the PLC can take the ON back - and it needs a heartbeat to see that (README: Heartbeat)
+    if (held) {
+      const plcs = (Array.isArray(p.drivers) ? p.drivers : []).map((d, i) => [d, i]).filter(([d]) => d && typeof d === 'object' && d.enabled !== false && M.HEARTBEAT_TYPES.includes(d.type));
+      if (plcs.length && !plcs.some(([d]) => typeof d.heartbeat_tag === 'string' && d.heartbeat_tag))
+        out.push({ advice: true, view: 'drivers', index: plcs[0][1], text: 'the screens have buttons that are held down (on_press / on_release) and no PLC driver has a heartbeat: if the HMI freezes '
+          + 'or its connection goes while one is held, only the PLC can drop the output - give the driver a "heartbeat_tag" and let the PLC watch it (README: Heartbeat)' });
     }
     for (const r of this.recipeProblems()) out.push(r);
     for (const t of this.textProblems()) out.push(t);
