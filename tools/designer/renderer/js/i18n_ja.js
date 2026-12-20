@@ -1658,6 +1658,8 @@ Object.assign(I18N.TEXT_JA, {
   'A pivot is pixels or a percent (50%): left as it was': '回転軸は px の数字か 50% のような割合です。元のままにしました',
   'pivot_x / pivot_y: the widget neither turns nor grows (no rotation or zoom of an image, no rotation or zoom of "animate"): the pivot does nothing':
     'pivot_x / pivot_y: この部品は回転も拡大もしません（画像の回転と拡大率も、アニメーションの回転と拡大もありません）。回転軸は効きません',
+  'a keyboard on a screen with no field to type into (a text field, a data display with "input": true, a password field): it is never used':
+    'この画面には文字を入力する欄（テキスト入力欄、"input": true のデータ表示、パスワード欄）がありません。キーボードは使われません',
 });
 I18N.PATTERNS_JA.push(
   [/^(pivot_[xy]): a number \(px\) or a percent \("50%"\) - the centre is used$/, '$1: px の数字か、"50%" のような割合を書きます（今は中心が使われます）'],
