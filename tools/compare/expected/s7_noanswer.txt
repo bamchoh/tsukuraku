@@ -1,0 +1,5 @@
+# s7_noanswer: the differences from the baseline release that are known.
+# <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
+# (#827: the other station's write at 4.5 s comes before or after a reconnect attempt of the silent PLC - seen or not on either side)
+- == plan set+DB1/4/2/50 | CHANGELOG.md - no change: a timing seen or not on either side (#827)
++ == plan set+DB1/4/2/50 | CHANGELOG.md - as above

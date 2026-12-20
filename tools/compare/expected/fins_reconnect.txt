@@ -1,2 +1,5 @@
 # fins_reconnect: the differences from the baseline release that are known.
 # <+|-> <line of the record> | <reason, naming the changelog entry>  - README.md, "Comparison with the previous release"
+# (#827: a read of W1 between two writes - one more or one less by when the slow reads end against the presses, seen or not on either side)
+- R W 1 x1 word ok | CHANGELOG.md - no change: a timing seen or not on either side (#827)
++ R W 1 x1 word ok | CHANGELOG.md - as above
