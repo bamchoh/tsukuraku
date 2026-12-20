@@ -196,6 +196,17 @@ Object.assign(M, {
     }
     return { layers, problem };
   },
+  // A widget the canvas draws on `scr` from its templates: the screen it really belongs to and its path there
+  // (layer: its index in templateChain(scr).layers; path: its path in that screen) -> { template, index, path } or null
+  // (a click on it opens that screen there: it is not selected on the screen that uses the template)
+  templateOrigin(scr, layer, path) {
+    const t = this.templateChain(scr).layers[layer];
+    if (!t || !Array.isArray(path) || !path.length) return null;
+    let w = t;
+    for (const i of path) { w = w && Array.isArray(w.children) ? w.children[i] : undefined; if (!w) return null; }
+    const index = this.st.screens.findIndex(s => s.data === t);
+    return index < 0 ? null : { template: t.name, index, path: path.slice() };
+  },
   // the names in "${name}" of the texts of the templates of a screen (without the built-in "screen")
   templatePlaceholders(scr) {
     const out = new Set();
