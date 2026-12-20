@@ -720,7 +720,7 @@ void read_screens(Checker& c, const json& root, const std::string& pj, std::vect
                 std::set<std::string> seen;
                 for(std::string tpl = jstr(s.def, "template", ""); !tpl.empty() && !placed && seen.insert(tpl).second && seen.size() <= 9;) {
                     const Screen* t = nullptr;
-                    for(const Screen& c : screens) if(c.def.is_object() && jstr(c.def, "name", "") == tpl) { t = &c; break; }
+                    for(const Screen& sc : screens) if(sc.def.is_object() && jstr(sc.def, "name", "") == tpl) { t = &sc; break; }
                     if(!t) break;
                     placed = has_place(jget(t->def, "children"));
                     tpl = jstr(t->def, "template", "");
