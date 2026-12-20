@@ -159,7 +159,7 @@ const Panels = {
         Panels.thumbs ? Canvas.thumbnail(i, 64) : null,
         U.el('span', { class: 'grow scr-name' }, U.el('span', null, s.data.name), U.el('span', { class: 'dim', title: s.file }, s.file)),
         U.el('button', { class: 'mini', title: 'duplicate', dataset: { dup: String(i) }, onclick: e => { e.stopPropagation(); Panels.showView('screen'); M.duplicateScreen(i); App.toast('A copy of the screen was made. "Replace" changes its tags.', 3500); } }, '⧉'),
-        U.el('button', { class: 'mini', title: 'rename', onclick: async e => { e.stopPropagation(); const n = await App.prompt('Screen name', s.data.name); if (n && App.screenNameOk(n) && !M.renameScreen(i, n)) App.toast('name already used or invalid'); } }, '✎'),
+        U.el('button', { class: 'mini', title: 'rename', onclick: async e => { e.stopPropagation(); const n = await App.prompt('Screen name', s.data.name, App.screenNameCheck(i)); if (n && !M.renameScreen(i, n)) App.toast('name already used or invalid'); } }, '✎'),
         U.el('button', { class: 'mini danger', title: 'delete', onclick: async e => { e.stopPropagation(); const n = M.screenRefs(s.data.name);
           // (the places that open it are named: after the delete they point at a screen that is not there)
           const q = n ? I18N.f('Delete screen "{0}"? {1} place(s) open it or build on it (buttons, schedules, templates, scripts): they will point at nothing.', s.data.name, n) : 'Delete screen "' + s.data.name + '"?';

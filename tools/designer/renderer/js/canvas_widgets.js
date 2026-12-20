@@ -22,14 +22,16 @@ Object.assign(Canvas, {
     fn.call(this, el, w, st, th, path);
     this.applyStyle(el, st, th, {});
     this.applyBound(el, w);
-    // Handles to resize: the corners and the sides. The left and the top ones move the widget too, so
-    // only where x / y is the top left corner (no align, or top_left).
-    if (U.samePath(M.st.sel, path) && !parentFlex && M.selection().length < 2)
-      if (!M.flag(w, 'locked')) {                                                       // (locked: not resized)
-        const free = w.align === undefined || w.align === 'top_left';
+    // Handles to resize: the corners and the sides, as M.resizeDirs says (a child of a flex panel: the right and the
+    // bottom ones - it had none, and a drag from its edge selected its neighbours)
+    if (U.samePath(M.st.sel, path) && M.selection().length < 2) {
+      const dirs = M.resizeDirs(w, parentFlex);                                         // (locked: none)
+      if (dirs) {
+        const flex = !!parentFlex && w.type !== 'keyboard', free = !flex && (w.align === undefined || w.align === 'top_left');
         // a line or a polygon: its points get handles of their own, to drag (#622)
-        this.handleFor = { el, free, points: free && M.hasPoints(w) ? this.shapePoints(w) : null };
+        this.handleFor = { el, free, flex, dirs, points: free && M.hasPoints(w) ? this.shapePoints(w) : null };
       }
+    }
     return el;
   },
 
