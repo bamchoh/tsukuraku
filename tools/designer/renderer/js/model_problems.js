@@ -32,6 +32,38 @@ Object.assign(M, {
     const a = typeof r.access === 'string' ? r.access.toLowerCase() : '';
     return ['ro', 'rw', 'wo'].includes(a) ? a : 'ro';
   },
+  // The "write_ranges" a Modbus driver's map writes (the problem "no write_ranges" offers them, one click): the rows that
+  // are not read-only, on coils and holding registers, as src/driver_modbus.cpp reads them (an area it does not know is
+  // holding; a 32-bit dtype is two registers); addresses next to each other are one range. -> ['holding:100-103', 'coil:3']
+  writeRangesFromMap(d) {
+    const got = { holding: [], coil: [] };
+    for (const r of Array.isArray(d && d.map) ? d.map : []) {
+      if (!r || typeof r !== 'object' || this.rowAccess(r) === 'ro') continue;
+      const a = String(r.area || 'holding').toLowerCase();
+      if (['input', 'ir', 'discrete', 'di'].includes(a)) continue;
+      const addr = Number(r.addr === undefined ? 0 : r.addr);
+      if (!Number.isInteger(addr) || addr < 0 || addr > 65535) continue;
+      const coil = a === 'coil', wide = !coil && ['int32', 'uint32', 's32', 'u32', 'float', 'f32', 'real'].includes(String(r.dtype || '').toLowerCase());
+      got[coil ? 'coil' : 'holding'].push([addr, Math.min(65535, addr + (wide ? 1 : 0))]);
+    }
+    const out = [];
+    for (const area of ['holding', 'coil']) {
+      const merged = [];
+      for (const [a, b] of got[area].sort((x, y) => x[0] - y[0])) {
+        const last = merged[merged.length - 1];
+        if (last && a <= last[1] + 1) last[1] = Math.max(last[1], b); else merged.push([a, b]);
+      }
+      for (const [a, b] of merged) out.push(area + ':' + a + (b > a ? '-' + b : ''));
+    }
+    return out;
+  },
+  // Fills driver i's "write_ranges" from its map (writeRangesFromMap), one undo step.
+  fillWriteRanges(i) {
+    const d = (this.st.project.drivers || [])[i], list = this.writeRangesFromMap(d);
+    if (!d || !list.length) return [];
+    this.mutate(() => { d.write_ranges = list; });
+    return list;
+  },
   // A driver's name is its ID (src/driver.cpp driver_name; #483): its "name", else its type ("driver" without one).
   // Nothing is numbered: two of one name are a problem (findings).
   driverName(d) {
@@ -570,7 +602,9 @@ Object.assign(M, {
         if (d.allow_system_write === true) out.push(Object.assign({ text: n + ': allow_system_write: the system areas of the PLC (SM / SD ...) can be written' }, at));
         const writes = r => r && typeof r === 'object' && M.rowAccess(r) !== 'ro' && !(modbus && ['input', 'ir', 'discrete', 'di'].includes(String(r.area || 'holding').toLowerCase()));
         if (d.write_ranges === undefined && (d.map || []).some(writes))
-          out.push(Object.assign({ text: n + ': no write_ranges: a wrong address in the map writes anywhere in the PLC (give the ranges the HMI may write)' }, at));
+          // (Modbus: the list offers the ranges its map writes - writeRangesFrom, the driver's index)
+          out.push(Object.assign({ text: n + ': no write_ranges: a wrong address in the map writes anywhere in the PLC (give the ranges the HMI may write)' },
+            at, modbus && M.writeRangesFromMap(d).length ? { writeRangesFrom: i } : {}));
       }
       if (d.type === 'mqtt') {
         const n = d.name || d.type, at = { view: 'drivers', index: i };

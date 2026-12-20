@@ -4819,3 +4819,27 @@ test('M groups: only a group the operation took from, and only as "Group into a 
   M.orderSelection('front');
   assert.ok(M.flag(M.get([0]), 'group'), 'front: the group of one stays');
 });
+
+test('M.writeRangesFromMap: the problem "no write_ranges" of a Modbus driver offers the ranges its map writes, one click (round 6 L1)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.tags = [{ name: 'a', type: 'int' }, { name: 'b', type: 'int' }, { name: 'f', type: 'float' }];
+  M.st.project.drivers = [{ type: 'modbus_tcp', name: 'plc', host: 'h', map: [
+    { tag: 'a', area: 'holding', addr: 100 }, { tag: 'b', addr: 101 },              // (no area: holding) - next to each other: one range
+    { tag: 'f', area: 'HR', addr: 102, dtype: 'float' },                              // two registers: 102-103
+    { tag: 'a', area: 'holding', addr: 200, access: 'ro' },                          // read only: not written
+    { tag: 'a', area: 'input', addr: 5 }, { tag: 'b', area: 'discrete', addr: 6 },  // inputs: never written
+    { tag: 'b', area: 'coil', addr: 3 }, { tag: 'b', area: 'coil', addr: 1, access: 'wo' }, { tag: 'a', area: 'holding', addr: 300 }] }];
+  deq(M.writeRangesFromMap(M.st.project.drivers[0]), ['holding:100-103', 'holding:300', 'coil:1', 'coil:3']);
+  const pr = M.problems().find(p => p.text.startsWith('plc: no write_ranges'));
+  assert.ok(pr && pr.writeRangesFrom === 0, JSON.stringify(pr));
+  M.fillWriteRanges(0);
+  deq(M.st.project.drivers[0].write_ranges, ['holding:100-103', 'holding:300', 'coil:1', 'coil:3']);
+  assert.ok(!M.problems().some(p => p.text.startsWith('plc: no write_ranges')));
+  M.undo();                                                                           // one undo step
+  assert.equal(M.st.project.drivers[0].write_ranges, undefined);
+  // other drivers write their ranges in their own words: no offer there (only the problem)
+  M.st.project.drivers = [{ type: 'slmp', name: 'plc', host: 'h', map: [{ tag: 'a', addr: 'D100' }] }];
+  const s = M.problems().find(p => p.text.startsWith('plc: no write_ranges'));
+  assert.ok(s && s.writeRangesFrom === undefined, JSON.stringify(s));
+});

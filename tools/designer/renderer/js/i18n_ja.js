@@ -969,6 +969,8 @@ Object.assign(I18N.TEXT_JA, {
   'bar_chart: choose a data log group (group), or enter the tag and press "New log group for these tags": it records the tag the chart shows': '棒グラフ: ロギンググループ（group）を選ぶか、タグを入れて「このタグのロギンググループを作る」を押してください。グラフに出すタグを記録するものです',
   'Add tag "{0}"': 'タグ「{0}」を追加',
   'Tag "{0}" was added ({1}). Connect it to a device in the Tags tab': 'タグ「{0}」を追加しました（{1}）。機器とのつなぎ方は「タグ」タブで設定します',
+  'Make write_ranges from the map': '「書き込みを許す範囲」を割り付けから作る',
+  'write_ranges is now {0}. Add a range in the Drivers tab when the HMI writes more': '書き込みを許す範囲を {0} にしました。ほかにも書き込むときは「ドライバー」タブで範囲を足してください',
 });
 Object.assign(I18N.TEXT_JA, {
   'no data log group "{0}"': 'ロギンググループ「{0}」がありません',

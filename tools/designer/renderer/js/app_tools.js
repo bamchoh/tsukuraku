@@ -239,8 +239,12 @@ Object.assign(App, {
       // (a tag that is used but not defined: made here, without going to the Tags tab)
       const add = pr.addTag ? U.el('button', { class: 'mini', onclick: e => { e.stopPropagation(); close(); M.addNamedTag(pr.addTag.name, pr.addTag.type);
         this.toast(I18N.f('Tag "{0}" was added ({1}). Connect it to a device in the Tags tab', pr.addTag.name, pr.addTag.type), 4000); } }, I18N.f('Add tag "{0}"', pr.addTag.name)) : null;
+      // (a Modbus driver without write_ranges: the ranges its map writes, one click - M.writeRangesFromMap)
+      const fill = pr.writeRangesFrom !== undefined ? U.el('button', { class: 'mini', onclick: e => { e.stopPropagation(); close();
+        const list = M.fillWriteRanges(pr.writeRangesFrom);
+        this.toast(I18N.f('write_ranges is now {0}. Add a range in the Drivers tab when the HMI writes more', list.join(', ')), 5000); } }, I18N.t('Make write_ranges from the map')) : null;
       body.append(U.el('div', { class: 'item' + (pr.advice ? ' advice' : ''), onclick: () => { close(); this.gotoProblem(pr); } },
-        U.el('div', null, pr.advice ? I18N.t('Advice') + ': ' : null, I18N.t(pr.text)), U.el('div', { class: 'where' }, where, add ? ' ' : null, add)));
+        U.el('div', null, pr.advice ? I18N.t('Advice') + ': ' : null, I18N.t(pr.text)), U.el('div', { class: 'where' }, where, add ? ' ' : null, add, fill ? ' ' : null, fill)));
     }
     // (the usability check, while it is on: by widget, dangerous ones first - the order of the runtime)
     if (usab.length) {
