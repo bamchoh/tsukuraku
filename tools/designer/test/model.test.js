@@ -4819,3 +4819,16 @@ test('M groups: only a group the operation took from, and only as "Group into a 
   M.orderSelection('front');
   assert.ok(M.flag(M.get([0]), 'group'), 'front: the group of one stays');
 });
+
+test('M.flexPlace: a child of a flex panel is placed by the layout, the n-th of its children (round 6 L6)', () => {
+  const { M } = load();
+  M.newProject('T');
+  M.screen().children = [{ type: 'panel', flex: 'row', children: [{ type: 'label' }, { type: 'led' }, { type: 'button' }] },
+    { type: 'panel', children: [{ type: 'label', x: 4, y: 5 }] }];
+  deq(M.flexPlace([0, 2]), { n: 3, of: 3 });
+  deq(M.flexPlace([0, 0]), { n: 1, of: 3 });
+  assert.equal(M.flexPlace([1, 0]), null);                      // a plain panel: x / y place it
+  assert.equal(M.flexPlace([0]), null);                         // the screen is no flex
+  assert.equal(M.flexPlace([]), null);
+  assert.equal(M.flexPlace(null), null);
+});

@@ -445,7 +445,8 @@ const App = {
     let s = d.w + '×' + d.h;
     if (many > 1) s += '  |  ' + I18N.f('{0} widgets selected', many);
     else if (w) {
-      if (M.st.sel.length) s += '  |  ' + Tree.typeName(w.type || 'panel') + ' #' + U.pathStr(M.st.sel) + '  x=' + U.num(w.x, 0) + ' y=' + U.num(w.y, 0) + (w.w !== undefined ? ' w=' + w.w : '') + (w.h !== undefined ? ' h=' + w.h : '') + (w.align ? ' align=' + w.align : '');
+      const fp = M.st.sel.length ? M.flexPlace(M.st.sel) : null;
+      if (M.st.sel.length) s += '  |  ' + Tree.typeName(w.type || 'panel') + ' #' + U.pathStr(M.st.sel) + '  ' + (fp ? I18N.f('placed by flex ({0} of {1})', fp.n, fp.of) : 'x=' + U.num(w.x, 0) + ' y=' + U.num(w.y, 0)) + (w.w !== undefined ? ' w=' + w.w : '') + (w.h !== undefined ? ' h=' + w.h : '') + (w.align ? ' align=' + w.align : '');
       else s += '  |  ' + I18N.t('Screen') + ' "' + (w.name || '') + '"';
     }
     // (while a drag snaps: how not to - App.status may be run again during the drag, by the problems' timer)
