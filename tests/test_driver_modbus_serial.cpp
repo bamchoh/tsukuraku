@@ -837,7 +837,8 @@ TEST_CASE("modbus_rtu / modbus_ascii: the flow's classification - a unit's timeo
             CAPTURE(how);
             if(how == 0) line.s.unit2_off = true;
             else line.s.spoil2 = how;
-            REQUIRE(wait_for([&] { return b->device_refused() && b2->device_refused(); }));
+            // (the driver marks the unit, then says it: wait for the line too - read in between it was not there yet, #827)
+            REQUIRE(wait_for([&] { return b->device_refused() && b2->device_refused() && cls_count("unit 2 does not answer") > silent_said; }));
             CHECK(d->not_answering() == std::vector<std::string>{ "unit 2" });
             CHECK(cls_count("unit 2 does not answer") == silent_said + 1);
             silent_said = cls_count("unit 2 does not answer");
@@ -868,7 +869,7 @@ TEST_CASE("modbus_rtu / modbus_ascii: the flow's classification - a unit's timeo
         CHECK(d->not_answering().empty());
         CHECK(cls_count("the unit refuses: illegal data address (2)") == 2);
         line.s.unit2_exception = 0x0B;
-        REQUIRE(wait_for([&] { return d->not_answering() == std::vector<std::string>{ "unit 2" }; }));
+        REQUIRE(wait_for([&] { return d->not_answering() == std::vector<std::string>{ "unit 2" } && cls_count("unit 2 does not answer") > silent_said; }));
         CHECK(cls_count("unit 2 does not answer") == silent_said + 1);
         CHECK(tagv("online") == 1);
         line.s.unit2_exception = 0;
