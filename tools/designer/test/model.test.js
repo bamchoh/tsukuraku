@@ -4819,3 +4819,35 @@ test('M groups: only a group the operation took from, and only as "Group into a 
   M.orderSelection('front');
   assert.ok(M.flag(M.get([0]), 'group'), 'front: the group of one stays');
 });
+test('M advice: a keyboard on a screen with no field to type into (round 6 L7)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  const said = () => M.advice().filter(p => /a keyboard on a screen with no field to type into/.test(p.text));
+  M.screen().children = [{ type: 'trend' }, { type: 'numeric_display' }, { type: 'text_display', input: false }, { type: 'keyboard' }];
+  assert.equal(said().length, 1, 'a display without "input": no field');
+  deq([said()[0].screen, said()[0].path], [0, [3]]);
+  assert.ok(!M.problems().some(p => /a keyboard on a screen/.test(p.text)), 'advice only');
+  // a field: a textarea, a data display with "input": true, a password field (input by default), any case of the type
+  for (const f of [{ type: 'textarea' }, { type: 'numeric_display', input: true }, { type: 'Text_Display', input: true }, { type: 'password_display' }]) {
+    M.screen().children = [{ type: 'panel', children: [f] }, { type: 'keyboard' }];
+    assert.equal(said().length, 0, JSON.stringify(f));
+  }
+  M.screen().children = [{ type: 'password_display', input: false }, { type: 'keyboard' }];
+  assert.equal(said().length, 1, 'a password display with "input": false');
+  // the field in the screen's template (built into the same screen) / the keyboard in the template, the field in the screen
+  M.screen().children = [{ type: 'keyboard' }];
+  M.screen().template = 'frame';
+  M.st.screens.push({ data: { name: 'frame', children: [{ type: 'textarea' }] } });
+  assert.equal(said().length, 0, 'the field in the template');
+  M.st.screens[1].data.children = [{ type: 'keyboard' }];
+  M.screen().children = [{ type: 'textarea' }];
+  assert.equal(said().length, 0, 'a template whose keyboard serves the fields of the screens on it');
+  M.st.screens[1].data.children = [];
+  M.screen().children = [{ type: 'keyboard' }];
+  assert.equal(said().length, 1, 'no field in the screen nor its template');
+  const ctx = vm.createContext({ console, localStorage: { getItem: () => null, setItem() {} }, navigator: { language: 'ja' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.set('ja');
+  assert.match(I18N.t(said()[0].text), /キーボード/);
+});

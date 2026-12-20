@@ -434,6 +434,34 @@ Object.assign(M, {
         (w.children || []).forEach((c, i) => visit(c, path.concat(i)));
       };
       visit(s.data, []);
+      // a keyboard on a screen with no field to type into (the screen and its template chain, as the runtime builds
+      // them into one screen: ui_widget.cpp has_input): it never comes into use. Not on a template: its keyboard
+      // serves the fields of the screens on it. Advice; the runtime's --check does not say it yet.
+      const findPath = (root, ok) => {             // the path of the first widget under root that is ok, or null
+        const todo = [[root, []]];
+        while (todo.length) {
+          const [w, at] = todo.shift();
+          if (at.length && ok(w)) return at;
+          if (Array.isArray(w.children)) w.children.forEach((c, i) => { if (c && typeof c === 'object') todo.push([c, at.concat(i)]); });
+        }
+        return null;
+      };
+      const kb = findPath(s.data, w => typeof w.type === 'string' && w.type.toLowerCase() === 'keyboard');
+      if (kb && !st.screens.some(x => x.data.template === s.data.name)) {
+        const chain = [s.data];
+        for (let next = s.data.template; typeof next === 'string' && next && chain.length <= 9;) {
+          const t = st.screens.find(x => x.data.name === next);
+          if (!t || chain.includes(t.data) || t.data.popup) break;
+          chain.push(t.data);
+          next = t.data.template;
+        }
+        const field = w => {
+          const ty = typeof w.type === 'string' ? w.type.toLowerCase() : '';
+          return ty === 'textarea' || (ty === 'password_display' && w.input !== false) || ((ty === 'numeric_display' || ty === 'text_display') && w.input === true);
+        };
+        if (!chain.some(c => findPath(c, field)))
+          out.push({ advice: true, text: 'a keyboard on a screen with no field to type into (a text field, a data display with "input": true, a password field): it is never used', screen: si, path: kb });
+      }
     });
     // ---- the ranges and the values of the table (schema.js; as --check: Checker::check_values): the sections, their
     // lists, the drivers' settings and rows. "advice": the device takes it (the nearest, another name of a value).
