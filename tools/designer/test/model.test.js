@@ -4882,6 +4882,10 @@ test('M advice: a flex child that does not fit in its panel (round 6 M12) - desi
   const p = M.screen().children[0];
   p.scrollable = true; assert.equal(fit().length, 0);
   delete p.scrollable; assert.equal(fit().length, 1);          // (the default: it scrolls, a person may not see it)
+  assert.match(fit()[0].text, /the panel scrolls/);
+  p.overflow = 20; assert.match(fit()[0].text, /cut off and cannot be reached/);   // ("overflow": it never scrolls)
+  p.overflow = 100; assert.equal(fit().length, 0);                                 // (88 px over: shown)
+  delete p.overflow;
   p.flex = 'row_wrap'; assert.equal(fit().length, 0);
   p.flex = 'row'; p.flex_main = 'space_between'; assert.equal(fit().length, 0);   // (LVGL narrows the gaps: lv_flex.c)
   p.flex_main = 'center'; assert.equal(fit().length, 1);

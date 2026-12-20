@@ -875,9 +875,10 @@ Object.assign(M, {
     const need = flow.reduce((n, c) => n + (!(num(c.flex_grow, 0) > 0) && typeof c[side] === 'number' ? c[side] : 0), 0) + gap * Math.max(0, flow.length - 1);
     const shown = num(w.overflow, 0) ? Math.min(1024, Math.max(1, Math.trunc(Math.abs(w.overflow)))) : 0;
     if (need <= inside + shown) return [];
+    // (a panel with "overflow" never scrolls - the runtime turns it off: what sticks out beyond N is cut, as "scrollable": false)
     const wrap = row ? 'row_wrap' : 'column_wrap';
     return [{ advice: true, text: '"flex": "' + w.flex + '": the children need ' + Math.ceil(need) + ' px, the panel has ' + Math.floor(inside) + ' inside - they do not fit in the panel: '
-      + (w.scrollable === false ? 'the ones that stick out are cut off and cannot be reached - use "' + wrap + '" or make the panel larger'
+      + (w.scrollable === false || shown ? 'the ones that stick out are cut off and cannot be reached - use "' + wrap + '" or make the panel larger'
         : 'the ones that stick out are cut off, and the panel scrolls, which is easy to miss - use "' + wrap + '", make the panel larger, or "scrollable": true if it is meant to scroll') }];
   },
 
