@@ -2654,6 +2654,7 @@ A project that has Japanese characters but no font set appears in the list of pr
 In the designer, the "Texts" tab (Ctrl+8) edits the IDs and the translations of each language in a table, and can also import from / export to spreadsheet software
 (to hand to a translator) and switch the language shown on the canvas. Texts without a translation, `"@ID"` that is not in `texts`, and translations
 much longer than the original language (they may not fit) appear in the list of problems. The font is set under "Font" in the Project tab.
+The filter of the tab finds a text by its ID or by any translation, and the count under "used" opens where it is used. Above the canvas, a list switches its language too (with two or more languages).
 
 TinyTTF of LVGL 9.4 has 2 defects, and the runtime works around them: asking for a character that is not in the font frees a cache entry
 twice (the runtime reads the character table `cmap` of the font itself and asks TinyTTF only for characters that exist), and the kerning cache

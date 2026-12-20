@@ -427,6 +427,8 @@ table.keys td { padding: 4px 10px 4px 0; vertical-align: top; }
 table.keys td.k { white-space: nowrap; font-family: Consolas, monospace; color: var(--sel); }
 #screen-tabs { flex: none; display: flex; align-items: flex-end; gap: 2px; padding: 4px 8px 0; background: var(--bg2); border-bottom: 1px solid var(--line); overflow-x: auto; }
 #screen-tabs[hidden] { display: none; }
+#screen-tabs > .grow { flex: 1; }
+#screen-tabs > .stab-lang { flex: none; align-self: center; margin-bottom: 3px; }
 .stab { display: flex; align-items: center; gap: 8px; padding: 5px 10px; border: 1px solid var(--line); border-bottom: none; border-radius: 5px 5px 0 0; cursor: pointer; color: var(--dim); white-space: nowrap; font-size: 12px; }
 .stab:hover { color: var(--fg, #ddd); }
 .stab.active { background: #121316; color: var(--fg, #eee); border-color: var(--sel); }

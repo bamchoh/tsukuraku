@@ -5,7 +5,7 @@
 const Panels = {
   // (#794) what "retain" of a tag does - the column's title and its boxes
   RETAIN_HINT: 'keep the value over a restart and a power cut (a tag of the HMI: a device keeps its own)',
-  tab: 'widgets', view: 'screen', driverSel: 0, scriptSel: 0, tagFilter: '', tableWins: {}, tagsShown: [],
+  tab: 'widgets', view: 'screen', driverSel: 0, scriptSel: 0, tagFilter: '', textFilter: '', tableWins: {}, tagsShown: [],
 
   init() {
     document.querySelectorAll('#left-tabs button').forEach(b => b.addEventListener('click', () => this.show(b.dataset.tab)));
@@ -668,8 +668,11 @@ const Panels = {
     const langs = M.languages(), texts = p.texts || {}, fk = 'txt';
     const preview = U.el('select', { onchange: e => { M.st.previewLang = e.target.value; App.doRefresh(); } },
       ...langs.map(l => U.el('option', { value: l, selected: l === M.previewLanguage() }, l)));
+    // (as in the Tags view: the id, or the text in any language)
+    const filter = U.el('input', { type: 'search', class: 'filter', placeholder: 'filter by id or text', value: this.textFilter, dataset: { fk: 'textfilter' },
+      oninput: e => { this.textFilter = e.target.value; this.renderTexts(); document.querySelector('[data-fk="textfilter"]').focus(); } });
     page.append(U.el('div', { class: 'page-head' }, U.el('h3', { style: { margin: 0 } }, 'Texts'), U.el('span', { class: 'dim' }, Object.keys(texts).length + ' texts'),
-      U.el('span', { class: 'grow' }), langs.length ? U.el('label', null, 'Preview in', ' ', preview) : null,
+      U.el('span', { class: 'grow' }), filter, langs.length ? U.el('label', null, 'Preview in', ' ', preview) : null,
       U.el('button', { onclick: () => App.textsCsvDialog() }, 'Import / export …'),
       U.el('button', { class: 'primary', onclick: async () => { const id = await App.prompt('Text id (letters, digits, _ . -)', 'text' + (Object.keys(texts).length + 1)); if (id && !M.addText(id)) App.toast('name already used or invalid'); } }, '+ Add text')));
     page.append(U.el('div', { class: 'hint' }, 'Write "@id" as the text of a widget (text, placeholder, options, labels) or as an alarm message: the device shows the text in its language. The language is the tag sys.lang; switch it with the action "language" (or a widget bound to sys.lang). Japanese, Chinese ... need a font that has them: Project tab > Font.'));
@@ -677,8 +680,10 @@ const Panels = {
       Props.row('languages', Props.editor(p, 'languages', { t: 'csv' }, fk), 'language codes, the first is the default (and what a missing translation falls back to), e.g. ja, en'),
       Props.row('language', Props.editor(p, 'language', { t: 'select', o: [''].concat(langs), empty: langs[0] || '' }, fk), 'the language at start')));
     const tbl = U.el('table', { class: 'grid' });
-    tbl.append(U.el('tr', null, U.el('th', null, 'id'), ...langs.map(l => U.el('th', null, l)), U.el('th')));
-    for (const [id, t] of Object.entries(texts)) {
+    tbl.append(U.el('tr', null, U.el('th', null, 'id'), ...langs.map(l => U.el('th', null, l)), U.el('th', null, I18N.label('used')), U.el('th')));
+    const uses = M.textUses();
+    for (const id of M.filterTexts(this.textFilter)) {
+      const t = texts[id];
       const row = U.el('tr', null, U.el('td', null, U.el('input', { type: 'text', value: id, dataset: { fk: fk + '.id.' + id },
         onchange: e => { if (!M.renameText(id, e.target.value)) { App.toast('name already used or invalid'); App.doRefresh(); } } })));
       for (const l of langs) {
@@ -686,9 +691,12 @@ const Panels = {
         row.append(U.el('td', { class: v ? '' : 'missing' }, U.el('input', { type: 'text', value: v || '', dataset: { fk: fk + '.' + id + '.' + l },
           onchange: e => M.mutate(() => { p.texts[id] = p.texts[id] || {}; if (e.target.value === '') delete p.texts[id][l]; else p.texts[id][l] = e.target.value; }) })));
       }
+      const n = (uses.get(id) || []).length;
+      row.append(U.el('td', { class: 'uses' }, n
+        ? U.el('button', { class: 'mini', title: 'Show where this text is used', onclick: () => App.usesDialog(id, true) }, String(n))
+        : U.el('span', { class: 'dim', title: 'This text is not used anywhere' }, '0')));
       row.append(U.el('td', { class: 'act' }, U.el('button', { class: 'mini danger', title: 'delete', onclick: async () => {
         // (as for a tag: a text in use is not removed without asking)
-        const n = M.textUseCount(id);
         if (n && !(await App.ask(I18N.f('The text "{0}" is used in {1} place(s). Delete it?', id, n), 'Delete', 'Keep it', true))) return;
         M.mutate(() => { delete p.texts[id]; });
       } }, '×')));

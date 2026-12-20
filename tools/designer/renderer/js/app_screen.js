@@ -247,6 +247,13 @@ Object.assign(App, {
       bar.append(sel);
     }
     bar.append(U.el('button', { class: 'stab-add', title: 'New screen', onclick: () => this.newScreen() }, '+'));
+    // which language the canvas shows the texts ("@id") in: only for a project with texts in more than one
+    // language (as "Preview in" of the Texts view)
+    const langs = M.languages();
+    if (langs.length > 1) bar.append(U.el('span', { class: 'grow' }),
+      U.el('select', { class: 'stab-lang', title: 'The language the canvas shows the texts (@id) in. The device starts in the start language of the project (Texts tab)',
+        onchange: e => { M.st.previewLang = e.target.value; this.doRefresh(); } },
+        ...langs.map(l => U.el('option', { value: l, selected: l === M.previewLanguage() }, I18N.f('Texts: {0}', l)))));
   },
   // A screen's name is its file name: letters, digits, _ and - only. Other letters were turned into _ without a word
   // ("タンク監視" became "_____"): refused here, with what can be used.

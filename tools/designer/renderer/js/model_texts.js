@@ -68,11 +68,33 @@ Object.assign(M, {
   },
   textIds() { return Object.keys((this.st.project || {}).texts || {}); },
   // how many places write "@id" (a text, a map value, an alarm message, a label, a template argument ...)
-  textUseCount(id) {
-    const needle = JSON.stringify('@' + id);
-    const count = o => { const s = JSON.stringify(o || {}); let n = 0, i = 0; while ((i = s.indexOf(needle, i)) >= 0) { n++; i += needle.length; } return n; };
-    const p = Object.assign({}, this.st.project || {}); delete p.texts;
-    return count(p) + this.st.screens.reduce((n, s) => n + count(s.data), 0);
+  textUseCount(id) { return (this.textUses().get(id) || []).length; },
+  // id -> [{ loc, what }]: every value "@id" in the screens (loc: the widget, what: its property) and in project.json
+  // but its table of texts (loc: the view of that part). "@@..." is a text that begins with "@", no id.
+  textUses() {
+    const m = new Map(), p = this.st.project || {};
+    const scan = (o, loc, what) => {
+      if (typeof o === 'string') {
+        if (/^@[A-Za-z_]/.test(o)) { const id = o.slice(1); if (!m.has(id)) m.set(id, []); m.get(id).push({ loc, what }); }
+      } else if (o && typeof o === 'object') for (const v of Object.values(o)) scan(v, loc, what);
+    };
+    this.st.screens.forEach((s, si) => {
+      const visit = (w, path) => {
+        if (!w || typeof w !== 'object') return;
+        for (const [k, v] of Object.entries(w)) if (k !== 'children') scan(v, { screen: si, path }, k);
+        (Array.isArray(w.children) ? w.children : []).forEach((c, i) => visit(c, path.concat(i)));
+      };
+      visit(s.data, []);
+    });
+    const views = { alarms: 'logs', data_log: 'logs', operation_log: 'logs', drivers: 'drivers', scripts: 'scripts', users: 'users', recipes: 'recipes' };
+    for (const [k, v] of Object.entries(p)) if (k !== 'texts') scan(v, { view: views[k] || 'project' }, k);
+    return m;
+  },
+  // the ids of the Texts view a filter lets through: the id, or the text in any language, holds it (case does not matter)
+  filterTexts(q) {
+    const texts = (this.st.project || {}).texts || {}, low = String(q || '').toLowerCase();
+    return Object.keys(texts).filter(id => !low || id.toLowerCase().includes(low)
+      || Object.values(texts[id] || {}).some(v => typeof v === 'string' && v.toLowerCase().includes(low)));
   },
   addText(id) {
     id = String(id || '').trim();

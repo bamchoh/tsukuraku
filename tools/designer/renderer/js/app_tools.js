@@ -10,15 +10,16 @@ Object.assign(App, {
     if (n < 0) { this.toast(I18N.t('A tag name is letters, digits and _ (no dot, no space): left as it was'), 3500); this.doRefresh(); return; }
     if (n) this.toast(I18N.f('{0} place(s) that use the tag were changed with it', n), 2500);
   },
-  usesDialog(name) {
-    const uses = M.tagUses().get(name) || [];
+  // (text: name is the id of a text, "@name" in the project)
+  usesDialog(name, text) {
+    const uses = (text ? M.textUses() : M.tagUses()).get(name) || [];
     const body = U.el('div', { class: 'prob-list' });
     let close = null;
     for (const u of uses) {
       body.append(U.el('div', { class: 'item', onclick: () => { close(); this.gotoProblem(u.loc); } },
         U.el('div', null, this.whereText(u.loc)), U.el('div', { class: 'where' }, I18N.label(u.what))));
     }
-    close = this.modal({ title: I18N.f('Tag "{0}" is used here ({1})', name, uses.length), body, buttons: [{ label: 'Close' }] });
+    close = this.modal({ title: I18N.f(text ? 'Text "{0}" is used here ({1})' : 'Tag "{0}" is used here ({1})', name, uses.length), body, buttons: [{ label: 'Close' }] });
   },
   // a place in the project, in words: Screen "main" › label "x" / Drivers
   whereText(pr) {
