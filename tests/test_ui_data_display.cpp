@@ -989,6 +989,35 @@ TEST_CASE("a screen with a field to type into and no keyboard is given one")
     }
 }
 
+TEST_CASE("a keyboard on a flex screen comes up at the bottom of the display, not after the last widget")
+{
+    Runtime rt;
+    rt.tag("n", TagType::Float, 1);
+    int k = 0;
+    for(const char* placed : { "", R"json(, { "type": "keyboard", "align": "bottom_mid", "w": "100%", "h": "45%" })json" }) {
+        CAPTURE(placed);
+        const std::string name = "s" + std::to_string(k++);
+        const std::string kids = std::string(R"json([ { "type": "label", "text": "a", "h": 200 }, { "type": "label", "text": "b", "h": 200 },
+            { "type": "numeric_display", "bind": "n", "input": true, "w": 120, "h": 40 })json") + placed + " ]";
+        json scr = { { "name", name }, { "flex", "column" }, { "children", J(kids.c_str()) } };
+        lv_obj_t* s = ui().build_screen(scr, "");
+        REQUIRE(s != nullptr);
+        REQUIRE(ui().show_screen(name, "none"));
+        lv_obj_t* kb = lv_obj_get_child(s, -1);
+        REQUIRE(lv_obj_check_type(kb, &lv_keyboard_class));
+        lv_obj_t* num = nth(s, 2);
+        send(num, LV_EVENT_FOCUSED);
+        send(num, LV_EVENT_CLICKED);
+        REQUIRE_FALSE(lv_obj_is_hidden(kb));
+        lv_obj_update_layout(s);
+        lv_area_t a;
+        lv_obj_get_coords(kb, &a);
+        CHECK(a.y2 == lv_obj_get_height(s) - 1);                   // (it was at y 480+, after the field)
+        CHECK(a.x1 == 0);
+        send(num, LV_EVENT_CANCEL);
+    }
+}
+
 TEST_CASE("a popup with a field to type into is not given a keyboard (its box is too small for one)")
 {
     Runtime rt;
