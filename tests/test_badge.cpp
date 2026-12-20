@@ -998,8 +998,8 @@ TEST_CASE("badge: a \"comm_badge\" widget is the place of the sign on a project'
     lv_obj_update_layout(lv_layer_top());
     lv_obj_t* band = lv_obj_get_child(lv_layer_top(), -1);
     REQUIRE(band != nullptr);
-    CHECK(area(band).x2 >= area(slot).x1);
-    CHECK(area(band).y1 <= area(slot).y2);
+    CHECK((area(band).x1 <= area(slot).x2 && area(slot).x1 <= area(band).x2));    // (it is over the slot)
+    CHECK((area(band).y1 <= area(slot).y2 && area(slot).y1 <= area(band).y2));
     f.tap(rt, badge_symbol());
     REQUIRE(badge_lines() != nullptr);
     badge_poll(now += 100);
