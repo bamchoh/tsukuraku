@@ -2615,9 +2615,9 @@ test('M tagAddresses: where each tag is connected, from the rows of the drivers'
   M.st.project.drivers = [ { type: 'mqtt', name: 'mq', publish: [ { tag: 'x', topic: 'a/x' } ], subscribe: [ { tag: 'y', topic: 'a/y' } ], status_tag: 'ok' },
     { type: 'opcua_server', tags: [] }, { type: 'opcua_server', name: 'ua2', tags: ['y'] } ];
   const b = M.tagAddresses();
-  deq(b.get('x'), [ { driver: 0, text: 'mq: a/x' }, { driver: 1, text: 'opcua_server' } ]);
-  deq(b.get('y'), [ { driver: 0, text: 'mq: a/y' }, { driver: 1, text: 'opcua_server' }, { driver: 2, text: 'ua2' } ]);
-  deq(b.get('ok'), [ { driver: 0, text: 'mq: status' } ]);
+  deq(b.get('x'), [ { driver: 0, text: 'mq: a/x' }, { driver: 1, text: 'opcua_server', all: true } ]);
+  deq(b.get('y'), [ { driver: 0, text: 'mq: a/y' }, { driver: 2, text: 'ua2' }, { driver: 1, text: 'opcua_server', all: true } ], 'the all-tags server after the rows naming it');
+  deq(b.get('ok'), [ { driver: 0, text: 'mq: status', status: 'mq' } ]);
 });
 
 test('M navLinks: goto and popup actions of every screen, in panels and lists, a missing screen marked', () => {
@@ -4036,6 +4036,12 @@ test('table: the numbers of a driver (D5) - the designer checks them as --check 
   deq(said({ type: 'mqtt', keepalive_s: 1, qos: 1, reconnect_ms: 60000 }),
     ['advice: keepalive_s 1: 5 .. 3600 (a whole number) - 5 is used', 'advice: reconnect_ms 60000: 100 .. 30000 (a whole number) - 30000 is used']);
   deq(said({ type: 'slmp', port: 5007, network: 0, pc: 255, io: 1023 }), []);
+  // (#950: these two were said by --check only)
+  deq(said({ type: 'modbus_tcp', read_max: 300, send_wait_ms: 2000 }),
+    ['advice: read_max 300: 1 .. 125 (a whole number)', 'advice: send_wait_ms 2000: 0 .. 1000 (a whole number) - 1000 is used']);
+  deq(said({ type: 'modbus_rtu', read_max: 0 }), ['advice: read_max 0: 1 .. 125 (a whole number)']);
+  deq(said({ type: 'modbus_ascii', read_max: 2.5 }), ['advice: read_max 2.5: 1 .. 125 (a whole number)']);
+  deq(said({ type: 'modbus_tcp', read_max: 125, send_wait_ms: 0 }), []);
 });
 
 test('problems: the designer says the table\'s ranges and values, with the drivers\' numbers; the advice is marked', () => {
@@ -4458,6 +4464,18 @@ test('connections: every text has a Japanese form (#491)', () => {
     assert.notEqual(ja, t, t);
     assert.ok(!/nothing|pressing/.test(ja), ja);
   }
+});
+
+test('a kind of widget at the start of a problem or an advice is named as the palette names it (#950)', () => {
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['schema.js', 'i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  const label = k => I18N.t(vm.runInContext('SCHEMA', ctx).types[k].label);
+  assert.ok(/^ボタン "idle": 押しても/.test(I18N.t('button "idle": pressing it does nothing - give it an action (on_click), or make it a label')));
+  assert.ok(I18N.t('image: pressing it does nothing - give it an action, or take its empty on_click out').startsWith(label('image') + ': '));
+  assert.ok(I18N.t('alarm_banner: the project has no "alarms" (Logs, Alarms: tick "record" and add them)').startsWith('アラームバナー: '));
+  assert.equal(I18N.kind('no_such_kind'), 'no_such_kind');
 });
 
 // ---------------------------------------------------------------- "equipment" (#491 stage 3; as src/check_equipment.cpp)

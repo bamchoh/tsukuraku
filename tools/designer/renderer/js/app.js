@@ -224,6 +224,7 @@ const App = {
     I18N.init(saved.lang);
     this.recent = Array.isArray(saved.recent) ? saved.recent.filter(p => typeof p === 'string') : [];
     this.recentTitles = {};
+    this.startFailed = typeof saved.startFailed === 'string' ? saved.startFailed : '';
     if (saved.recentTitles && typeof saved.recentTitles === 'object')
       for (const p of this.recent) if (typeof saved.recentTitles[p] === 'string') this.recentTitles[p] = saved.recentTitles[p].slice(0, 200);
     // (what the settings file holds is cleaned like a library from outside: somebody may have edited it)
@@ -239,7 +240,7 @@ const App = {
   },
 
   // The project the designer starts with: the one it was started with, else the one used last (Recent projects), else
-  // an empty one. (The last one that is gone or cannot be read: a short note, and the empty project - no box. The last
+  // an empty one. (The last one that is gone or cannot be read: a short note - once - and the empty project - no box. The last
   // one open in another designer window: the empty project, as a second window is mostly for another project.) A project that cannot be
   // opened is said in a box that stays, with an empty project behind it (there was a toast of 3.5 s and a designer
   // without a project, where a click on the palette threw; review 5, D-U9).
@@ -250,14 +251,21 @@ const App = {
       const lock = await host.projectLock(this.recKey(last));
       if (lock && lock.ok && lock.other) { await host.projectLock(''); last = null; }
     }
-    if (last && (await this.open(last))) return;
+    if (last && (await this.open(last))) { if (this.startFailed) this.startSettings({ startFailed: '' }); return; }
+    if (last) await host.projectLock('');         // (not opened: its lock let go - another window said "open in another window")
     M.newProject('New HMI', 800, 480); M.markClean(); this.base = ''; this.second = false; this.stamp = null; this.declined = null; this.halfSaved = null;
     this.doRefresh();
     setTimeout(() => this.zoomFit(), 50);          // (the whole screen in view, as after New and Open: at 100 % its right side was cut)
     if (path) await this.notice('The project cannot be opened', path + '\n\n' + I18N.t(this.openError));
-    else if (last) this.toast(I18N.f('The last project could not be opened: {0}', last), 5000);
+    else if (last && last !== this.startFailed) {  // (said once: it stays first in Recent and was said at every start)
+      this.toast(I18N.f('The last project could not be opened: {0}', last), 5000);
+      this.startSettings({ startFailed: last });
+    }
     await this.offerRecovery();
   },
+
+  startFailed: '',                               // the last project that could not be opened at a start (said once)
+  startSettings(v) { this.startFailed = v.startFailed; host.settings(v); },
 
   // The texts that are part of the page itself (toolbar, tabs): shown in the chosen language.
   staticTexts() {

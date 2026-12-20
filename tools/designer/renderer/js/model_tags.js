@@ -161,12 +161,13 @@ Object.assign(M, {
   },
   // Where each tag is connected: tag name -> [{ driver: its index, text: "plc1: holding:100" }], from the rows of the
   // drivers' tables (a map, the items of a simulation, MQTT's publish / subscribe, the tags an OPC UA server gives:
-  // all of them when its list is empty) and from a driver's status tag. For the Tags tab.
+  // all of them when its list is empty: marked all, after the others) and from a driver's status tag (status: the
+  // driver's name, for the word in the designer's language). For the Tags tab.
   tagAddresses() {
-    const out = new Map(), add = (tag, di, text) => {
+    const out = new Map(), add = (tag, di, text, more) => {
       if (typeof tag !== 'string' || !tag) return;
       if (!out.has(tag)) out.set(tag, []);
-      out.get(tag).push({ driver: di, text });
+      out.get(tag).push(Object.assign({ driver: di, text }, more));
     };
     ((this.st.project && this.st.project.drivers) || []).forEach((d, di) => {
       if (!d || typeof d !== 'object') return;
@@ -174,7 +175,7 @@ Object.assign(M, {
       const tables = spec.tables || (spec.table ? [spec.table] : []);
       for (const tb of tables) {
         const rows = Array.isArray(d[tb.key]) ? d[tb.key] : [];
-        if (!rows.length && tb.emptyMeansAll) { for (const t of this.st.project.tags || []) if (t) add(t.name, di, name); continue; }
+        if (!rows.length && tb.emptyMeansAll) { for (const t of this.st.project.tags || []) if (t) add(t.name, di, name, { all: true }); continue; }
         for (const r of rows) {
           if (typeof r === 'string') { add(r, di, name); continue; }
           if (!r || typeof r !== 'object') continue;
@@ -183,8 +184,10 @@ Object.assign(M, {
           add(r.tag, di, name + (where ? ': ' + where : ''));
         }
       }
-      add(d.status_tag, di, name + ': status');
+      add(d.status_tag, di, name + ': status', { status: name });
     });
+    // a device's own rows first, the "all tags" of an OPC UA server last: the cell is narrow, and it hid them
+    for (const [k, v] of out) out.set(k, v.filter(a => !a.all).concat(v.filter(a => a.all)));
     return out;
   },
   // name -> [{ loc, what }]
