@@ -710,12 +710,24 @@ TEST_CASE("badge: on the runtime's own screens the open lines fold by themselves
     badge_poll(now += 60000);
     CHECK(badge_lines() == nullptr);                             // (and they do not come back by themselves there)
 
-    // ---- on a project's screen nothing folds by itself: a lost connection must be seen
+    // ---- on a project's screen they fold too, a little later, to the symbol in the corner (#722: open, they took the
+    // tap of a button under them); folded, they open again as after a tap - something new, or comm_warning_reopen_min
     REQUIRE(ui().show_screen("main", "none"));
     rt.advance(50);
     badge_set(BadgeSource::Write, { { "Not sent: speed (no connection)", "Not sent: speed (no connection)" } }, { "speed" }, now += 100);
     REQUIRE(badge_lines() != nullptr);
-    badge_poll(now += 10 * kBadgeOwnScreenMs);
+    badge_poll(now + kBadgeProjectScreenMs - 500);
+    CHECK(badge_lines() != nullptr);
+    badge_poll(now += kBadgeProjectScreenMs);
+    CHECK(badge_lines() == nullptr);
+    REQUIRE(badge_symbol() != nullptr);                          // (the corner symbol says it on)
+    badge_poll(now += 60000);
+    CHECK(badge_lines() == nullptr);
+    badge_set(BadgeSource::Write, { { "Not sent: speed (no connection), flow (no connection)", "Not sent: speed (no connection), flow (no connection)" } }, { "speed", "flow" }, now += 100);
+    CHECK(badge_lines() != nullptr);                             // (something new: open again)
+    badge_poll(now += kBadgeReopenMin * 60000);
+    CHECK(badge_lines() == nullptr);
+    badge_poll(now += kBadgeReopenMin * 60000);                  // (after the reopen time, open again - for a while)
     CHECK(badge_lines() != nullptr);
     badge_reset();
 }
@@ -839,12 +851,19 @@ TEST_CASE("badge: hidden while a keyboard is open, back when it closes, also whe
     CHECK(badge_lines() == nullptr);
     CHECK(badge_symbol() == nullptr);
 
-    // closed (the Close key of the keyboard): back, what it was before (lines for the new problem)
+    // typing for longer than the lines stay open on a project's screen: the time does not run while they are held
+    badge_poll(now += kBadgeProjectScreenMs + 5000);
+    CHECK(badge_lines() == nullptr);
+
+    // closed (the Close key of the keyboard): back, what it was before (lines for the new problem) - for their time
     lv_obj_send_event(kb, LV_EVENT_CANCEL, nullptr);
     lv_obj_send_event(b, LV_EVENT_CANCEL, nullptr);
     REQUIRE(lv_obj_is_hidden(kb));
     badge_poll(now += 100);
-    CHECK((badge_lines() != nullptr || badge_symbol() != nullptr));
+    CHECK(badge_lines() != nullptr);
+    badge_poll(now += kBadgeProjectScreenMs);
+    CHECK(badge_lines() == nullptr);
+    CHECK(badge_symbol() != nullptr);
 
     // the screen changes with the keyboard open: nothing stays held
     f.tap(rt, a);
