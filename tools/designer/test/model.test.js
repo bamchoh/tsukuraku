@@ -4686,6 +4686,26 @@ test('points: add, remove (not below 2 / 3), the box takes the points in, one un
   assert.equal(M.hasPoints({ type: 'shape', shape: 'rect' }), false);
 });
 
+test('M.resizeDirs: a child of a flex panel gets the right / bottom handles only (they write w / h, the layout places it)', () => {
+  const { M } = load();
+  const dirs = (w, p) => plain(M.resizeDirs(w, p));
+  const all = ['se', 'e', 's', 'ne', 'n', 'nw', 'w', 'sw'], rb = ['se', 'e', 's'];
+  deq(dirs({ type: 'button' }, null), all);
+  deq(dirs({ type: 'button', align: 'top_left' }, { type: 'panel' }), all);
+  deq(dirs({ type: 'button', align: 'center' }, null), rb);
+  assert.equal(M.resizeDirs({ type: 'button', designer: { locked: true } }, null), null);
+  // in a flex panel: not the left / top ones (they would write x / y, which the layout does not read), even with an align
+  deq(dirs({ type: 'button' }, { type: 'panel', flex: 'row' }), rb);
+  deq(dirs({ type: 'button', align: 'center' }, { type: 'panel', flex: 'column_wrap' }), rb);
+  assert.equal(M.resizeDirs({ type: 'button', designer: { locked: true } }, { type: 'panel', flex: 'row' }), null);
+  // flex_grow sets the size along the row / the column: that side's handle (and the corner) would do nothing
+  deq(dirs({ type: 'button', flex_grow: 1 }, { type: 'panel', flex: 'row' }), ['s']);
+  deq(dirs({ type: 'button', flex_grow: 1 }, { type: 'panel', flex: 'row_reverse' }), ['s']);
+  deq(dirs({ type: 'button', flex_grow: 2 }, { type: 'panel', flex: 'column' }), ['e']);
+  // a keyboard in a flex panel is not in its flow (#962): resized as anywhere
+  deq(dirs({ type: 'keyboard' }, { type: 'panel', flex: 'row' }), all);
+});
+
 test('M.paste: a widget with no h is kept inside the room by the size it was drawn at', () => {
   const { M } = load();
   M.newProject('T');
