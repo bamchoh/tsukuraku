@@ -456,6 +456,20 @@ test('a comm_badge from the palette goes into the header row, or the top right o
   // a narrow panel at the top, or one far down, is no header
   M.screen().children = [{ type: 'panel', x: 0, y: 0, w: 200, h: 32 }, { type: 'panel', x: 0, y: 100, w: '100%', h: 32 }];
   deq(M.commBadgeHome(), []);
+  // a header row with too little room inside (h 30, pad 14: 2 px): the screen's top band, not a badge taller than the row
+  M.screen().children = [{ type: 'panel', x: 0, y: 0, w: '100%', h: 30, style: { pad: 14 } }];
+  deq(M.commBadgeHome(() => 2), []);
+  deq(M.commBadgeHome(() => 30), [0]);
+  // a header that comes from the template is not this screen's: the badge goes onto the screen, beside the template's
+  // widgets (showcase35's frame: a button 348..476 x 2..50)
+  M.st.screens.push({ file: 'screens/frame.json', data: { name: 'frame', children: [{ type: 'panel', x: 0, y: 0, w: '100%', h: 52,
+    children: [{ type: 'button', align: 'right_mid', x: -4, w: 128, h: 48 }] }] } });
+  M.screen().template = 'frame';
+  M.screen().children = [];
+  deq(M.commBadgeHome(), []);
+  const e = M.addCommBadge([], 480, 320, [{ l: 348, t: 2, r: 476, b: 50 }]);
+  deq(M.st.sel, [0], 'on the screen');
+  assert.ok(e.x <= -132 && e.y === 8, 'left of the template button: ' + e.x);
 });
 
 test('M.deleteWidget / duplicateWidget / moveWidget', () => {

@@ -779,15 +779,18 @@ const M = {
 
   // Where a "comm_badge" from the palette goes (not one dropped at a point): into the header row of the screen - a panel
   // along the top, about as wide as the display, at most 80 px high - when there is one, else onto the screen itself.
-  // It was put where the least was covered, mid-screen over a text display, not in the top band. -> its path
-  commBadgeHome() {
+  // It was put where the least was covered, mid-screen over a text display, not in the top band. A row with less than
+  // 24 px inside (contentH: path -> the height of its content box, as drawn) is no place: the badge stood out of it. A
+  // header of the template is not this screen's: the badge goes onto the screen then, beside the template's widgets.
+  // -> its path
+  commBadgeHome(contentH) {
     const scr = this.screen();
     if (!scr || scr.flex) return [];
     const { w: W } = this.display();
     const i = (scr.children || []).findIndex(c => c && typeof c === 'object' && c.type === 'panel' && !c.hidden && !this.flag(c, 'group')
       && ['top_left', 'top_mid', 'top_right'].includes(c.align === undefined ? 'top_left' : c.align) && !c.x && !c.y
       && (c.w === '100%' || (typeof c.w === 'number' && c.w >= W * 0.9)) && typeof c.h === 'number' && c.h >= 24 && c.h <= 80);
-    return i < 0 ? [] : [i];
+    return i < 0 || (contentH && !(contentH([i]) >= 24)) ? [] : [i];
   },
   // A "comm_badge" put into home (a path; its content box W x H, the drawn widgets in it as { l, t, r, b }): at the top
   // right - aligned there, so that it stays there - beside what is drawn (4 px apart), as high and then as far right as
