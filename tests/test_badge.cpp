@@ -851,12 +851,19 @@ TEST_CASE("badge: hidden while a keyboard is open, back when it closes, also whe
     CHECK(badge_lines() == nullptr);
     CHECK(badge_symbol() == nullptr);
 
-    // closed (the Close key of the keyboard): back, what it was before (lines for the new problem)
+    // typing for longer than the lines stay open on a project's screen: the time does not run while they are held
+    badge_poll(now += kBadgeProjectScreenMs + 5000);
+    CHECK(badge_lines() == nullptr);
+
+    // closed (the Close key of the keyboard): back, what it was before (lines for the new problem) - for their time
     lv_obj_send_event(kb, LV_EVENT_CANCEL, nullptr);
     lv_obj_send_event(b, LV_EVENT_CANCEL, nullptr);
     REQUIRE(lv_obj_is_hidden(kb));
     badge_poll(now += 100);
-    CHECK((badge_lines() != nullptr || badge_symbol() != nullptr));
+    CHECK(badge_lines() != nullptr);
+    badge_poll(now += kBadgeProjectScreenMs);
+    CHECK(badge_lines() == nullptr);
+    CHECK(badge_symbol() != nullptr);
 
     // the screen changes with the keyboard open: nothing stays held
     f.tap(rt, a);

@@ -161,7 +161,7 @@ void render()
     s_open = any && !shown.empty() && s_tap != Tap::Folded && (s_tap == Tap::Opened || !slot || s_fresh);
     if(!(s_open && slot)) s_own_open = false;
     else if(!s_own_open) { s_own_open = true; s_own_open_at = s_now; }
-    if(!(s_open && !slot)) s_proj_open = false;
+    if(!(s_open && !slot) || s_hold) s_proj_open = false;   // (held by a keyboard: not seen, the time starts when it closes)
     else if(!s_proj_open) { s_proj_open = true; s_proj_open_at = s_now; }
 
     // the symbol in the headers: there while there is something to say
