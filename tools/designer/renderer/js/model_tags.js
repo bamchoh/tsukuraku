@@ -458,21 +458,23 @@ Object.assign(M, {
   removeTag(i) { this.mutate(() => this.st.project.tags.splice(i, 1)); },
   // The type of a tag made for a row of a driver's map (driver: its type; null when not known): a bit - a coil, a
   // discrete input, a bit device or a bit of a word - is a bool; then what its dtype says; a scale or an offset with a
-  // fraction (0.1) gives fractions, which an int tag would cut off
-  mapRowTagType(driver, row) {
+  // fraction (0.1) gives fractions, which an int tag would cut off. none: the type when the row says nothing of it (no
+  // bit, no dtype, no fraction - an OPC UA node, a word with no dtype)
+  mapRowTagType(driver, row, none = 'int') {
     const r = row && typeof row === 'object' ? row : {}, dt = String(r.dtype || '').toLowerCase(), t = String(driver || '');
     const area = String(r.area || '').toLowerCase();
     if (t.startsWith('modbus') && ['coil', 'discrete', 'di'].includes(area)) return 'bool';
     if (t && !t.startsWith('modbus') && this.heartbeatOnBit(t, r)) return 'bool';
     const frac = v => v !== undefined && v !== '' && Number.isFinite(Number(v)) && !Number.isInteger(Number(v));
     return dt === 'bool' || dt === 'bit' ? 'bool' : /^(float|real|lreal|double)$/.test(dt) || frac(r.scale) || frac(r.offset) ? 'float'
-      : dt === 'string' ? 'string' : 'int';
+      : dt === 'string' ? 'string' : dt ? 'int' : none;
   },
   // The type "Add tag" gives a tag the project does not have: the type its row says when it is made from a row of a
   // driver's map (mapRow: { driver, row }; round 6 M7: it was int, a coil too), else the type its uses ask for (as the
-  // list of problems)
+  // list of problems) - also for a row that says nothing of the type (a text display of an OPC UA node is a string)
   newTagType(name, mapRow) {
-    if (mapRow && mapRow.row) return this.mapRowTagType(mapRow.driver, mapRow.row);
+    const said = mapRow && mapRow.row ? this.mapRowTagType(mapRow.driver, mapRow.row, null) : null;
+    if (said) return said;
     const pr = this.problems().find(p => p.addTag && p.addTag.name === name);
     return pr ? pr.addTag.type : 'int';
   },

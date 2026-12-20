@@ -4863,6 +4863,12 @@ test('"+" beside a tag of a driver map row makes the tag of the type the row say
   deq(t('enip', { tag: 'e2', addr: 'Run', dtype: 'bool' }), 'bool', 'EtherNet/IP BOOL');
   deq(t('enip', { tag: 'e3', addr: 'Name', dtype: 'string' }), 'string', 'EtherNet/IP STRING');
   deq(t('opcua_client', { tag: 'o1', node: 'ns=2;s=Temp' }), 'int', 'OPC UA: known from the server only');
+  // a row that says nothing of the type: what the uses ask for (a text display, a switch)
+  M.st.screens[0].data.children.push({ type: 'text_display', bind: 'o2' }, { type: 'switch', bind: 'h3' }, { type: 'led', bind: 'm1' });
+  deq(t('opcua_client', { tag: 'o2', node: 'ns=2;s=Name' }), 'string', 'OPC UA node shown as a text');
+  deq(t('modbus_tcp', { tag: 'h3', addr: 5 }), 'bool', 'a holding register with no dtype, bound to a switch');
+  deq(t('mqtt', { tag: 'm1', topic: 'x' }), 'bool', 'an MQTT row');
+  deq(t('slmp', { tag: 'h3', addr: 'D5', dtype: 'int16' }), 'int', 'a dtype says int: the row wins');
   // without a row: what the widget uses ask for (as the problems list)
   deq(M.newTagType('f1'), 'bool', 'no row: the switch asks for a bool');
   deq(M.newTagType('nothing'), 'int');
