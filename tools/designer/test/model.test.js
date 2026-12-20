@@ -424,6 +424,54 @@ test('M.addWidget uses schema defaults, cascades positions and selects the new w
   assert.equal(f.x, undefined);                               // flex containers position their children
 });
 
+test('a comm_badge from the palette goes into the header row, or the top right of the screen', () => {
+  const { M } = load();
+  M.newProject('T', 480, 320);
+  // projects/lcd35 main: a 32 px header panel along the top - the badge was put at 120,136 over a text display
+  const main = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'projects', 'lcd35', 'screens', 'main.json'), 'utf8'));
+  M.screen().children = main.children;
+  deq(M.commBadgeHome(), [0], 'the header panel');
+  // what the canvas measures in the header's content box (464 x 32): the title, the alarm banner, the LED, "PLC"
+  const obs = [{ l: 0, t: 8, r: 90, b: 24 }, { l: 112, t: 4, r: 352, b: 28 }, { l: 420, t: 10, r: 432, b: 22 }, { l: 440, t: 9, r: 464, b: 23 }];
+  const b = M.addCommBadge([0], 464, 32, obs);
+  deq(M.st.sel, [0, M.get([0]).children.length - 1], 'selected, in the header');
+  assert.equal(b.align, 'top_right');
+  assert.equal(b.h, 32, 'as high as the header');
+  const left = 464 - 56 + b.x;
+  assert.ok(left >= 356 && left + 56 <= 416, 'between the banner and the LED: ' + left);
+  assert.equal(b.y, undefined);
+  // no header: the top right of the screen, with a small inset, beside what is there
+  M.screen().children = [{ type: 'button', x: 400, y: 0, w: 80, h: 40 }];
+  deq(M.commBadgeHome(), []);
+  const c = M.addCommBadge([], 480, 320, [{ l: 400, t: 0, r: 480, b: 40 }]);
+  deq(M.st.sel, [1]);
+  assert.equal(c.align, 'top_right');
+  assert.ok(c.x <= -84 && c.x >= -100, 'left of the button: ' + c.x);
+  assert.equal(c.y, 8);
+  assert.equal(c.h, 44);
+  // an empty screen: the corner itself, 8 px in
+  M.screen().children = [];
+  const d = M.addCommBadge([], 480, 320, []);
+  deq([d.align, d.x, d.y, d.w, d.h], ['top_right', -8, 8, 56, 44]);
+  // a narrow panel at the top, or one far down, is no header
+  M.screen().children = [{ type: 'panel', x: 0, y: 0, w: 200, h: 32 }, { type: 'panel', x: 0, y: 100, w: '100%', h: 32 }];
+  deq(M.commBadgeHome(), []);
+  // a header row with too little room inside (h 30, pad 14: 2 px): the screen's top band, not a badge taller than the row
+  M.screen().children = [{ type: 'panel', x: 0, y: 0, w: '100%', h: 30, style: { pad: 14 } }];
+  deq(M.commBadgeHome(() => 2), []);
+  deq(M.commBadgeHome(() => 30), [0]);
+  // a header that comes from the template is not this screen's: the badge goes onto the screen, beside the template's
+  // widgets (showcase35's frame: a button 348..476 x 2..50)
+  M.st.screens.push({ file: 'screens/frame.json', data: { name: 'frame', children: [{ type: 'panel', x: 0, y: 0, w: '100%', h: 52,
+    children: [{ type: 'button', align: 'right_mid', x: -4, w: 128, h: 48 }] }] } });
+  M.screen().template = 'frame';
+  M.screen().children = [];
+  deq(M.commBadgeHome(), []);
+  const e = M.addCommBadge([], 480, 320, [{ l: 348, t: 2, r: 476, b: 50 }]);
+  deq(M.st.sel, [0], 'on the screen');
+  assert.ok(e.x <= -132 && e.y === 8, 'left of the template button: ' + e.x);
+});
+
 test('M.deleteWidget / duplicateWidget / moveWidget', () => {
   const { M } = load();
   M.newProject('T');

@@ -364,6 +364,23 @@ const App = {
       const e = p.length ? document.querySelector('#canvas [data-path="' + U.pathStr(p) + '"]') : scr.popup ? document.querySelector('#canvas .lv-popup-box') : null;
       return e ? e.querySelector(':scope > .lv-content') || e : null;
     };
+    // what is drawn in a container's content box c (scope: its element), in its px: a panel with widgets in it is ground,
+    // the widgets in it are not; what the device does not show now is not drawn either
+    // (tmpl: the widgets of the screen's templates too - drawn without a path - the badge went over the frame's clock)
+    const drawn = (scope, c, tmpl) => [...scope.querySelectorAll(tmpl ? '[data-path], .lv-template, .lv-template .lv' : '[data-path]')].filter(e => e.dataset.path !== '' &&
+      !e.querySelector(e.closest('.lv-template') ? '.lv' : '[data-path]') && !e.matches('.lv-hidden, .lv-cond-hidden, .lv-keyboard, .hd-ghost')).map(e => {
+      const q = e.getBoundingClientRect();
+      return { l: (q.left - c.left) / z, t: (q.top - c.top) / z, r: (q.right - c.left) / z, b: (q.bottom - c.top) / z };
+    });
+    // (the place of the connection sign: the top right - in the header row, if there is one - beside what is there; it was
+    // put where the least was covered, mid-screen over a text display)
+    if (type === 'comm_badge' && !scr.popup) {
+      const home = z > 0 ? M.commBadgeHome(p => { const e = contentOf(p); return e ? e.getBoundingClientRect().height / z : 0; }) : M.commBadgeHome();
+      const he = contentOf(home), d = M.display(), cv = document.getElementById('canvas');
+      const c = he ? he.getBoundingClientRect() : cv.getBoundingClientRect();
+      M.addCommBadge(home, he ? c.width / z : d.w, he ? c.height / z : d.h, z > 0 ? drawn(he || cv, c, !he) : []);
+      return;
+    }
     // The container: the selected panel (or the one the selected widget is in) - when the new widget fits in it; else
     // the one around it. (Panel clicked three times: each went into the one before, as big as it, and was cut.)
     let cp = M.containerPathFor(M.st.sel);
@@ -389,12 +406,7 @@ const App = {
     // A spot where it covers nothing that is drawn, the nearest to the middle of what is seen of the container: it was put
     // in the middle, over what was there (in a panel: 10,10 / 22,22 / 34,34). A panel with widgets in it is ground, the
     // widgets in it are not; what the device does not show now is not drawn either. None: the middle, as before.
-    const scope = ce || document.getElementById('canvas');
-    const obstacles = [...scope.querySelectorAll('[data-path]')].filter(e => e.dataset.path !== '' &&
-      !e.querySelector('[data-path]') && !e.matches('.lv-hidden, .lv-cond-hidden, .lv-keyboard, .hd-ghost')).map(e => {
-      const q = e.getBoundingClientRect();
-      return { l: (q.left - c.left) / z, t: (q.top - c.top) / z, r: (q.right - c.left) / z, b: (q.bottom - c.top) / z };
-    });
+    const obstacles = drawn(ce || document.getElementById('canvas'), c);
     const free = (px, py) => !obstacles.some(o => px < o.r + 4 && px + ww > o.l - 4 && py < o.b + 4 && py + hh > o.t - 4);
     if (!free(x, y)) {
       const vl = Math.max(0, (l - c.left) / z), vt = Math.max(0, (t - c.top) / z), vr = Math.min(W, (r - c.left) / z), vb = Math.min(H, (b - c.top) / z);
