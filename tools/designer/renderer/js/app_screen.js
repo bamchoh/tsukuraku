@@ -159,16 +159,26 @@ Object.assign(App, {
     const ws = M.copySelection();
     if (!ws.length) return false;
     this.clip = ws;
-    // their sizes as drawn (a numeric display with no h was taken as 20 high, and hung out of a popup when pasted)
+    // their sizes as drawn (a numeric display with no h was taken as 20 high, and hung out of a popup when pasted), and,
+    // for one a flex panel places (it has no x / y: pasted on another screen it went to 0, 0), where it was drawn, in
+    // the screen's px (paste() turns that into the px of the panel it goes into)
     const z = M.st.zoom;
     this.clipSizes = M.selection().slice().sort((a, b) => a[a.length - 1] - b[b.length - 1]).map(p => {
       const e = document.querySelector('#canvas [data-path="' + U.pathStr(p) + '"]'), q = e && z > 0 ? e.getBoundingClientRect() : null;
-      return q ? { w: q.width / z, h: q.height / z } : null;
+      if (!q) return null;
+      const s = { w: q.width / z, h: q.height / z }, o = M.layoutPlaced(p) ? this.screenOrigin() : null;
+      if (o) { s.x = Math.round((q.left - o.left) / z); s.y = Math.round((q.top - o.top) / z); }
+      return s;
     });
     this.toast(I18N.f('{0} widget(s) copied', ws.length), 1200);
     return true;
   },
   cut() { if (this.copy()) M.deleteSelection(); },
+  // the top left corner of the screen as drawn (of the popup's box on a popup screen), in the window
+  screenOrigin() {
+    const scr = M.screen(), e = scr && scr.popup ? document.querySelector('#canvas .lv-popup-box') : Canvas.root;
+    return e ? e.getBoundingClientRect() : null;
+  },
   // (`at`: a point of the window - the right click of the menu's Paste: the widgets go there, their top left corner
   // at the pointer; they went where they were copied from, far from the click)
   paste(at) {
@@ -194,14 +204,18 @@ Object.assign(App, {
     let point = null;
     const pbox = box || (!cp.length && !(scr && scr.popup) ? Canvas.root : null);
     if (at && pbox && z > 0) { const q = pbox.getBoundingClientRect(); point = { x: Math.round((at.x - q.left) / z), y: Math.round((at.y - q.top) / z) }; }
-    M.paste(this.clip, room, this.clipSizes, point, cp);
+    // (a drawn position of the copy is in the screen's px: here, in the px of the box it goes into)
+    const so = this.screenOrigin(), bq = box && so && z > 0 ? box.getBoundingClientRect() : null;
+    const dx = bq ? (bq.left - so.left) / z : 0, dy = bq ? (bq.top - so.top) / z : 0;
+    const sizes = (this.clipSizes || []).map(m => m && typeof m.x === 'number' ? Object.assign({}, m, { x: m.x - dx, y: m.y - dy }) : m);
+    M.paste(this.clip, room, sizes, point, cp);
     if (out) this.toast(cp.length ? I18N.t('Too big for that panel: pasted into the one round it') : I18N.t('Too big for that panel: pasted on the screen'), 3500);
     else if (at && cp.length) { const p = M.get(cp); this.toast(I18N.f('Pasted into the panel "{0}"', (p && p.name) || (p && p.type) || ''), 2500); }
   },
   // the size of the widgets copied, as a block (those placed by x / y; drawn sizes where they have none)
   clipExtent() {
     const ws = this.clip || [], sizes = this.clipSizes || [];
-    const ps = ws.map((w, i) => ({ w, s: sizes[i] })).filter(o => o.w.align === undefined || o.w.align === 'top_left');
+    const ps = ws.map((w, i) => ({ w: M.withDrawnPos(w, sizes[i]), s: sizes[i] })).filter(o => o.w.align === undefined || o.w.align === 'top_left');
     if (!ps.length) return null;
     const side = (o, k, d) => typeof o.w[k] === 'number' ? o.w[k] : o.s && o.s[k] > 0 ? o.s[k] : d;
     // (a line: the box of its points - M.pointsBox)
@@ -247,6 +261,13 @@ Object.assign(App, {
       bar.append(sel);
     }
     bar.append(U.el('button', { class: 'stab-add', title: 'New screen', onclick: () => this.newScreen() }, '+'));
+    // which language the canvas shows the texts ("@id") in: only for a project with texts in more than one
+    // language (as "Preview in" of the Texts view)
+    const langs = M.languages();
+    if (langs.length > 1) bar.append(U.el('span', { class: 'grow' }),
+      U.el('select', { class: 'stab-lang', title: 'The language the canvas shows the texts (@id) in. The device starts in the start language of the project (Texts tab)',
+        onchange: e => { M.st.previewLang = e.target.value; this.doRefresh(); } },
+        ...langs.map(l => U.el('option', { value: l, selected: l === M.previewLanguage() }, I18N.f('Texts: {0}', l)))));
   },
   // A screen's name is its file name: letters, digits, _ and - only. Other letters were turned into _ without a word
   // ("タンク監視" became "_____"): refused here, with what can be used.
@@ -255,10 +276,19 @@ Object.assign(App, {
     this.toast(I18N.t('A screen name is letters A-Z, digits, _ and - (it is the file name): left as it was'), 4000);
     return false;
   },
+  // The check of the dialogs that ask a screen name (new, rename; `except`: the screen renamed): the dialog stays open
+  // with what is wrong and a name that can be used - a name in Japanese was refused after the dialog had closed, and
+  // the name and the new screen were lost
+  screenNameCheck(except) {
+    return v => {
+      const p = M.screenNameProblem(v, except);
+      return p ? { error: p === 'chars' ? 'A screen name is letters A-Z, digits, _ and - only (it is the file name)' : p === 'taken' ? 'Another screen has this name' : 'Type a name',
+        suggest: M.freeScreenName() } : null;
+    };
+  },
   // a new screen, on the template chosen in the Screens tab (as its "Add screen" does)
   async newScreen() {
-    const n = await this.prompt('New screen name', 'screen' + (M.st.screens.length + 1));
-    if (n && !this.screenNameOk(n)) return;
+    const n = await this.prompt('New screen name', M.freeScreenName(), this.screenNameCheck());
     if (n && !M.addScreen(n, Panels.newScreenTemplate || '')) this.toast('name already used or invalid', 2500);
   },
   closeTab(file) {

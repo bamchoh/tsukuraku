@@ -5,7 +5,7 @@
 const Panels = {
   // (#794) what "retain" of a tag does - the column's title and its boxes
   RETAIN_HINT: 'keep the value over a restart and a power cut (a tag of the HMI: a device keeps its own)',
-  tab: 'widgets', view: 'screen', driverSel: 0, scriptSel: 0, tagFilter: '', tableWins: {}, tagsShown: [],
+  tab: 'widgets', view: 'screen', driverSel: 0, scriptSel: 0, tagFilter: '', textFilter: '', tableWins: {}, tagsShown: [],
 
   init() {
     document.querySelectorAll('#left-tabs button').forEach(b => b.addEventListener('click', () => this.show(b.dataset.tab)));
@@ -98,11 +98,11 @@ const Panels = {
       const click = type === 'line' ? () => Canvas.startDraw('line') : () => App.addWidget(type);
       grid.append(U.el('button', { class: 'pal', draggable: true, title: I18N.t(type === 'line' ? 'Line: click on the canvas to put the points' : t.label), onclick: click, disabled: !M.screen(),
         ondragstart: e => { Canvas.dragType = type; e.dataTransfer.setData('text/plain', type); e.dataTransfer.effectAllowed = 'copy'; },
-        dataset: { find: (type + ' ' + t.label + ' ' + I18N.t(t.label)).toLowerCase() },
+        dataset: { find: SCHEMA.paletteFind(type, s => I18N.t(s)) },
         ondragend: () => { Canvas.dragType = null; } }, U.el('span', { class: 'tr-icon' }, Tree.icon({ type })), U.el('span', { class: 'pal-name' }, I18N.t(t.label))));
       // a ready-made one of this type that goes beside it (the vertical bar)
       for (const [id, p] of Object.entries(SCHEMA.presets)) if (p.after === type)
-        grid.append(U.el('button', { class: 'pal', draggable: true, dataset: { preset: id, find: (p.base + ' ' + id + ' ' + p.label + ' ' + I18N.t(p.label)).toLowerCase() }, title: I18N.t(p.label),
+        grid.append(U.el('button', { class: 'pal', draggable: true, dataset: { preset: id, find: SCHEMA.paletteFind(id, s => I18N.t(s)) }, title: I18N.t(p.label),
           onclick: () => App.addWidget(id), disabled: !M.screen(),
           ondragstart: e => { Canvas.dragType = id; e.dataTransfer.setData('text/plain', id); e.dataTransfer.effectAllowed = 'copy'; },
           ondragend: () => { Canvas.dragType = null; } }, U.el('span', { class: 'tr-icon' }, p.icon || Tree.icon({ type: p.base })), U.el('span', { class: 'pal-name' }, I18N.t(p.label))));
@@ -118,7 +118,7 @@ const Panels = {
         title: I18N.t('A button that does this already (change it in "Events / actions")'),
         ondragstart: e => { Canvas.dragType = id; e.dataTransfer.setData('text/plain', id); e.dataTransfer.effectAllowed = 'copy'; },
         ondragend: () => { Canvas.dragType = null; } }, U.el('span', { class: 'tr-icon' }, p.icon || Tree.icon({ type: p.base })), U.el('span', { class: 'pal-name' }, I18N.t(p.label))));
-      ready.lastChild.dataset.find = (p.base + ' ' + p.label + ' ' + I18N.t(p.label)).toLowerCase();
+      ready.lastChild.dataset.find = SCHEMA.paletteFind(id, s => I18N.t(s));
     }
     // a filter: thirty widgets are more than one finds at a glance. It only hides, nothing is drawn again.
     const filter = U.el('input', { id: 'pal-filter', type: 'search', value: Panels.palFilter || '', placeholder: I18N.t('Find a widget…'), spellcheck: false });
@@ -148,6 +148,7 @@ const Panels = {
   },
 
   thumbs: (() => { try { return localStorage.getItem('hml.thumbs') !== '0'; } catch (_) { return true; } })(),
+  drvMore: (() => { try { return localStorage.getItem('hml.drvMore') === '1'; } catch (_) { return false; } })(),
   renderScreens() {
     const el = document.getElementById('tab-screens'); el.innerHTML = '';
     if (!M.st.project) return;
@@ -159,7 +160,7 @@ const Panels = {
         Panels.thumbs ? Canvas.thumbnail(i, 64) : null,
         U.el('span', { class: 'grow scr-name' }, U.el('span', null, s.data.name), U.el('span', { class: 'dim', title: s.file }, s.file)),
         U.el('button', { class: 'mini', title: 'duplicate', dataset: { dup: String(i) }, onclick: e => { e.stopPropagation(); Panels.showView('screen'); M.duplicateScreen(i); App.toast('A copy of the screen was made. "Replace" changes its tags.', 3500); } }, '⧉'),
-        U.el('button', { class: 'mini', title: 'rename', onclick: async e => { e.stopPropagation(); const n = await App.prompt('Screen name', s.data.name); if (n && App.screenNameOk(n) && !M.renameScreen(i, n)) App.toast('name already used or invalid'); } }, '✎'),
+        U.el('button', { class: 'mini', title: 'rename', onclick: async e => { e.stopPropagation(); const n = await App.prompt('Screen name', s.data.name, App.screenNameCheck(i)); if (n && !M.renameScreen(i, n)) App.toast('name already used or invalid'); } }, '✎'),
         U.el('button', { class: 'mini danger', title: 'delete', onclick: async e => { e.stopPropagation(); const n = M.screenRefs(s.data.name);
           // (the places that open it are named: after the delete they point at a screen that is not there)
           const q = n ? I18N.f('Delete screen "{0}"? {1} place(s) open it or build on it (buttons, schedules, templates, scripts): they will point at nothing.', s.data.name, n) : 'Delete screen "' + s.data.name + '"?';
@@ -309,7 +310,9 @@ const Panels = {
     const sch = SCHEMA.drivers[d.type], fk = 'drv.' + this.driverSel;
     const body = U.el('div', { class: 'drv-form' });
     if (sch) {
-      body.append(U.el('div', { class: 'drv-fields' }, ...Props.fields(d, sch.fields, fk)));
+      // (the seldom changed settings folded: the map came at the bottom of the window, every row a scroll away - round 6 L4)
+      const grp = M.driverFields(d.type, d);
+      body.append(U.el('div', { class: 'drv-fields' }, ...Props.fields(d, grp.main, fk)));
       // a setting of an earlier designer that no runtime ever used (schema.js driverKeys.unused): shown as what it
       // is, with one click to move it to the key that does it - or to take it out
       for (const [old, now] of Object.entries(SCHEMA.driverKeys.unused)) {
@@ -337,6 +340,14 @@ const Panels = {
           Props.row('device on this PC', here, 'the port to use when the project runs on this PC (Run / Preview). Kept on this PC (project.local.json), not deployed'),
           U.el('div', { class: 'row' }, U.el('label'), U.el('button', { class: 'mini', onclick: () => App.serialPortDialog(i) }, 'Find serial ports …'),
             U.el('span', { class: 'dim' }, M.st.path ? 'lists the ports of the target and of this PC' : 'save the project first'))));
+      }
+      if (grp.more.length) {
+        // (open or shut as it was left, on every driver's page; the folded ones that hold a value named on it)
+        const more = U.el('details', { class: 'log-more drv-more', open: this.drvMore, dataset: { fk: fk + '.more' },
+          ontoggle: e => { Panels.drvMore = e.target.open; try { localStorage.setItem('hml.drvMore', Panels.drvMore ? '1' : '0'); } catch (_) {} } },
+          U.el('summary', null, grp.set.length ? I18N.f('More settings ({0})', grp.more.filter(f => grp.set.includes(f.k)).map(f => I18N.label(f.label || f.k)).join(I18N.lang === 'ja' ? '、' : ', ')) : I18N.t('More settings')),
+          U.el('div', { class: 'drv-fields' }, ...Props.fields(d, grp.more, fk)));
+        body.append(more);
       }
       (sch.tables || (sch.table ? [sch.table] : [])).forEach((t, ti) => body.append(this.tableEditor(d, t, ti ? fk + '.' + t.key : fk)));
     } else body.append(U.el('div', { class: 'hint' }, 'Unknown driver type; edit the JSON below.'));
@@ -450,7 +461,9 @@ const Panels = {
         // a table whose rows are named by others (data log groups): renaming one renames them too
         const target = c.k === 'name' && tdef.onRename ? new Proxy(it, { set: (o, k, v) => { const old = o[k]; o[k] = v; if (k === 'name' && old && v && old !== v) tdef.onRename(old, v); return true; } })
           : c.k === 'tag' && tdef.onTag ? new Proxy(it, { set: (o, k, v) => { o[k] = v; if (k === 'tag') tdef.onTag(o, v); return true; } }) : it;
-        const td = U.el('td', null, Props.editor(target, c.k, c, fk + '.' + tdef.key + '.' + i));
+        // (a tag made by "+" in a row of a driver's map takes the type of the row: round 6 M7)
+        const col = c.k === 'tag' && tdef.key === 'map' && typeof obj.type === 'string' ? Object.assign({}, c, { mapRow: { driver: obj.type, row: it } }) : c;
+        const td = U.el('td', null, Props.editor(target, c.k, col, fk + '.' + tdef.key + '.' + i));
         if (used && !used.includes(c.k) && !(tdef.always || []).includes(c.k)) {
           const filled = it[c.k] !== undefined && it[c.k] !== '' && !(Array.isArray(it[c.k]) && !it[c.k].length);
           td.className = filled ? 'ignored' : 'unused';
@@ -477,9 +490,15 @@ const Panels = {
       items.push(it);
     });
     // the new row in view, its first field to type in (it came below the fold, nothing scrolled)
-    if (tdef.focusNew) { const want = fk + '.' + tdef.key + '.' + (items.length - 1) + '.' + tdef.focusNew; let n = 0;
-      const look = () => { const e = document.querySelector('[data-fk="' + want + '"]'); if (e) { e.scrollIntoView({ block: 'center' }); e.focus(); if (e.select) e.select(); } else if (n++ < 30) requestAnimationFrame(look); };
-      requestAnimationFrame(look); } } }, '+ row');
+    // (every table: the cursor stayed in the field it was in before - round 6 L4; a long table has the row drawn first)
+    const last = items.length - 1, want = fk + '.' + tdef.key + '.' + last + '.' + (tdef.focusNew || tdef.columns[0].k); let n = 0;
+    const look = () => {
+      let e = document.querySelector('[data-fk="' + want + '"]');
+      const t = this.tableWins[tdef.key];
+      if (!e && t && t.win && t.win.tbl.isConnected) { t.win.show(last); e = document.querySelector('[data-fk="' + want + '"]'); }
+      if (e) { e.scrollIntoView({ block: 'center' }); e.focus(); if (e.select) e.select(); } else if (n++ < 30) requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look); } }, '+ row');
     // the whole table to and from a spreadsheet (a register map of a few hundred rows is kept in one)
     const io = U.el('button', { class: 'mini', title: 'The rows as lines of text: copy them into a spreadsheet, or paste lines from one',
       onclick: () => App.rowsCsvDialog(obj, tdef) }, 'Import / export …');
@@ -668,17 +687,22 @@ const Panels = {
     const langs = M.languages(), texts = p.texts || {}, fk = 'txt';
     const preview = U.el('select', { onchange: e => { M.st.previewLang = e.target.value; App.doRefresh(); } },
       ...langs.map(l => U.el('option', { value: l, selected: l === M.previewLanguage() }, l)));
+    // (as in the Tags view: the id, or the text in any language)
+    const filter = U.el('input', { type: 'search', class: 'filter', placeholder: 'filter by id or text', value: this.textFilter, dataset: { fk: 'textfilter' },
+      oninput: e => { this.textFilter = e.target.value; this.renderTexts(); document.querySelector('[data-fk="textfilter"]').focus(); } });
     page.append(U.el('div', { class: 'page-head' }, U.el('h3', { style: { margin: 0 } }, 'Texts'), U.el('span', { class: 'dim' }, Object.keys(texts).length + ' texts'),
-      U.el('span', { class: 'grow' }), langs.length ? U.el('label', null, 'Preview in', ' ', preview) : null,
+      U.el('span', { class: 'grow' }), filter, langs.length ? U.el('label', null, 'Preview in', ' ', preview) : null,
       U.el('button', { onclick: () => App.textsCsvDialog() }, 'Import / export …'),
-      U.el('button', { class: 'primary', onclick: async () => { const id = await App.prompt('Text id (letters, digits, _ . -)', 'text' + (Object.keys(texts).length + 1)); if (id && !M.addText(id)) App.toast('name already used or invalid'); } }, '+ Add text')));
+      U.el('button', { class: 'primary', onclick: async () => { const id = await App.prompt('Text id (letters, digits, _ . -)', 'text' + (Object.keys(texts).length + 1)); if (!id) return; this.textFilter = ''; if (!M.addText(id)) { App.toast('name already used or invalid'); this.renderTexts(); } } }, '+ Add text')));
     page.append(U.el('div', { class: 'hint' }, 'Write "@id" as the text of a widget (text, placeholder, options, labels) or as an alarm message: the device shows the text in its language. The language is the tag sys.lang; switch it with the action "language" (or a widget bound to sys.lang). Japanese, Chinese ... need a font that has them: Project tab > Font.'));
     page.append(U.el('div', { class: 'drv-fields' },
       Props.row('languages', Props.editor(p, 'languages', { t: 'csv' }, fk), 'language codes, the first is the default (and what a missing translation falls back to), e.g. ja, en'),
       Props.row('language', Props.editor(p, 'language', { t: 'select', o: [''].concat(langs), empty: langs[0] || '' }, fk), 'the language at start')));
     const tbl = U.el('table', { class: 'grid' });
-    tbl.append(U.el('tr', null, U.el('th', null, 'id'), ...langs.map(l => U.el('th', null, l)), U.el('th')));
-    for (const [id, t] of Object.entries(texts)) {
+    tbl.append(U.el('tr', null, U.el('th', null, 'id'), ...langs.map(l => U.el('th', null, l)), U.el('th', null, I18N.label('used')), U.el('th')));
+    const uses = M.textUses();
+    for (const id of M.filterTexts(this.textFilter)) {
+      const t = texts[id];
       const row = U.el('tr', null, U.el('td', null, U.el('input', { type: 'text', value: id, dataset: { fk: fk + '.id.' + id },
         onchange: e => { if (!M.renameText(id, e.target.value)) { App.toast('name already used or invalid'); App.doRefresh(); } } })));
       for (const l of langs) {
@@ -686,9 +710,12 @@ const Panels = {
         row.append(U.el('td', { class: v ? '' : 'missing' }, U.el('input', { type: 'text', value: v || '', dataset: { fk: fk + '.' + id + '.' + l },
           onchange: e => M.mutate(() => { p.texts[id] = p.texts[id] || {}; if (e.target.value === '') delete p.texts[id][l]; else p.texts[id][l] = e.target.value; }) })));
       }
+      const n = (uses.get(id) || []).length;
+      row.append(U.el('td', { class: 'uses' }, n
+        ? U.el('button', { class: 'mini', title: 'Show where this text is used', onclick: () => App.usesDialog(id, true) }, String(n))
+        : U.el('span', { class: 'dim', title: 'This text is not used anywhere' }, '0')));
       row.append(U.el('td', { class: 'act' }, U.el('button', { class: 'mini danger', title: 'delete', onclick: async () => {
         // (as for a tag: a text in use is not removed without asking)
-        const n = M.textUseCount(id);
         if (n && !(await App.ask(I18N.f('The text "{0}" is used in {1} place(s). Delete it?', id, n), 'Delete', 'Keep it', true))) return;
         M.mutate(() => { delete p.texts[id]; });
       } }, '×')));

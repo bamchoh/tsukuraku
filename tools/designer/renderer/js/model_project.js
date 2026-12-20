@@ -159,6 +159,13 @@ Object.assign(M, {
     const d = (this.st.project && this.st.project.drivers) || [];
     return i >= 0 && i < d.length ? M.driverName(d[i]) : '';
   },
+  // The fields of a driver type for its page: main (in view), more (folded: SCHEMA.driverFold), and set - the folded
+  // ones that hold a value in the driver d (named on the fold, so they are seen without opening it)
+  driverFields(type, d) {
+    const sch = SCHEMA.drivers[type], defs = (sch && sch.fields) || [], fold = f => SCHEMA.driverFold.includes(f.k);
+    const more = defs.filter(fold);
+    return { main: defs.filter(f => !fold(f)), more, set: more.filter(f => d && d[f.k] !== undefined && d[f.k] !== '').map(f => f.k) };
+  },
   // A copy of local settings (project.local.json) with one driver setting set, or removed when
   // value is empty; objects that become empty are dropped.
   withLocalDriverSetting(local, driverKey, name, value) {
