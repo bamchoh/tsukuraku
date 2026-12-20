@@ -280,7 +280,8 @@
     ok(/2/.test(st.textContent), 'status bar: ' + st.textContent);
     Panels.showView('tags');
     st.click();
-    const items = document.querySelectorAll('#modal .prob-list .item');
+    // (problems only: the advice the demo project has - a held button, no heartbeat - comes after them)
+    const items = document.querySelectorAll('#modal .prob-list .item:not(.advice)');
     eq(items.length, 2, 'listed problems');
     ok(/no_such_tag/.test(items[0].textContent), items[0].textContent);
     items[0].click();
@@ -298,7 +299,8 @@
     const st = document.getElementById('status-prob');
     ok(/1/.test(st.textContent), 'status bar: ' + st.textContent);
     st.click();
-    const items = document.querySelectorAll('#modal .prob-list .item');
+    // (problems only: the advice the demo project has - a held button, no heartbeat - comes after them)
+    const items = document.querySelectorAll('#modal .prob-list .item:not(.advice)');
     eq(items.length, 1, 'listed problems');
     ok(new RegExp((before.widgets + 4101) + ' 個.*' + (before.heavy + 4100) + ' 個.*Raspberry Pi 4.*2\\.1 秒').test(items[0].textContent), items[0].textContent);
     ok(items[0].querySelector('.where').textContent.includes(M.st.screens[si].data.name), 'the screen is named: ' + items[0].textContent);

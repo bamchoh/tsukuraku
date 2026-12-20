@@ -5484,6 +5484,37 @@ test('M advice: a keyboard on a screen with no field to type into (round 6 L7)',
     deq(P.advice().filter(p => /a keyboard on a screen with no field/.test(p.text)).map(p => P.st.screens[p.screen].data.name), [], name);
   }
 });
+test('M advice: held buttons (on_press / on_release) and no PLC driver has a heartbeat - as --check (check.cpp)', () => {
+  const { M } = load();
+  M.newProject('T', 480, 320);
+  M.st.project.tags = [{ name: 'jog', type: 'bool' }, { name: 'beat', type: 'int' }];
+  M.st.project.drivers = [{ type: 'sim', name: 's' }, { type: 'modbus_tcp', name: 'plc', host: '10.0.0.2', map: [] }];
+  const held = () => M.advice().filter(p => /held down/.test(p.text));
+  // no held button: nothing
+  M.screen().children = [{ type: 'button', x: 0, y: 0, w: 80, h: 40, on_click: { action: 'toggle', tag: 'jog' } }];
+  deq(held(), []);
+  // a jog button, in a panel: the advice, on the drivers page (the first PLC driver)
+  M.screen().children = [{ type: 'panel', w: 200, h: 100, children: [{ type: 'button', w: 80, h: 40,
+    on_press: { action: 'set', tag: 'jog', value: true }, on_release: { action: 'set', tag: 'jog', value: false } }] }];
+  const a = held();
+  deq(a.map(p => [p.text, p.view, p.index]), [['the screens have buttons that are held down (on_press / on_release) and no PLC driver has a heartbeat: if the HMI freezes '
+    + 'or its connection goes while one is held, only the PLC can drop the output - give the driver a "heartbeat_tag" and let the PLC watch it (README: Heartbeat)', 'drivers', 1]]);
+  assert.ok(!M.problems().some(p => /held down/.test(p.text)));
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  assert.notEqual(I18N.t(a[0].text), a[0].text);
+  // a PLC driver with a heartbeat: nothing
+  M.st.project.drivers[1].heartbeat_tag = 'beat';
+  deq(held(), []);
+  // the PLC driver switched off, or no PLC driver at all: nothing (--check counts enabled PLC drivers only)
+  delete M.st.project.drivers[1].heartbeat_tag;
+  M.st.project.drivers[1].enabled = false;
+  deq(held(), []);
+  M.st.project.drivers = [{ type: 'sim', name: 's' }];
+  deq(held(), []);
+});
 test('problems: a float tag on a Modbus register read as a 16-bit integer is advice, like --check (round 6 H3)', () => {
   const { M } = load();
   M.newProject('T');
