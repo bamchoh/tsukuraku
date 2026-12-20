@@ -4819,3 +4819,31 @@ test('M groups: only a group the operation took from, and only as "Group into a 
   M.orderSelection('front');
   assert.ok(M.flag(M.get([0]), 'group'), 'front: the group of one stays');
 });
+
+test('problems: a misspelled tag offers the close tag first ("use"), at that place only, one undo step', () => {
+  // (round 6, H4: "Level_sp" in a data_log group offered only "Add tag", a second tag that never changes)
+  const { M } = load();
+  M.st.project = { tags: [{ name: 'level_sp', type: 'float' }, { name: 'motor_speed', type: 'int' }], screens: ['screens/a.json'],
+    data_log: { groups: [{ name: 'g', tags: ['Level_sp', 'level_sp'] }] } };
+  M.st.screens = [{ file: 'screens/a.json', data: { name: 'a', children: [
+    { type: 'label', bind: 'motor_sped' }, { type: 'label', bind: 'Level_sp' }, { type: 'label', bind: 'xyz' }, { type: 'label', bind: 'abc' } ] } }];
+  M.st.undo = []; M.st.redo = [];
+  const unknown = M.problems().filter(p => /^unknown tag/.test(p.text));
+  const use = Object.fromEntries(unknown.map(p => [p.text, p.useTag ? p.useTag.to : null]));
+  deq(use, { 'unknown tag "motor_sped" (bind)': 'motor_speed', 'unknown tag "Level_sp" (bind)': 'level_sp',
+    'unknown tag "xyz" (bind)': null, 'unknown tag "abc" (bind)': null, 'unknown tag "Level_sp" (data_log)': 'level_sp' });
+  // "Add tag" stays as the second choice
+  assert.ok(unknown.find(p => p.text === 'unknown tag "motor_sped" (bind)').addTag);
+  // using it changes that place only, in one undo step
+  const pr = unknown.find(p => p.text === 'unknown tag "Level_sp" (data_log)');
+  M.useTagAt(pr.useTag);
+  deq(M.st.project.data_log.groups[0].tags, ['level_sp', 'level_sp']);
+  assert.equal(M.st.screens[0].data.children[1].bind, 'Level_sp', 'the other place is not changed');
+  assert.equal(M.st.undo.length, 1);
+  M.undo();
+  deq(M.st.project.data_log.groups[0].tags, ['Level_sp', 'level_sp']);
+  // a stale offer (the place changed since) changes nothing
+  M.st.project.data_log.groups[0].tags[0] = 'other';
+  M.useTagAt(pr.useTag);
+  deq(M.st.project.data_log.groups[0].tags, ['other', 'level_sp']);
+});

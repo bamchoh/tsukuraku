@@ -239,8 +239,11 @@ Object.assign(App, {
       // (a tag that is used but not defined: made here, without going to the Tags tab)
       const add = pr.addTag ? U.el('button', { class: 'mini', onclick: e => { e.stopPropagation(); close(); M.addNamedTag(pr.addTag.name, pr.addTag.type);
         this.toast(I18N.f('Tag "{0}" was added ({1}). Connect it to a device in the Tags tab', pr.addTag.name, pr.addTag.type), 4000); } }, I18N.f('Add tag "{0}"', pr.addTag.name)) : null;
+      // (a misspelled name: the tag it is close to, first - "Add tag" made a second tag that never changes. round 6, H4)
+      const use = pr.useTag ? U.el('button', { class: 'mini', onclick: e => { e.stopPropagation(); close(); M.useTagAt(pr.useTag);
+        this.toast(I18N.f('"{0}" was changed to the tag "{1}" (Undo puts it back)', pr.useTag.from, pr.useTag.to), 4000); } }, I18N.f('Use "{0}"', pr.useTag.to)) : null;
       body.append(U.el('div', { class: 'item' + (pr.advice ? ' advice' : ''), onclick: () => { close(); this.gotoProblem(pr); } },
-        U.el('div', null, pr.advice ? I18N.t('Advice') + ': ' : null, I18N.t(pr.text)), U.el('div', { class: 'where' }, where, add ? ' ' : null, add)));
+        U.el('div', null, pr.advice ? I18N.t('Advice') + ': ' : null, I18N.t(pr.text)), U.el('div', { class: 'where' }, where, use ? ' ' : null, use, add ? ' ' : null, add)));
     }
     // (the usability check, while it is on: by widget, dangerous ones first - the order of the runtime)
     if (usab.length) {

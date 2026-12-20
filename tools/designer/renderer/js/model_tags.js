@@ -461,6 +461,41 @@ Object.assign(M, {
     });
   },
   removeTag(i) { this.mutate(() => this.st.project.tags.splice(i, 1)); },
+  // The defined tag a misspelled name most likely means: the same but for upper / lower case, else the one tag a typo
+  // or two away (1 for a name below 7 letters, none below 4; two equally close: none). '' when there is none.
+  closeTag(name) {
+    const names = this.tagNames().filter(n => n && n !== name), low = String(name).toLowerCase();
+    const same = names.find(n => n.toLowerCase() === low);
+    if (same) return same;
+    if (low.length < 4) return '';
+    const max = low.length < 7 ? 1 : 2;
+    const dist = (a, b) => {                                       // (edit distance, case ignored)
+      let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+      for (let i = 1; i <= a.length; i++) {
+        const cur = [i];
+        for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        prev = cur;
+      }
+      return prev[b.length];
+    };
+    let best = '', bestD = max + 1, tie = false;
+    for (const n of names) {
+      if (Math.abs(n.length - low.length) > max) continue;
+      const d = dist(low, n.toLowerCase());
+      if (d < bestD) { best = n; bestD = d; tie = false; } else if (d === bestD) tie = true;
+    }
+    return bestD <= max && !tie ? best : '';
+  },
+  // The name of the use ref (its number among the calls of eachTagRef: a problem's useTag) changed to another tag, if
+  // it still is from. One undo step.
+  useTagAt(use) {
+    if (!use) return false;
+    let k = -1, setAt = null;
+    this.eachTagRef((name, set) => { k++; if (k === use.ref && name === use.from) setAt = set; });
+    if (!setAt) return false;
+    this.mutate(() => setAt(use.to));
+    return true;
+  },
   // a tag that is used but not defined yet (from the list of problems)
   addNamedTag(name, type) {
     this.mutate(() => {
