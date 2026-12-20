@@ -71,6 +71,7 @@ Object.assign(Canvas, {
       case 'table': return ['100%', 200];
       case 'xy_chart': return [300, 240];
       case 'alarm_banner': return ['100%', 36];
+      case 'comm_badge': return [56, 44];
       default: return [null, null];
     }
   },

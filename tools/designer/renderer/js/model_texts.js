@@ -299,8 +299,12 @@ Object.assign(M, {
       const p = this.st.project || {}, { w: W } = this.display();
       if (Array.isArray(p.drivers) && p.drivers.length) {
         const side = W < 600 ? 44 : 48, takes = ['button', 'switch', 'checkbox', 'slider', 'arc', 'dropdown', 'roller', 'textarea'];
+        // (a screen with a "comm_badge" widget - or a template with one - has the sign there, not in the corner)
+        const hasPlace = ch => Array.isArray(ch) && ch.some(w => w && typeof w === 'object' && (w.type === 'comm_badge' || hasPlace(w.children)));
         this.st.screens.forEach((s, si) => {
           if (!s.data || s.data.popup) return;
+          if (hasPlace(s.data.children)) return;
+          if (s.data.template && this.st.screens.some(t => t.data && t.data.name === s.data.template && hasPlace(t.data.children))) return;
           (s.data.children || []).forEach((w, i) => {
             if (!w || typeof w !== 'object') return;
             const presses = takes.includes(w.type) || ((w.type === 'numeric_display' || w.type === 'text_display') && w.input === true) || w.type === 'password_display'
@@ -312,7 +316,7 @@ Object.assign(M, {
             if (left === null) return;
             if (left < W && left + w.w > W - side && top < side && top + w.h > 0)
               out.push({ advice: true, screen: si, path: [i], text: 'the corner sign of the runtime ("No connection", "Not sent": the top right, ' + side + ' x ' + side
-                + ' px) lies over it while a device is away - a touch there opens the sign, not this widget: keep it ' + side + ' px away from the top right corner' });
+                + ' px) lies over it while a device is away - a touch there opens the sign, not this widget: keep it ' + side + ' px away from the top right corner, or give the sign a place on the screen (a "comm_badge" widget)' });
           });
         });
       }

@@ -555,7 +555,7 @@ Object.assign(I18N.TEXT_JA, {
 });
 Object.assign(I18N.VALUES_JA, { current: '発生中のアラーム', history: '履歴' });
 Object.assign(I18N.TEXT_JA, {
-  'Alarm list': 'アラーム一覧', 'Alarm banner': 'アラームバナー',
+  'Alarm list': 'アラーム一覧', 'Alarm banner': 'アラームバナー', 'Connection status': '通信の状態',
   'user level needed to acknowledge an alarm on the device (0 / empty = everybody; needs user management)': '装置でアラームを確認 (ACK) するのに必要なユーザーレベル（0 / 空欄 = 誰でも。ユーザー管理が必要）',
   'ack: the alarm stays in the alarm list until it is acknowledged (default). Show alarms on the screens with the "Alarm list" and "Alarm banner" widgets; tags sys.alarm.active, sys.alarm.unacked, sys.alarm.latest; actions call "alarm.ack" / "alarm.ack_all".':
     '確認が必要（既定）: 確認 (ACK) されるまでアラーム一覧に残ります。画面には部品「アラーム一覧」「アラームバナー」で表示します。タグ sys.alarm.active（発生中の数）、sys.alarm.unacked（未確認の数）、sys.alarm.latest（最新のメッセージ）や、動作 call "alarm.ack" / "alarm.ack_all" も使えます。',
@@ -681,8 +681,8 @@ I18N.PATTERNS_JA.push(
   [/^(.*): "local_port" is for "transport": "udp" only: it is not used$/, '$1: "local_port" は "transport": "udp" のときだけ使います。今の設定では使われません'],
   [/^(.*): "local_port" with "frame": "3e": an answer that comes late can be taken for the next request - use "4e"$/, '$1: "local_port" と "frame": "3e" の組み合わせでは、遅れて届いた答えを次の要求の答えと取り違えることがあります。"4e" にしてください'],
   // a widget under the corner sign (#722)
-  [/^the corner sign of the runtime \("No connection", "Not sent": the top right, (\d+) x (\d+) px\) lies over it while a device is away - a touch there opens the sign, not this widget: keep it (\d+) px away from the top right corner$/,
-    'ランタイムの隅の印（「通信断」「送れなかった」: 右上の $1 x $2 px）が、機器がいない間この部品に重なります。そこを触ると印が開き、この部品には届きません。右上の角から $3 px 離してください'],
+  [/^the corner sign of the runtime \("No connection", "Not sent": the top right, (\d+) x (\d+) px\) lies over it while a device is away - a touch there opens the sign, not this widget: keep it (\d+) px away from the top right corner, or give the sign a place on the screen \(a "comm_badge" widget\)$/,
+    'ランタイムの隅の印（「通信断」「送れなかった」: 右上の $1 x $2 px）が、機器がいない間この部品に重なります。そこを触ると印が開き、この部品には届きません。右上の角から $3 px 離すか、画面に印の置き場所（「通信の状態」の部品 comm_badge）を置いてください'],
   // the sound off from the start (#719)
   [/^sound: "mute": true - the sound is off: an alarm is not heard, and the screen shows no sign of it$/, 'sound: "mute": true なので音が出ません。アラームが聞こえず、画面にもその印は出ません'],
   [/^sound: "volume": 0 - the sound is silent: an alarm is not heard, and the screen shows no sign of it$/, 'sound: "volume": 0 なので音が聞こえません。アラームが聞こえず、画面にもその印は出ません'],

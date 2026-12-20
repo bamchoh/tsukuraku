@@ -16,6 +16,8 @@
 //     header (a panel with "__badge_slot": true): the symbol, which covers nothing. The lines open under the header
 //     with a tap on the symbol, or by themselves when something new goes wrong while such a screen is shown - and
 //     fold again by themselves after kBadgeOwnScreenMs: there they lie over what a person works on.
+//   - a project gives the sign a place of its own with a "comm_badge" widget (#722): on a screen with one, the sign is
+//     there as on the runtime's own screens - the symbol in the widget, the lines under it for a few seconds.
 //   - each line takes a tap for itself: beside a shorter line the tap goes to what is under it.
 // UI thread.
 #pragma once
@@ -45,8 +47,10 @@ void badge_configure(const json* reopen_min);
 void badge_start();
 // One look (the timer; tests), now (ms).
 void badge_poll(uint32_t now_ms);
-// A place for the symbol in the header of one of the runtime's own screens (ui_widget.cpp: "__badge_slot").
-void badge_slot(lv_obj_t* slot);
+// A place for the symbol on a screen: in the header of one of the runtime's own screens (ui_widget.cpp:
+// "__badge_slot"; the lines open under the header), or a "comm_badge" widget of the project (`header` false: the lines
+// open under the widget, or above it when there is no room below).
+void badge_slot(lv_obj_t* slot, bool header = true);
 // An on-screen keyboard is open (ui_input.cpp): the lines and the corner symbol are put away so that nothing covers its
 // band, and come back as render() decides when released. The symbols in the headers of the runtime's own screens stay.
 void badge_hold(bool hold);

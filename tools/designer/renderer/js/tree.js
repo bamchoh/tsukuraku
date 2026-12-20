@@ -129,6 +129,7 @@ const Tree = {
       case 'table': return '▦';
       case 'xy_chart': return '∿';
       case 'alarm_banner': return '⚑';
+      case 'comm_badge': return '⚠';
       default: return '□';
     }
   },

@@ -904,3 +904,72 @@ TEST_CASE("badge: a popup closed with its keyboard open gives the badge back (Cl
 }
 
 } // TEST_SUITE
+
+TEST_CASE("badge: a \"comm_badge\" widget is the place of the sign on a project's screen - the corner stays free (#722)")
+{
+    Runtime rt;
+    Clean clean;
+    Display display(480, 320);
+    drivers().stop_all();
+    badge_reset();
+    Tag* n = rt.tag("n", TagType::Int, 0);
+    REQUIRE(ui().build_screen(json::parse(R"json({ "name": "top", "children": [
+        { "type": "comm_badge", "x": 10, "y": 10, "w": 56, "h": 44 },
+        { "type": "button", "align": "top_right", "w": 100, "h": 60, "text": "Stop", "on_click": { "action": "inc", "tag": "n" } } ] })json"), ""));
+    REQUIRE(ui().build_screen(json::parse(R"json({ "name": "low", "children": [
+        { "type": "comm_badge", "align": "bottom_right", "w": 56, "h": 44 } ] })json"), ""));
+    REQUIRE(ui().show_screen("top", "none"));
+    rt.advance(50);
+    lv_obj_t* slot = lv_obj_get_child(lv_screen_active(), 0);
+    uint32_t now = 5000;
+    badge_set(BadgeSource::Comm, { { "No connection: plc", "No connection: plc" } }, { "plc" }, now);
+    rt.advance(50);
+    badge_poll(now += 100);
+
+    // the symbol in the widget, the lines under it - nothing in the corner
+    REQUIRE(badge_symbol() != nullptr);
+    CHECK(lv_obj_get_parent(badge_symbol()) == slot);
+    REQUIRE(badge_lines() != nullptr);
+    const lv_area_t s = area(slot), l = area(badge_lines());
+    CHECK(l.y1 > s.y2);
+    CHECK(l.x2 <= 479);
+    Finger f;
+    f.tap(rt, 470, 8);                                           // the button in the corner is the button's
+    CHECK(n->get_number() == 1);
+    CHECK(badge_lines() != nullptr);
+    // the lines fold by themselves after a few seconds; the symbol stays in the widget
+    badge_poll(now += kBadgeOwnScreenMs);
+    CHECK(badge_lines() == nullptr);
+    REQUIRE(badge_symbol() != nullptr);
+    CHECK(lv_obj_get_parent(badge_symbol()) == slot);
+    f.tap(rt, 470, 8);
+    CHECK(n->get_number() == 2);
+    // a tap on the symbol opens them
+    f.tap(rt, badge_symbol());
+    CHECK(badge_lines() != nullptr);
+    CHECK(n->get_number() == 2);
+    lv_obj_send_event(badge_lines(), LV_EVENT_CLICKED, nullptr);
+    CHECK(badge_lines() == nullptr);
+
+    // hidden (a "visible" bind): no place - the sign is in the corner again, it must be seen
+    lv_obj_set_hidden(slot, true);
+    badge_poll(now += 100);
+    REQUIRE(badge_symbol() != nullptr);
+    CHECK(area(badge_symbol()).x2 == 479);
+    lv_obj_set_hidden(slot, false);
+    badge_poll(now += 100);
+    REQUIRE(badge_symbol() != nullptr);
+    CHECK(lv_obj_get_parent(badge_symbol()) == slot);
+
+    // at the bottom of the display: the lines open above it
+    REQUIRE(ui().show_screen("low", "none"));
+    rt.advance(50);
+    lv_obj_t* low = lv_obj_get_child(lv_screen_active(), 0);
+    REQUIRE(badge_symbol() != nullptr);
+    CHECK(lv_obj_get_parent(badge_symbol()) == low);
+    f.tap(rt, badge_symbol());
+    REQUIRE(badge_lines() != nullptr);
+    CHECK(area(badge_lines()).y2 < area(low).y1);
+    CHECK(area(badge_lines()).x2 <= 479);
+    badge_reset();
+}

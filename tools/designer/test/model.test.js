@@ -2203,6 +2203,14 @@ test('M advice: the sound off from the start (#719); a pressed widget under the 
   const I18N = vm.runInContext('I18N', ctx);
   I18N.init();
   for (const t of adv.filter(p => /corner sign|^sound/.test(p.text)).map(p => p.text)) assert.notEqual(I18N.t(t), t, t);
+  // a place for the sign on the screen ("comm_badge", also in a panel or in the template): no advice there
+  M.screen().children.push({ type: 'panel', w: 100, h: 50, children: [{ type: 'comm_badge' }] });
+  assert.ok(!M.advice().some(p => /corner sign/.test(p.text)));
+  M.screen().children.pop();
+  M.addScreen('tpl');
+  M.st.screens[1].data.children = [{ type: 'comm_badge' }];
+  M.st.screens[0].data.template = 'tpl';
+  assert.ok(!M.advice().some(p => /corner sign/.test(p.text)));
 });
 
 test('M advice: a tag set twice in one action list is no pulse (as --check; #452 P8)', () => {

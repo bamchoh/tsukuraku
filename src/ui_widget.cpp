@@ -374,6 +374,14 @@ lv_obj_t* Ui::Impl::build_widget(lv_obj_t* parent, const json& w)
         obj = lv_chart_create(parent);
         build_chart(obj, w);
     }
+    else if(iequals(type, "comm_badge")) {
+        // the place of the runtime's "No connection" / "Not sent" sign on this screen (badge.hpp, #722): an empty box -
+        // while something is wrong the symbol is drawn in it and the lines open under it; the corner stays free
+        obj = lv_obj_create(parent);
+        lv_obj_remove_style_all(obj);
+        lv_obj_set_size(obj, 56, 44);
+        badge_slot(obj, false);
+    }
     else if(iequals(type, "spinner")) {
         wk = Widget::Spinner;
         obj = lv_spinner_create(parent);
