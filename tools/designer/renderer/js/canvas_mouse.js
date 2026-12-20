@@ -5,6 +5,26 @@
 Object.assign(Canvas, {
   // ---- mouse -------------------------------------------------------------
   widgetAt(target) { const el = target.closest ? target.closest('.lv') : null; return el ? U.pathArr(el.dataset.path) : null; },
+  // a widget drawn from the screen's template under the mouse, where no widget of the screen is: where it really is
+  // (M.templateOrigin), or null. (Those are not hit by the mouse - pointer-events: none -, so found by their boxes:
+  // the last one in the page that holds the point is the one on top, the innermost.)
+  templateAt(e) {
+    const own = this.widgetAt(e.target);
+    if (!own || own.length) return null;
+    let hit = null;
+    for (const el of this.root.querySelectorAll('.lv-template[data-tpath], .lv-template [data-tpath]')) {
+      const r = el.getBoundingClientRect();
+      if (r.width && r.height && e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom) hit = el;
+    }
+    const top = hit && hit.closest('.lv-template');
+    return top ? M.templateOrigin(M.screen(), Number(top.dataset.tlayer), U.pathArr(hit.dataset.tpath)) : null;
+  },
+  // open the template screen with that widget selected (it is edited there, not on the screen that uses it)
+  openTemplate(o) { const t = document.getElementById('toast'); if (t) t.hidden = true; Panels.showView('screen'); M.selectScreen(o.index); App.select(o.path); },
+  templateMenuItems(e) {
+    const o = this.templateAt(e);
+    return o ? [{ label: I18N.f('Open the template "{0}"', o.template), key: I18N.t('double-click'), onclick: () => this.openTemplate(o) }] : [];
+  },
   // ---- drawing a line / polygon by clicks (#694) ------------------------------
   // The palette's "Line" / "Polygon": each click on the canvas puts a point; a double click or Enter ends it, Esc drops
   // it; a polygon also ends on a click on its first point. Fewer points than it needs (a line 2, a polygon 3): nothing.
@@ -148,6 +168,10 @@ Object.assign(Canvas, {
       this.drag = { mode: 'vertex', path, w, i, p0: h.points[n].slice(), o: this.pointsOrigin(h.el), sx: e.clientX, sy: e.clientY, pushed: false, moved: false };
       return;
     }
+    // a widget of the template (drawn, not selected here): say whose it is; a double-click opens the template there
+    { const o = this.templateAt(e);
+      if (o && e.detail >= 2 && !(e.ctrlKey || e.shiftKey || e.metaKey || e.altKey)) { e.preventDefault(); e.stopPropagation(); this.openTemplate(o); return; }
+      if (o) App.toast(I18N.f('Part of the template "{0}": double-click to open it', o.template), 2500); }
     let path = this.widgetAt(e.target);
     if (!path) return;
     path = this.underLine(path, e);

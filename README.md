@@ -3044,7 +3044,7 @@ When a screen has `"template": "<name of another screen>"`, **the widgets of tha
 - A template that does not exist, a popup, the screen itself and a circular reference are not used; that screen is made of its own widgets only (a warning in the log; `--check` finds it).
   `--check` also reports when a screen does not pass a `${name}` that the template asks for, and when it passes a value that is not used.
 - The designer: choose the template in "template" of the screen's properties, and enter the title and so on in "template_args". The canvas shows the widgets of the
-  template faintly (they cannot be selected or moved on that screen. To change them, open the template screen). In the Screens tab,
+  template faintly (they cannot be selected or moved on that screen. To change them, double-click one, or right-click > "Open the template": the template screen opens with that widget selected). In the Screens tab,
   a new screen can be made by choosing a template from the list next to "+ Add screen".
 - The widgets are created for each screen, so memory and build time grow with the number of screens (building 51 screens with 2090 widgets takes 0.14 seconds on a PC).
 
