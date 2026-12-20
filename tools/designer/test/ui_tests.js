@@ -816,9 +816,15 @@
       ok(document.activeElement === same, 'a row that stays in view is not made again');
       // what is typed in a row that scrolls out of view is taken, not lost
       same.value = 'typed_then_scrolled';
-      same.addEventListener('blur', () => same.dispatchEvent(new Event('change')), { once: true });   // (as the browser does for a text that was typed)
+      // (leaving a field the browser sends "change" for a text that was typed - but a page without the focus of the system,
+      // a window behind another, gets no blur event: the test failed in some runs. The row's going calls blur(): that is
+      // what is checked, the change is sent there as the browser would)
+      const blurWas = same.blur;
+      let blurred = false;
+      same.blur = function () { if (!blurred) { blurred = true; same.dispatchEvent(new Event('change')); } return blurWas.call(this); };
       page.scrollTop = 0; page.dispatchEvent(new Event('scroll')); await frame();
       await wait(0); App.doRefresh();
+      ok(blurred, 'the field of the row that went out of view was left (blur)');
       eq(M.st.project.tags[n - 1].name, 'typed_then_scrolled', 'the name typed before the row went out of view');
       // the filter narrows the rows; "+ Add tag" brings the new last row into view with its name ready
       const filter = page.querySelector('[data-fk="tagfilter"]');
