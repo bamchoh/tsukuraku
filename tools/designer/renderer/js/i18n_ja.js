@@ -616,7 +616,7 @@ Object.assign(I18N.TEXT_JA, { 'Replace': '置換', 'Find and replace tag names a
   'Every screen is scaled: positions, sizes, spacings; fonts become the nearest size there is. Sizes in % stay. Look at the screens afterwards - texts may need another font. One step that can be undone.':
     'すべての画面の位置、大きさ、余白を拡大縮小し、フォントはいちばん近い大きさにします。% の指定はそのままです。変換のあと、文字が収まっているか画面を見てください。元に戻す（Ctrl+Z）1 回で戻せます。',
   'Give another size (64 to 8192).': '今と違う大きさ（64〜8192）を入れてください。', '{0} screen(s) converted': '{0} 画面を変換しました' });
-Object.assign(I18N.KEYS_JA, { transfers: 'データ転送', transfer_from: '転送元', transfer_to: '転送先', trigger: 'きっかけ', every_ms: '周期 (ms)', out_of_range: '範囲外の値', transfer_when: '条件' });
+Object.assign(I18N.KEYS_JA, { transfers: 'データ転送', transfer_from: '転送元', tag_from: '元のタグ (from)', transfer_to: '転送先', trigger: 'きっかけ', every_ms: '周期 (ms)', out_of_range: '範囲外の値', transfer_when: '条件' });
 Object.assign(I18N.TEXT_JA, { 'Transfers': 'データ転送', '(on change)': '(変化したとき)', '(not written)': '(書かない)', 'values copied from one tag to another': 'タグの値を別のタグに写す',
   'the tag the value is taken from': '値を取るタグ', 'the tag the value is written to': '値を書くタグ',
   'Vertical bar': '縦バー',
@@ -1531,8 +1531,8 @@ I18N.PATTERNS_JA.push(
 
 // how the parts are connected (#491; model_connect.js, as --check)
 I18N.PATTERNS_JA.push(
-  [/^(.*?)( "(.*)")?: pressing it does nothing - give it an action \(on_click\), or make it a label$/, '$1$2: 押しても何もしません - 動作（on_click）を付けるか、ラベルにしてください'],
-  [/^(.*?)( "(.*)")?: pressing it does nothing - give it an action, or take its empty on_click out$/, '$1$2: 押しても何もしません - 動作を付けるか、空の on_click を外してください'],
+  [/^(.*?)( "(.*)")?: pressing it does nothing - give it an action \(on_click\), or make it a label$/, '$w1$2: 押しても何もしません - 動作（on_click）を付けるか、ラベルにしてください'],
+  [/^(.*?)( "(.*)")?: pressing it does nothing - give it an action, or take its empty on_click out$/, '$w1$2: 押しても何もしません - 動作を付けるか、空の on_click を外してください'],
   [/^tag "(.*)": it is shown \(or used by an alarm\), but nothing gives it a value - map it to a PLC address, add it to "simulation", or write it from an action, a script or a transfer$/, 'タグ「$1」: 表示（またはアラーム）に使われていますが、値の出どころがありません - PLC のアドレスに割り当てるか、シミュレーションに足すか、動作かスクリプトか転送で書いてください'],
   [/^tag "(.*)": it is written, but nothing uses it - show it, use it in an alarm or a data log, map it to a PLC address, or delete it$/, 'タグ「$1」: 書かれていますが、どこにも使われていません - 表示するか、アラームやデータ記録に使うか、PLC のアドレスに割り当てるか、削除してください'],
   [/^screen "(.*)": nothing opens it - make it the start screen, or open it with a goto or popup action \(or from a script\), or delete it$/, '画面「$1」: どこからも開けません - 開始画面にするか、goto か popup の動作（またはスクリプト）で開くか、削除してください'],
@@ -1722,7 +1722,7 @@ Object.assign(I18N.TEXT_JA, {
   'FINS/UDP: this side\'s port, fixed (empty = any). For a PLC that answers one port only': 'FINS/UDP: こちら側のポートを固定する（空 = 任意）。決まったポートにしか応答しない PLC 向け',
 });
 I18N.PATTERNS_JA.push([/^(alarm_list|alarm_banner|alarm_summary): the project has no "alarms" \(Logs, Alarms: tick "record" and add them\)$/,
-  '$1: プロジェクトにアラームがありません（ログのアラームで「記録する」に印を付けて、アラームを足す）']);
+  '$w1: プロジェクトにアラームがありません（ログのアラームで「記録する」に印を付けて、アラームを足す）']);
 Object.assign(I18N.TEXT_JA, { 'the name of the line (empty: the tag)': '線の名前（空 = タグ名）' });
 I18N.PATTERNS_JA.push([/^e\.g\. (.+)$/, '例: $1']);
 Object.assign(I18N.TEXT_JA, { 'On the screens: {0}': '見つかった画面: {0}' });
@@ -1737,7 +1737,7 @@ Object.assign(I18N.TEXT_JA, { 'put right after the number as it is written: " rp
   '数値のすぐ後ろに、書いたとおりに付く。「 rpm」（先頭に空白）なら 12 rpm、「rpm」なら 12rpm' });
 Object.assign(I18N.TEXT_JA, { 'The last project could not be opened: {0}': '前回のプロジェクトを開けませんでした: {0}' });
 Object.assign(I18N.KEYS_JA, { connected: '割り付け' });
-Object.assign(I18N.TEXT_JA, { 'Open the driver': 'ドライバーを開く', 'Not connected to a device: a value of the HMI only': '機器に割り付けていない（HMI の中だけの値）' });
+Object.assign(I18N.TEXT_JA, { 'Open the driver': 'ドライバーを開く', 'connection status': '接続状態', 'Not connected to a device: a value of the HMI only': '機器に割り付けていない（HMI の中だけの値）' });
 Object.assign(I18N.TEXT_JA, { 'the most registers one read asks for (1 = one item a request, as before). More: items whose addresses touch are read together (a gap is never read) - fewer requests, faster with many items. A unit that refuses or does not answer a longer request is read item by item again (said in the system log)':
   '1 回の読み出しで求めるレジスタ数の上限（1 = これまでどおり 1 行に 1 要求）。2 以上: アドレスが続く行をまとめて読む（間のあいたアドレスは読まない）。要求が減り、行が多いときに速くなる。長い要求を断る・答えないユニットは 1 行ずつに戻る（システムログに出る）' });
 Object.assign(I18N.KEYS_JA, { read_max: 'まとめ読みの上限' });

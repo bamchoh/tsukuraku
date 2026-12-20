@@ -74,6 +74,11 @@ Object.assign(M, {
       };
       visit(s.data, []);
     });
+    // a tag made from other tags ("from": ["flow1", "flow2"]): soft - a name that is no tag is said by fromFindings
+    (Array.isArray(p.tags) ? p.tags : []).forEach((t, i) => {
+      if (t && typeof t === 'object' && Array.isArray(t.from))
+        t.from.forEach((x, j) => { if (typeof x === 'string' && x) cb(x, n => { t.from[j] = n; }, { view: 'tags', index: i }, 'tag_from', true); });
+    });
     // transfers: from, to, and the tags of the condition
     (Array.isArray(p.transfers) ? p.transfers : []).forEach((t, i) => {
       if (!t || typeof t !== 'object') return;
@@ -156,12 +161,13 @@ Object.assign(M, {
   },
   // Where each tag is connected: tag name -> [{ driver: its index, text: "plc1: holding:100" }], from the rows of the
   // drivers' tables (a map, the items of a simulation, MQTT's publish / subscribe, the tags an OPC UA server gives:
-  // all of them when its list is empty) and from a driver's status tag. For the Tags tab.
+  // all of them when its list is empty: marked all, after the others) and from a driver's status tag (status: the
+  // driver's name, for the word in the designer's language). For the Tags tab.
   tagAddresses() {
-    const out = new Map(), add = (tag, di, text) => {
+    const out = new Map(), add = (tag, di, text, more) => {
       if (typeof tag !== 'string' || !tag) return;
       if (!out.has(tag)) out.set(tag, []);
-      out.get(tag).push({ driver: di, text });
+      out.get(tag).push(Object.assign({ driver: di, text }, more));
     };
     ((this.st.project && this.st.project.drivers) || []).forEach((d, di) => {
       if (!d || typeof d !== 'object') return;
@@ -169,7 +175,7 @@ Object.assign(M, {
       const tables = spec.tables || (spec.table ? [spec.table] : []);
       for (const tb of tables) {
         const rows = Array.isArray(d[tb.key]) ? d[tb.key] : [];
-        if (!rows.length && tb.emptyMeansAll) { for (const t of this.st.project.tags || []) if (t) add(t.name, di, name); continue; }
+        if (!rows.length && tb.emptyMeansAll) { for (const t of this.st.project.tags || []) if (t) add(t.name, di, name, { all: true }); continue; }
         for (const r of rows) {
           if (typeof r === 'string') { add(r, di, name); continue; }
           if (!r || typeof r !== 'object') continue;
@@ -178,8 +184,10 @@ Object.assign(M, {
           add(r.tag, di, name + (where ? ': ' + where : ''));
         }
       }
-      add(d.status_tag, di, name + ': status');
+      add(d.status_tag, di, name + ': status', { status: name });
     });
+    // a device's own rows first, the "all tags" of an OPC UA server last: the cell is narrow, and it hid them
+    for (const [k, v] of out) out.set(k, v.filter(a => !a.all).concat(v.filter(a => a.all)));
     return out;
   },
   // name -> [{ loc, what }]
@@ -299,7 +307,7 @@ Object.assign(M, {
       if (isTags && opt.createTags) {
         const byName = new Map(tags.map(t => [t && t.name, t]));
         for (const c of todo) {
-          if (c.loc.view === 'tags' || !c.after || byName.has(c.after) || /^sys\./.test(c.after)) continue;
+          if ((c.loc.view === 'tags' && c.what === 'tag') || !c.after || byName.has(c.after) || /^sys\./.test(c.after)) continue;
           const src = byName.get(c.before);
           if (!src) continue;
           const copy = Object.assign(U.clone(src), { name: c.after });
