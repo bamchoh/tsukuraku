@@ -750,11 +750,12 @@ const M = {
 
   // The language of the texts a ready-made widget brings: the project's start language when it has languages, else the
   // designer's. Not English only when the project has a font: the built-in one has Latin letters only (no 次, no ü).
+  // (a code with a region, "ja-JP", is taken by its language: "ja")
   uiLang() { return typeof I18N !== 'undefined' ? I18N.lang : 'en'; },
   presetLanguage() {
     const p = this.st.project || {}, langs = this.languages();
     const lang = langs.length ? (langs.includes(p.language) ? p.language : langs[0]) : this.uiLang();
-    return p.font && p.font.file ? lang : 'en';
+    return p.font && p.font.file ? String(lang || 'en').split(/[-_]/)[0].toLowerCase() : 'en';
   },
 
   // container that receives new widgets for the current selection

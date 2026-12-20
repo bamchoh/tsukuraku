@@ -2488,6 +2488,8 @@ test('M presets: the text of a ready-made button is in the language of the proje
   deq(texts(M), ['Next', 'Back', 'System', 'Login']);            // (no font: the built-in one has Latin letters only)
   M.st.project.font = { file: 'fonts/NotoSansJP.otf', size: 16 };
   deq(texts(M), ['次へ', '戻る', 'システム', 'ログイン']);
+  M.uiLang = () => 'ja-JP';
+  deq(texts(M), ['次へ', '戻る', 'システム', 'ログイン']);
   M.uiLang = () => 'en';
   deq(texts(M), ['Next', 'Back', 'System', 'Login']);
   // a project with languages: its start language, whatever the designer's language is
@@ -2500,6 +2502,9 @@ test('M presets: the text of a ready-made button is in the language of the proje
   M.st.project.language = 'de';
   M.st.project.languages = ['en', 'de'];
   deq(texts(M), ['Weiter', 'Zurück', 'System', 'Anmelden']);
+  M.st.project.language = 'ja-JP';                             // (a code with a region: its language)
+  M.st.project.languages = ['ja-JP', 'en'];
+  deq(texts(M), ['次へ', '戻る', 'システム', 'ログイン']);
   M.st.project.language = 'fr';                                 // (a language without words here: English)
   M.st.project.languages = ['fr'];
   deq(texts(M), ['Next', 'Back', 'System', 'Login']);
