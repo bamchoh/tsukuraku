@@ -4831,4 +4831,8 @@ test('M.flexPlace: a child of a flex panel is placed by the layout, the n-th of 
   assert.equal(M.flexPlace([0]), null);                         // the screen is no flex
   assert.equal(M.flexPlace([]), null);
   assert.equal(M.flexPlace(null), null);
+  // a keyboard floats over a flex panel (the runtime): not placed by flex, and not counted in the flow
+  M.screen().children[0].children.splice(1, 0, { type: 'keyboard', align: 'bottom_mid' });
+  assert.equal(M.flexPlace([0, 1]), null);
+  deq(M.flexPlace([0, 3]), { n: 3, of: 3 });
 });

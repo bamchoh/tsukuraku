@@ -270,10 +270,13 @@ const M = {
   },
   parent(path) { return path && path.length ? this.get(path.slice(0, -1)) : null; },
   selected() { return this.st.sel ? this.get(this.st.sel) : null; },
-  // A child of a flex panel has no x / y of its own: the layout places it, by its order (n of the panel's children)
+  // A child of a flex panel has no x / y of its own: the layout places it, by its order (n of the panel's children in the
+  // flow). A keyboard is not in the flow (the runtime makes it floating): its x / y / align place it, as elsewhere.
   flexPlace(path) {
-    const par = path && path.length ? this.parent(path) : null;
-    return par && par.flex && this.get(path) ? { n: path[path.length - 1] + 1, of: par.children.length } : null;
+    const par = path && path.length ? this.parent(path) : null, w = par && par.flex ? this.get(path) : null;
+    if (!w || w.type === 'keyboard') return null;
+    const flow = par.children.filter(c => c && c.type !== 'keyboard');
+    return { n: flow.indexOf(w) + 1, of: flow.length };
   },
   isContainer(w) { return !!w && (w.type === 'panel' || w.type === 'container' || w.type === 'obj' || w.type === undefined); },
 
