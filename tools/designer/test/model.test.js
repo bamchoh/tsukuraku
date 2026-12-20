@@ -424,6 +424,54 @@ test('M.addWidget uses schema defaults, cascades positions and selects the new w
   assert.equal(f.x, undefined);                               // flex containers position their children
 });
 
+test('a comm_badge from the palette goes into the header row, or the top right of the screen', () => {
+  const { M } = load();
+  M.newProject('T', 480, 320);
+  // projects/lcd35 main: a 32 px header panel along the top - the badge was put at 120,136 over a text display
+  const main = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'projects', 'lcd35', 'screens', 'main.json'), 'utf8'));
+  M.screen().children = main.children;
+  deq(M.commBadgeHome(), [0], 'the header panel');
+  // what the canvas measures in the header's content box (464 x 32): the title, the alarm banner, the LED, "PLC"
+  const obs = [{ l: 0, t: 8, r: 90, b: 24 }, { l: 112, t: 4, r: 352, b: 28 }, { l: 420, t: 10, r: 432, b: 22 }, { l: 440, t: 9, r: 464, b: 23 }];
+  const b = M.addCommBadge([0], 464, 32, obs);
+  deq(M.st.sel, [0, M.get([0]).children.length - 1], 'selected, in the header');
+  assert.equal(b.align, 'top_right');
+  assert.equal(b.h, 32, 'as high as the header');
+  const left = 464 - 56 + b.x;
+  assert.ok(left >= 356 && left + 56 <= 416, 'between the banner and the LED: ' + left);
+  assert.equal(b.y, undefined);
+  // no header: the top right of the screen, with a small inset, beside what is there
+  M.screen().children = [{ type: 'button', x: 400, y: 0, w: 80, h: 40 }];
+  deq(M.commBadgeHome(), []);
+  const c = M.addCommBadge([], 480, 320, [{ l: 400, t: 0, r: 480, b: 40 }]);
+  deq(M.st.sel, [1]);
+  assert.equal(c.align, 'top_right');
+  assert.ok(c.x <= -84 && c.x >= -100, 'left of the button: ' + c.x);
+  assert.equal(c.y, 8);
+  assert.equal(c.h, 44);
+  // an empty screen: the corner itself, 8 px in
+  M.screen().children = [];
+  const d = M.addCommBadge([], 480, 320, []);
+  deq([d.align, d.x, d.y, d.w, d.h], ['top_right', -8, 8, 56, 44]);
+  // a narrow panel at the top, or one far down, is no header
+  M.screen().children = [{ type: 'panel', x: 0, y: 0, w: 200, h: 32 }, { type: 'panel', x: 0, y: 100, w: '100%', h: 32 }];
+  deq(M.commBadgeHome(), []);
+  // a header row with too little room inside (h 30, pad 14: 2 px): the screen's top band, not a badge taller than the row
+  M.screen().children = [{ type: 'panel', x: 0, y: 0, w: '100%', h: 30, style: { pad: 14 } }];
+  deq(M.commBadgeHome(() => 2), []);
+  deq(M.commBadgeHome(() => 30), [0]);
+  // a header that comes from the template is not this screen's: the badge goes onto the screen, beside the template's
+  // widgets (showcase35's frame: a button 348..476 x 2..50)
+  M.st.screens.push({ file: 'screens/frame.json', data: { name: 'frame', children: [{ type: 'panel', x: 0, y: 0, w: '100%', h: 52,
+    children: [{ type: 'button', align: 'right_mid', x: -4, w: 128, h: 48 }] }] } });
+  M.screen().template = 'frame';
+  M.screen().children = [];
+  deq(M.commBadgeHome(), []);
+  const e = M.addCommBadge([], 480, 320, [{ l: 348, t: 2, r: 476, b: 50 }]);
+  deq(M.st.sel, [0], 'on the screen');
+  assert.ok(e.x <= -132 && e.y === 8, 'left of the template button: ' + e.x);
+});
+
 test('M.deleteWidget / duplicateWidget / moveWidget', () => {
   const { M } = load();
   M.newProject('T');
@@ -508,6 +556,25 @@ test('M undo / redo restore snapshots and cap the history', () => {
 
   for (let i = 0; i < 120; i++) M.addTag();
   assert.equal(M.st.undo.length, 100);
+});
+
+// A name typed into the "new screen" / rename dialog is checked there (Japanese was refused only after the dialog had
+// closed: the name and the screen were lost); a name that can be used is offered
+test('M.screenNameProblem / M.freeScreenName: what is wrong with a screen name, and a name that is free', () => {
+  const { M } = load();
+  M.newProject('T');
+  M.addScreen('screen2');
+  M.selectScreen(0);
+  assert.equal(M.screenNameProblem('tank_01-a'), '');
+  assert.equal(M.screenNameProblem('  tank  '), '', 'spaces around are dropped (as addScreen does)');
+  assert.equal(M.screenNameProblem('詳細'), 'chars');
+  assert.equal(M.screenNameProblem('Set up'), 'chars');
+  assert.equal(M.screenNameProblem('MAIN'), 'taken', 'also in other case letters');
+  assert.equal(M.screenNameProblem('main', 0), '', 'its own name (a rename that keeps it)');
+  assert.equal(M.screenNameProblem('   '), 'empty');
+  assert.equal(M.freeScreenName(), 'screen3', 'the number after the count of screens');
+  M.addScreen('screen3');
+  assert.equal(M.freeScreenName(), 'screen4');
 });
 
 test('M screens: add, remove, rename, select', () => {
@@ -790,6 +857,28 @@ test('M.driverKey names drivers like the runtime does; local driver settings are
   deq(M.withLocalDriverSetting(null, 'PLC', 'device', ''), {});
 });
 
+test('M.driverFields: the rarely changed settings of a driver are folded, so its map comes soon after the connection (round 6 L4)', () => {
+  const { M, SCHEMA } = load();
+  const keys = defs => defs.map(f => f.k);
+  // modbus_tcp: the connection, what tells it is lost and the heartbeat (safety) in view; waits, request size folded
+  const tcp = M.driverFields('modbus_tcp', {});
+  deq(keys(tcp.main), ['host', 'port', 'unit_id', 'poll_ms', 'status_tag', 'comm_alarm', 'heartbeat_tag', 'heartbeat_ms', 'write_ranges']);
+  deq(keys(tcp.more), ['timeout_ms', 'reconnect_ms', 'send_wait_ms', 'read_max', 'default_swap_words']);
+  for (const k of ['heartbeat_tag', 'heartbeat_ms']) assert.ok(!SCHEMA.driverFold.includes(k), k + ' is never folded');
+  // every field of every driver is in exactly one of the two, in the order of the schema
+  for (const [type, sch] of Object.entries(SCHEMA.drivers)) {
+    const g = M.driverFields(type, {}), all = keys(sch.fields || []);
+    deq(keys(g.main).concat(keys(g.more)).sort(), all.slice().sort(), type);
+    deq(keys(g.more), all.filter(k => keys(g.more).includes(k)), type + ': order kept');
+  }
+  // every folded key is a field of some driver (a typo would fold nothing)
+  const known = new Set(Object.values(SCHEMA.drivers).flatMap(s => keys(s.fields || [])));
+  for (const k of SCHEMA.driverFold) assert.ok(known.has(k), k);
+  // the folded settings that hold a value are named on the fold (seen without opening it)
+  deq(M.driverFields('modbus_tcp', { timeout_ms: 1000, send_wait_ms: '', read_max: 8, host: 'x' }).set, ['timeout_ms', 'read_max']);
+  deq(M.driverFields('nothing', {}), { main: [], more: [], set: [] });
+});
+
 // ---------------------------------------------------------------- project as one file
 test('project files: name helpers and where the files live', () => {
   const { U, M } = load();
@@ -924,6 +1013,35 @@ test('M selection: Ctrl+click adds and removes widgets of one parent', () => {
   M.selectSiblings();
   assert.equal(M.selection().length, 4);
   M.st.sel = []; deq(M.selection(), []);                         // the screen itself is not part of it
+});
+
+test('a click on what is inside a button (an icon, a label) takes the button first, as a group; a second click the one inside', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.screen().children = [
+    { type: 'panel', x: 0, y: 0, w: 400, h: 200, children: [
+      { type: 'button', x: 20, y: 20, w: 200, h: 50, children: [{ type: 'image', src: 'a.png' }, { type: 'label', text: 'Manual operation' }] } ] },
+    { type: 'button', x: 500, y: 20, w: 100, h: 40, text: 'Start' },
+  ];
+  M.st.sel = []; M.st.more = [];
+  deq(M.clickTarget([0, 0, 1]), [0, 0]);                       // nothing selected: the button
+  M.st.sel = [0];
+  deq(M.clickTarget([0, 0, 1]), [0, 0]);                       // its panel selected: still the button
+  M.st.sel = [0, 0];
+  deq(M.clickTarget([0, 0, 1]), [0, 0, 1]);                    // the button selected: the label in it
+  M.st.sel = [0, 0, 0];
+  deq(M.clickTarget([0, 0, 1]), [0, 0, 1]);                    // a sibling in it selected: the label
+  M.st.sel = [];
+  deq(M.clickTarget([1]), [1]);                                // a button with only its own text: itself
+  assert.ok(M.clickHolder(M.get([0, 0])) && !M.clickHolder(M.get([1])) && !M.clickHolder(M.get([0])));
+  // a group round it: the group first, then the button, then the label
+  M.screen().children[0].designer = { group: true };
+  deq(M.clickTarget([0, 0, 1]), [0]);
+  M.st.sel = [0];
+  deq(M.clickTarget([0, 0, 1]), [0, 0]);
+  // Ctrl / Shift: the button selected among others is the one meant (taken out again)
+  M.st.sel = [0, 0]; M.st.more = [];
+  deq(M.clickTarget([0, 0, 1], true), [0, 0]);
 });
 
 test('M arrange: align, distribute, same size - one undo step', () => {
@@ -1497,6 +1615,18 @@ test('M templates: a new screen on a template; its chain, its placeholders, its 
   assert.ok(M.addScreen('deep', 'home'));
   assert.deepEqual(plain(M.templateChain(M.screen()).layers.map(l => l.name)), ['frame', 'home']);
   assert.deepEqual(plain(M.templatePlaceholders(M.screen())), ['title', 'unit']);
+});
+
+test('M templates: a widget drawn from the template chain names the screen it comes from and its path there', () => {
+  const { M } = templateProject();
+  assert.ok(M.addScreen('deep', 'home'));
+  const deep = M.screen();
+  // layer 0: frame, layer 1: home
+  assert.deepEqual(plain(M.templateOrigin(deep, 0, [1, 0])), { template: 'frame', index: 0, path: [1, 0] });
+  assert.deepEqual(plain(M.templateOrigin(deep, 1, [0])), { template: 'home', index: 1, path: [0] });
+  assert.equal(M.templateOrigin(deep, 0, [5]), null, 'no such widget there');
+  assert.equal(M.templateOrigin(deep, 2, [0]), null, 'no such layer');
+  assert.equal(M.templateOrigin(M.st.screens[0].data, 0, [0]), null, 'a screen without a template');
 });
 
 test('M templates: renaming the template is followed; what is wrong is a problem', () => {
@@ -2234,6 +2364,13 @@ test('M advice: the sound off from the start (#719); a pressed widget under the 
   M.st.screens[1].data.children = [{ type: 'comm_badge' }];
   M.st.screens[0].data.template = 'tpl';
   assert.ok(!M.advice().some(p => /corner sign/.test(p.text)));
+  // ... two templates down too: the template's template draws on the screen (#969)
+  M.addScreen('mid');
+  M.st.screens[2].data.template = 'tpl';
+  M.st.screens[0].data.template = 'mid';
+  assert.ok(!M.advice().some(p => /corner sign/.test(p.text)));
+  M.st.screens[1].data.children = [];
+  assert.ok(M.advice().some(p => /corner sign/.test(p.text)), 'no comm_badge anywhere in the chain: said again');
 });
 
 test('M advice: a tag set twice in one action list is no pulse (as --check; #452 P8)', () => {
@@ -2306,6 +2443,60 @@ test('M texts: @id in the preview language, checks, renames, CSV both ways', () 
   r = M.importTextsCsv('id,ja\na,1\na,2\n');
   assert.ok(r.errors.some(e => /twice/.test(e)));
   assert.equal(Object.keys(p.texts).length, 5);                        // nothing replaced by the bad ones
+});
+
+test('M texts: where each "@id" is used, and the filter of the Texts view (id or any language)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  const p = M.st.project;
+  p.languages = ['en', 'ja'];
+  p.texts = { title: { en: 'Pump station', ja: 'ポンプ場' }, stop: { en: 'Stop', ja: '停止' }, unused: { en: 'Spare' } };
+  M.screen().children = [{ type: 'label', text: '@title' },
+    { type: 'panel', children: [{ type: 'dropdown', options: ['@stop', 'x', '@title'] }, { type: 'label', text: '@@title' }] },
+    { type: 'label', text: { tag: 'state', map: { 0: '@stop', 1: 'Run' } } }];
+  p.alarms = { items: [{ tag: 'a', message: '@stop' }] };
+  const uses = M.textUses();
+  assert.equal((uses.get('title') || []).length, 2, '"@@title" is a text that begins with @');
+  assert.equal((uses.get('stop') || []).length, 3, 'an option, a map value, an alarm message');
+  assert.equal(uses.has('unused'), false);
+  deq(plain(uses.get('title').map(u => u.loc)), [{ screen: 0, path: [0] }, { screen: 0, path: [1, 0] }]);
+  assert.ok(uses.get('stop').some(u => u.loc.view === 'logs' && u.what === 'alarms'));
+  assert.ok(uses.get('stop').some(u => u.what === 'text' && u.loc.path && u.loc.path[0] === 2));
+  // the count of the delete question is the same count
+  assert.equal(M.textUseCount('stop'), 3);
+  assert.equal(M.textUseCount('unused'), 0);
+  // the filter: the id, or the text in any language, case does not matter
+  deq(M.filterTexts(''), ['title', 'stop', 'unused']);
+  deq(M.filterTexts('PUMP'), ['title']);
+  deq(M.filterTexts('停止'), ['stop']);
+  deq(M.filterTexts('st'), ['title', 'stop']);
+  deq(M.filterTexts('nothing'), []);
+  // a screen written inside project.json ("screens": [{...}]) is counted once, as a screen (not again as the project)
+  M.st.project.screens = [M.st.screens[0].data];
+  assert.equal(M.textUseCount('title'), 2);
+  assert.ok(!M.textUses().get('title').some(u => u.loc.view), 'no "Project" entry');
+});
+
+test('M linkedText: "@id" in the table is edited as the text of the preview language, the widget keeps "@id" (one undo step)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  const p = M.st.project;
+  p.languages = ['en', 'ja', 'zh'];
+  p.texts = { auto: { en: 'Auto', ja: '自動', zh: '自动' }, only_en: { en: 'Only' } };
+  M.screen().children = [{ type: 'label', text: '@auto' }];
+  M.st.previewLang = 'ja';
+  deq(M.linkedText('@auto'), { id: 'auto', lang: 'ja', value: '自動' });
+  deq(M.linkedText('@only_en'), { id: 'only_en', lang: 'ja', value: '' });      // (no ja yet: typed text becomes the ja)
+  for (const s of ['@nope', '@@auto', 'auto', '', undefined, 5]) assert.equal(M.linkedText(s), null, String(s));
+  const undo = M.st.undo.length;
+  M.setLinkedText('auto', 'ja', 'オート');
+  assert.equal(M.screen().children[0].text, '@auto');
+  deq(p.texts.auto, { en: 'Auto', ja: 'オート', zh: '自动' });
+  assert.equal(M.st.undo.length, undo + 1);
+  M.undo();
+  assert.equal(M.st.project.texts.auto.ja, '自動');
+  M.setLinkedText('auto', 'ja', '');                                           // (empty: that language has no text)
+  deq(M.st.project.texts.auto, { en: 'Auto', zh: '自动' });
 });
 
 test('M mqtt driver: missing host, no TLS, password in the project, wildcards; tag renames follow', () => {
@@ -2459,8 +2650,7 @@ test('M presets: a ready-made button comes with what it does', () => {
   assert.equal(M.selected(), sys);                   // selected, like any widget just added
   deq(M.addWidget('btn_back', []).on_click, { action: 'back' });
   deq(M.addWidget('btn_login', []).on_click, { action: 'login' });
-  // "go to a screen": another screen of the project when there is one, never an empty name
-  assert.equal(M.addWidget('btn_goto', []).on_click.screen, 'main');
+  // "go to a screen": another screen of the project when there is one
   M.addScreen ? M.addScreen('second') : M.st.screens.push({ file: 'screens/second.json', data: M.blankScreen('second') });
   const other = M.addWidget('btn_goto', []).on_click.screen;
   assert.notEqual(other, M.screen().name);            // (not the screen the button is on)
@@ -2468,7 +2658,72 @@ test('M presets: a ready-made button comes with what it does', () => {
   // the presets leave the widget types as they are
   assert.equal(M.newWidget('button').on_click, undefined);
   // and nothing of it is a problem
-  deq(M.problems().filter(p => /on_click|button/.test(JSON.stringify(p))), []);
+  deq(M.problems().filter(p => /on_click|button|goto/.test(JSON.stringify(p))), []);
+});
+
+// (round 6, M19: with one screen the button went to the screen it is on, and nothing said so)
+test('M presets: "go to a screen" with no other screen has no screen yet, and that is a problem (as --check)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  const w = M.addWidget('btn_goto', []);
+  assert.equal(w.on_click.screen, '');
+  assert.ok(M.problems().some(p => p.text === 'goto without a screen'), JSON.stringify(M.problems()));
+});
+
+// (round 6, M19: "Next" / "Back" in English on the HMI of a Japanese project)
+test('M presets: the text of a ready-made button is in the language of the project', () => {
+  const texts = M => ['btn_goto', 'btn_back', 'btn_system', 'btn_login'].map(id => M.addWidget(id, []).text);
+  // a project without languages: the designer's language, when the project's font can show it
+  let { M } = load();
+  M.newProject('T', 800, 480);
+  M.uiLang = () => 'ja';
+  deq(texts(M), ['Next', 'Back', 'System', 'Login']);            // (no font: the built-in one has Latin letters only)
+  M.st.project.font = { file: 'fonts/NotoSansJP.otf', size: 16 };
+  deq(texts(M), ['次へ', '戻る', 'システム', 'ログイン']);
+  M.uiLang = () => 'ja-JP';
+  deq(texts(M), ['次へ', '戻る', 'システム', 'ログイン']);
+  M.uiLang = () => 'en';
+  deq(texts(M), ['Next', 'Back', 'System', 'Login']);
+  // a project with languages: its start language, whatever the designer's language is
+  ({ M } = load());
+  M.newProject('T', 800, 480);
+  M.uiLang = () => 'en';
+  M.st.project.font = { file: 'fonts/NotoSansJP.otf', size: 16 };
+  M.st.project.languages = ['ja', 'en'];
+  deq(texts(M), ['次へ', '戻る', 'システム', 'ログイン']);
+  M.st.project.language = 'de';
+  M.st.project.languages = ['en', 'de'];
+  deq(texts(M), ['Weiter', 'Zurück', 'System', 'Anmelden']);
+  M.st.project.language = 'ja-JP';                             // (a code with a region: its language)
+  M.st.project.languages = ['ja-JP', 'en'];
+  deq(texts(M), ['次へ', '戻る', 'システム', 'ログイン']);
+  M.st.project.language = 'fr';                                 // (a language without words here: English)
+  M.st.project.languages = ['fr'];
+  deq(texts(M), ['Next', 'Back', 'System', 'Login']);
+  assert.equal(M.problems().filter(p => /font/.test(p.text)).length, 0);
+});
+
+test('M presets: "Numeric input" places a numeric display one can type into, and the palette finds it', () => {
+  const { M, SCHEMA } = load();
+  M.newProject('T', 800, 480);
+  const w = M.addWidget('numeric_input', []);
+  assert.equal(w.type, 'numeric_display');
+  assert.equal(w.input, true);
+  assert.equal(w.h, 48);                                                     // (a finger's height: --usability asks 48)
+  assert.equal(SCHEMA.presets.numeric_input.after, 'numeric_display');      // (beside the numeric display in the palette)
+  // the search words of the palette, in English and in Japanese
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  vm.runInContext(fs.readFileSync(path.join(JS_DIR, 'i18n.js'), 'utf8'), ctx, { filename: 'i18n.js' });
+  vm.runInContext(fs.readFileSync(path.join(JS_DIR, 'i18n_ja.js'), 'utf8'), ctx, { filename: 'i18n_ja.js' });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  const find = SCHEMA.paletteFind('numeric_input', s => I18N.t(s));
+  for (const q of ['numeric input', 'setpoint', '数値入力', '入力', '設定値']) assert.ok(find.includes(q), q + ' in ' + find);
+  // a widget type is found by its name and its label, as before; the search words are no translation of other texts
+  assert.equal(I18N.t('setpoint'), 'setpoint');
+  assert.equal(I18N.t('entry'), 'entry');
+  assert.ok(SCHEMA.paletteFind('numeric_display', s => I18N.t(s)).includes('数値表示'));
+  deq(M.problems().filter(p => /numeric/.test(JSON.stringify(p))), []);
 });
 
 test('problems: letters the built-in font does not have, in a project without a font', () => {
@@ -2832,6 +3087,26 @@ test('problems: what --check finds in alarms and schedules, the designer finds t
   assert.ok(texts.includes('schedule "s": set without a tag'));
   assert.ok(texts.includes('schedule "s": goto without a screen'));
   assert.ok(!texts.some(t => /undefined/.test(t)));
+});
+
+test('problems: set / toggle / inc / dec without a tag in a widget\'s event or the scanner\'s on_scan - as --check ("+ action" adds a set with an empty tag)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.tags = [{ name: 'b', type: 'bool' }];
+  M.st.project.scanner = { on_scan: [{ action: 'inc' }] };
+  M.screen().children = [{ type: 'button', on_click: [{ action: 'set', tag: '', value: true }, { action: 'Toggle' }, { action: 'set', tag: 'b', value: true }],
+    on_release: { action: 'dec', tag: '' } }];
+  const found = M.problems().filter(p => /no tag$/.test(p.text));
+  deq(found.map(p => p.text).sort(), ['on_click (set): no tag', 'on_click (toggle): no tag', 'on_release (dec): no tag', 'scanner: on_scan (inc): no tag']);
+  const at = found.find(p => p.text === 'on_click (set): no tag');
+  deq([at.screen, at.path], [0, [0]]);
+  // in Japanese
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  assert.equal(I18N.t('on_click (set): no tag'), 'on_click (set): 書き込むタグが選ばれていません');
+  assert.equal(I18N.t('scanner: on_scan (inc): no tag'), 'スキャナー: on_scan (inc): 書き込むタグが選ばれていません');
 });
 
 // ---------------------------------------------------------------- tags from a PLC file (plc_import.js)
@@ -4648,6 +4923,26 @@ test('points: add, remove (not below 2 / 3), the box takes the points in, one un
   assert.equal(M.hasPoints({ type: 'shape', shape: 'rect' }), false);
 });
 
+test('M.resizeDirs: a child of a flex panel gets the right / bottom handles only (they write w / h, the layout places it)', () => {
+  const { M } = load();
+  const dirs = (w, p) => plain(M.resizeDirs(w, p));
+  const all = ['se', 'e', 's', 'ne', 'n', 'nw', 'w', 'sw'], rb = ['se', 'e', 's'];
+  deq(dirs({ type: 'button' }, null), all);
+  deq(dirs({ type: 'button', align: 'top_left' }, { type: 'panel' }), all);
+  deq(dirs({ type: 'button', align: 'center' }, null), rb);
+  assert.equal(M.resizeDirs({ type: 'button', designer: { locked: true } }, null), null);
+  // in a flex panel: not the left / top ones (they would write x / y, which the layout does not read), even with an align
+  deq(dirs({ type: 'button' }, { type: 'panel', flex: 'row' }), rb);
+  deq(dirs({ type: 'button', align: 'center' }, { type: 'panel', flex: 'column_wrap' }), rb);
+  assert.equal(M.resizeDirs({ type: 'button', designer: { locked: true } }, { type: 'panel', flex: 'row' }), null);
+  // flex_grow sets the size along the row / the column: that side's handle (and the corner) would do nothing
+  deq(dirs({ type: 'button', flex_grow: 1 }, { type: 'panel', flex: 'row' }), ['s']);
+  deq(dirs({ type: 'button', flex_grow: 1 }, { type: 'panel', flex: 'row_reverse' }), ['s']);
+  deq(dirs({ type: 'button', flex_grow: 2 }, { type: 'panel', flex: 'column' }), ['e']);
+  // a keyboard in a flex panel is not in its flow (#962): resized as anywhere
+  deq(dirs({ type: 'keyboard' }, { type: 'panel', flex: 'row' }), all);
+});
+
 test('M.paste: a widget with no h is kept inside the room by the size it was drawn at', () => {
   const { M } = load();
   M.newProject('T');
@@ -4841,4 +5136,330 @@ test('M groups: only a group the operation took from, and only as "Group into a 
   M.st.sel = [1]; M.st.more = [];
   M.orderSelection('front');
   assert.ok(M.flag(M.get([0]), 'group'), 'front: the group of one stays');
+});
+
+test('M.writeRangesFromMap: the problem "no write_ranges" of a Modbus driver offers the ranges its map writes, one click (round 6 L1)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.tags = [{ name: 'a', type: 'int' }, { name: 'b', type: 'int' }, { name: 'f', type: 'float' }];
+  M.st.project.drivers = [{ type: 'modbus_tcp', name: 'plc', host: 'h', map: [
+    { tag: 'a', area: 'holding', addr: 100 }, { tag: 'b', addr: 101 },              // (no area: holding) - next to each other: one range
+    { tag: 'f', area: 'HR', addr: 102, dtype: 'float' },                              // two registers: 102-103
+    { tag: 'a', area: 'holding', addr: 200, access: 'ro' },                          // read only: not written
+    { tag: 'a', area: 'input', addr: 5 }, { tag: 'b', area: 'discrete', addr: 6 },  // inputs: never written
+    { tag: 'b', area: 'coil', addr: 3 }, { tag: 'b', area: 'coil', addr: 1, access: 'wo' }, { tag: 'a', area: 'holding', addr: 300 }] }];
+  deq(M.writeRangesFromMap(M.st.project.drivers[0]), ['holding:100-103', 'holding:300', 'coil:1', 'coil:3']);
+  const pr = M.problems().find(p => p.text.startsWith('plc: no write_ranges'));
+  assert.ok(pr && pr.writeRangesFrom === 0, JSON.stringify(pr));
+  M.fillWriteRanges(0);
+  deq(M.st.project.drivers[0].write_ranges, ['holding:100-103', 'holding:300', 'coil:1', 'coil:3']);
+  assert.ok(!M.problems().some(p => p.text.startsWith('plc: no write_ranges')));
+  M.undo();                                                                           // one undo step
+  assert.equal(M.st.project.drivers[0].write_ranges, undefined);
+  // other drivers write their ranges in their own words: no offer there (only the problem)
+  M.st.project.drivers = [{ type: 'slmp', name: 'plc', host: 'h', map: [{ tag: 'a', addr: 'D100' }] }];
+  const s = M.problems().find(p => p.text.startsWith('plc: no write_ranges'));
+  assert.ok(s && s.writeRangesFrom === undefined, JSON.stringify(s));
+});
+
+test('M.flexIgnores: the children a flex layout would place by order although they have a place of their own (round 6 L8)', () => {
+  const { M } = load();
+  const p = { type: 'panel', children: [{ type: 'led', x: -32, align: 'right_mid' }, { type: 'label', align: 'center' }, { type: 'label' }, { type: 'label', y: 4 }] };
+  assert.equal(M.flexIgnores(p), 3);
+  assert.equal(M.flexIgnores({ type: 'panel', children: [{ type: 'label' }] }), 0);
+  assert.equal(M.flexIgnores({ type: 'panel', children: [{ type: 'keyboard', align: 'bottom_mid' }] }), 0);   // floating: not in the flow
+  assert.equal(M.flexIgnores({ type: 'panel' }), 0);
+  assert.equal(M.flexIgnores(null), 0);
+});
+
+test('"+" beside a tag of a driver map row makes the tag of the type the row says, not of its widget uses (round 6 M7)', () => {
+  const { M } = load();
+  M.newProject('T');
+  // a widget that shows the tag as a number asks for an int: the row wins
+  M.st.screens[0].data.children = [{ type: 'numeric_display', bind: 'c1' }, { type: 'switch', bind: 'f1' }];
+  const t = (drv, row) => M.newTagType(row.tag, { driver: drv, row });
+  deq(t('modbus_tcp', { tag: 'c1', area: 'coil', addr: 0 }), 'bool', 'a coil');
+  deq(t('modbus_rtu', { tag: 'd1', area: 'DI', addr: 0 }), 'bool', 'a discrete input (alias, any case)');
+  deq(t('modbus_tcp', { tag: 'f1', area: 'holding', addr: 0, dtype: 'float' }), 'float', 'a float holding register');
+  deq(t('modbus_tcp', { tag: 'h1', addr: 0 }), 'int', 'a holding register');
+  deq(t('modbus_tcp', { tag: 'h2', addr: 0, scale: 0.1 }), 'float', 'a scale with a fraction');
+  deq(t('slmp', { tag: 's1', addr: 'M0' }), 'bool', 'SLMP bit device');
+  deq(t('slmp', { tag: 's2', addr: 'D10.3' }), 'bool', 'SLMP bit of a word');
+  deq(t('slmp', { tag: 's3', addr: 'D100', dtype: 'string', length: 8 }), 'string', 'SLMP string');
+  deq(t('slmp', { tag: 's4', addr: 'D100', dtype: 'int32' }), 'int', 'SLMP int32');
+  deq(t('fins', { tag: 'f2', addr: 'W0.00' }), 'bool', 'FINS bit');
+  deq(t('fins', { tag: 'f3', addr: 'D100', dtype: 'bcd16' }), 'int', 'FINS bcd');
+  deq(t('s7', { tag: 'p1', addr: 'DB1.DBX0.0' }), 'bool', 'S7 bit');
+  deq(t('s7', { tag: 'p2', addr: 'DB1.DBD6', dtype: 'float' }), 'float', 'S7 float');
+  deq(t('enip', { tag: 'e1', addr: 'Line.Speed', dtype: 'REAL' }), 'float', 'EtherNet/IP REAL');
+  deq(t('enip', { tag: 'e2', addr: 'Run', dtype: 'bool' }), 'bool', 'EtherNet/IP BOOL');
+  deq(t('enip', { tag: 'e3', addr: 'Name', dtype: 'string' }), 'string', 'EtherNet/IP STRING');
+  deq(t('opcua_client', { tag: 'o1', node: 'ns=2;s=Temp' }), 'int', 'OPC UA: known from the server only');
+  // a row that says nothing of the type: what the uses ask for (a text display, a switch)
+  M.st.screens[0].data.children.push({ type: 'text_display', bind: 'o2' }, { type: 'switch', bind: 'h3' }, { type: 'led', bind: 'm1' });
+  deq(t('opcua_client', { tag: 'o2', node: 'ns=2;s=Name' }), 'string', 'OPC UA node shown as a text');
+  deq(t('modbus_tcp', { tag: 'h3', addr: 5 }), 'bool', 'a holding register with no dtype, bound to a switch');
+  deq(t('mqtt', { tag: 'm1', topic: 'x' }), 'bool', 'an MQTT row');
+  deq(t('slmp', { tag: 'h3', addr: 'D5', dtype: 'int16' }), 'int', 'a dtype says int: the row wins');
+  // without a row: what the widget uses ask for (as the problems list)
+  deq(M.newTagType('f1'), 'bool', 'no row: the switch asks for a bool');
+  deq(M.newTagType('nothing'), 'int');
+});
+
+test('problems: a misspelled tag offers the close tag first ("use"), at that place only, one undo step', () => {
+  // (round 6, H4: "Level_sp" in a data_log group offered only "Add tag", a second tag that never changes)
+  const { M } = load();
+  M.st.project = { tags: [{ name: 'level_sp', type: 'float' }, { name: 'motor_speed', type: 'int' }], screens: ['screens/a.json'],
+    data_log: { groups: [{ name: 'g', tags: ['Level_sp', 'level_sp'] }] } };
+  M.st.screens = [{ file: 'screens/a.json', data: { name: 'a', children: [
+    { type: 'label', bind: 'motor_sped' }, { type: 'label', bind: 'Level_sp' }, { type: 'label', bind: 'xyz' }, { type: 'label', bind: 'abc' } ] } }];
+  M.st.undo = []; M.st.redo = [];
+  // (problems() runs after every edit: it does not look for the close tag - the dialog does, review of #974)
+  const closeTag = M.closeTag;
+  M.closeTag = () => { throw new Error('problems() called closeTag'); };
+  const unknown = M.problems().filter(p => /^unknown tag/.test(p.text));
+  M.closeTag = closeTag;
+  const use = Object.fromEntries(unknown.map(p => [p.text, p.useTag ? M.closeTag(p.useTag.from) || null : null]));
+  deq(use, { 'unknown tag "motor_sped" (bind)': 'motor_speed', 'unknown tag "Level_sp" (bind)': 'level_sp',
+    'unknown tag "xyz" (bind)': null, 'unknown tag "abc" (bind)': null, 'unknown tag "Level_sp" (data_log)': 'level_sp' });
+  // "Add tag" stays as the second choice
+  assert.ok(unknown.find(p => p.text === 'unknown tag "motor_sped" (bind)').addTag);
+  // using it changes that place only, in one undo step
+  const pr = unknown.find(p => p.text === 'unknown tag "Level_sp" (data_log)');
+  assert.equal(M.useTagAt(Object.assign({ to: 'level_sp' }, pr.useTag)), true);
+  deq(M.st.project.data_log.groups[0].tags, ['level_sp', 'level_sp']);
+  assert.equal(M.st.screens[0].data.children[1].bind, 'Level_sp', 'the other place is not changed');
+  assert.equal(M.st.undo.length, 1);
+  M.undo();
+  deq(M.st.project.data_log.groups[0].tags, ['Level_sp', 'level_sp']);
+  // a stale offer (the place changed since) changes nothing
+  M.st.project.data_log.groups[0].tags[0] = 'other';
+  assert.equal(M.useTagAt(Object.assign({ to: 'level_sp' }, pr.useTag)), false);
+  deq(M.st.project.data_log.groups[0].tags, ['other', 'level_sp']);
+  // a name that differs in its numbers is another machine, not a typo; a case-only match still wins
+  M.st.project.tags = [{ name: 'pump2_run' }, { name: 'temp' }, { name: 'Pump1_Run' }, { name: 'tank_12' }];
+  assert.equal(M.closeTag('pump1_run'), 'Pump1_Run');
+  assert.equal(M.closeTag('pump3_run'), '');
+  assert.equal(M.closeTag('temp1'), '');
+  assert.equal(M.closeTag('tank_1'), '');
+  assert.equal(M.closeTag('tnak_12'), 'tank_12');
+});
+test('M palette: every pressable widget comes large enough to press (usability "small" at the default dpi)', () => {
+  const { M, SCHEMA } = load();
+  M.newProject('T', 800, 480);
+  const dpi = SCHEMA.values.display.dpi.d, u = SCHEMA.values.usability;
+  const px = mm => Math.round(mm * dpi / 25.4);
+  const touch = px(u.touch_mm.d), touchText = px(u.touch_text_mm.d);
+  assert.deepEqual([touch, touchText], [48, 80]);
+  // as pressable() of src/usability.cpp: these kinds, an input display, an adjustable arc, a widget with an event
+  const kinds = ['button', 'switch', 'checkbox', 'slider', 'dropdown', 'roller', 'textarea', 'datetime_input'];
+  const shortSide = ['switch', 'checkbox', 'slider', 'arc', 'roller'];     // (only their short side counts)
+  const words = ['dropdown', 'textarea', 'datetime_input', 'numeric_display', 'text_display', 'password_display'];
+  // drawn by what they hold, never small: a roller and a date input by their rows
+  const content = { roller: ['h'], datetime_input: ['w', 'h'] };
+  // known exceptions, left as they come: a slider 48 px high is a fat pill on the device (its track takes the whole
+  // height; the check counting its knob / click area is for the runtime), a tall checkbox is drawn with its box and
+  // text at its top on the device
+  const known = ['slider', 'checkbox'];
+  const pressable = w => kinds.includes(w.type) || (w.type === 'arc' && w.adjustable === true) ||
+    (['numeric_display', 'text_display'].includes(w.type) && w.input === true) || (w.type === 'password_display' && w.input !== false) ||
+    SCHEMA.events.some(e => w[e]) || w.clickable === true;
+  let n = 0;
+  for (const id of Object.keys(SCHEMA.types).concat(Object.keys(SCHEMA.presets))) {
+    const w = M.newWidget(id);
+    if (!pressable(w) || known.includes(w.type)) continue;
+    n++;
+    const free = content[w.type] || [];
+    for (const k of ['w', 'h']) if (!free.includes(k)) assert.equal(typeof w[k], 'number', id + ': ' + k + ' in px (content-sized was too small)');
+    const has = k => typeof w[k] === 'number';
+    if (shortSide.includes(w.type)) {
+      for (const k of ['w', 'h']) if (has(k)) assert.ok(w[k] >= touch, id + ': ' + k + ' ' + w[k] + ' < ' + touch);
+    } else {
+      if (has('h')) assert.ok(w.h >= touch, id + ': h ' + w.h + ' < ' + touch);
+      const need = words.includes(w.type) || (typeof w.text === 'string' && w.text) ? touchText : touch;
+      if (has('w')) assert.ok(w.w >= need, id + ': w ' + w.w + ' < ' + need);
+    }
+  }
+  assert.ok(n >= 10, 'pressable palette entries: ' + n);
+});
+test('M.paste: a widget copied out of a flex panel (no x / y) goes where it was drawn, not to 0, 0', () => {
+  const { M } = load();
+  M.newProject('T');
+  M.st.sel = [];
+  M.mutate(() => { M.screen().children = [{ type: 'label', x: 0, y: 0, w: 800, h: 40, text: 'header' }]; });
+  // drawn at 220, 130 by its flex panel; 120 x 40
+  const b = { type: 'button', text: 'Start' };
+  M.paste([b], { w: 800, h: 480 }, [{ w: 120, h: 40, x: 220, y: 130 }]);
+  const w = M.screen().children[1];
+  deq([w.x, w.y], [220, 130]);
+  // near the edge of a smaller room: moved in, whole
+  M.paste([b], { w: 300, h: 150 }, [{ w: 120, h: 40, x: 220, y: 130 }]);
+  const v = M.screen().children[2];
+  deq([v.x, v.y], [180, 110]);
+  // pasted again at the same spot: moved off the first, as any paste
+  M.paste([b], { w: 800, h: 480 }, [{ w: 120, h: 40, x: 220, y: 130 }]);
+  deq([M.screen().children[3].x, M.screen().children[3].y], [230, 140]);
+  // into a flex panel: still no x / y (the layout places it)
+  M.mutate(() => { M.screen().children.push({ type: 'panel', x: 0, y: 200, w: 400, h: 200, flex: 'row', children: [] }); });
+  M.paste([b], { w: 400, h: 200 }, [{ w: 120, h: 40, x: 220, y: 130 }], null, [4]);
+  const f = M.get([4, 0]);
+  assert.equal(f.x, undefined); assert.equal(f.y, undefined);
+  // a widget that has its x / y: they are kept (the drawn position is not used)
+  M.paste([{ type: 'button', x: 30, y: 300, w: 50, h: 20 }], { w: 800, h: 480 }, [{ w: 50, h: 20, x: 500, y: 10 }], null, []);
+  const k = M.screen().children[5];
+  deq([k.x, k.y], [30, 300]);
+});
+
+test('M.paste: a widget of a panel that does not lay out, with no y, keeps y 0 (no drawn position is recorded for it)', () => {
+  const { M } = load();
+  M.newProject('T');
+  M.mutate(() => { M.screen().children = [
+    { type: 'panel', x: 100, y: 200, w: 300, h: 150, children: [{ type: 'button', x: 20, w: 80, h: 30 }] },
+    { type: 'panel', x: 0, y: 0, w: 400, h: 100, flex: 'row', children: [{ type: 'button', w: 80, h: 30 }] }] });
+  assert.equal(M.layoutPlaced([0, 0]), false, 'not placed by a layout');
+  assert.equal(M.layoutPlaced([1, 0]), true, 'placed by the flex panel');
+  assert.equal(M.layoutPlaced([1]), false);
+  // copied as App.copy does: a size, and no x / y (its panel does not lay out); pasted into the same panel
+  M.st.sel = [0, 0]; M.st.more = [];
+  const clip = M.copySelection();
+  M.paste(clip, { w: 300, h: 150 }, [{ w: 80, h: 30 }], null, [0]);
+  const w = M.get([0, 1]);
+  deq([w.x, w.y], [30, 10]);                      // +10 off the first, as before (not y 200 pushed to the bottom)
+  // a widget with no x / y and no drawn position: as it is
+  assert.equal(M.withDrawnPos({ type: 'button', y: 40 }, { w: 80, h: 30 }).x, undefined);
+});
+test('M advice: a flex child that does not fit in its panel (round 6 M12) - designer only', () => {
+  const { M } = load();
+  M.newProject('T', 480, 320);
+  // 200 px wide, pad 14 + 14, gaps 10: 172 px for three 80 px buttons (260) - the 3rd is cut
+  M.screen().children = [{ type: 'panel', x: 10, y: 10, w: 200, h: 80, flex: 'row', scrollable: false, children: [
+    { type: 'button', w: 80, h: 40 }, { type: 'button', w: 80, h: 40 }, { type: 'button', w: 80, h: 40 }] }];
+  const fit = () => M.advice().filter(p => /do not fit in the panel/.test(p.text));
+  let adv = fit();
+  deq(adv.map(p => p.path), [[0]]);
+  assert.match(adv[0].text, /^"flex": "row": the children need 260 px, the panel has 172 inside/);
+  // the text has Japanese
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  assert.notEqual(I18N.t(adv[0].text), adv[0].text);
+  // a panel that scrolls on purpose, a wrapping row, a panel wide enough, a column high enough: no advice
+  const p = M.screen().children[0];
+  p.scrollable = true; assert.equal(fit().length, 0);
+  delete p.scrollable; assert.equal(fit().length, 1);          // (the default: it scrolls, a person may not see it)
+  assert.match(fit()[0].text, /the panel scrolls/);
+  p.overflow = 20; assert.match(fit()[0].text, /cut off and cannot be reached/);   // ("overflow": it never scrolls)
+  p.overflow = 100; assert.equal(fit().length, 0);                                 // (88 px over: shown)
+  delete p.overflow;
+  p.flex = 'row_wrap'; assert.equal(fit().length, 0);
+  p.flex = 'row'; p.flex_main = 'space_between'; assert.equal(fit().length, 0);   // (LVGL narrows the gaps: lv_flex.c)
+  p.flex_main = 'center'; assert.equal(fit().length, 1);
+  delete p.flex_main;
+  p.flex = 'row'; p.w = 300; assert.equal(fit().length, 0);
+  p.flex = 'column'; p.w = 200; assert.equal(fit().length, 1);  // 3 x 40 + 2 x 10 = 140 in 80 - 28
+  p.h = 200; assert.equal(fit().length, 0);
+  // a child of no fixed size, grown or hidden is not counted
+  p.flex = 'row'; p.h = 80;
+  p.children[2].hidden = true; assert.equal(fit().length, 0);
+  delete p.children[2].hidden; p.w = 220; assert.equal(fit().length, 1);   // 260 in 192
+  p.children[2].w = '50%'; assert.equal(fit().length, 0);                     // 80 + 80 + 2 gaps in 192
+  p.children[2].w = 80; p.children[2].flex_grow = 1; assert.equal(fit().length, 0);
+});
+test('keyboard band: on top of the keys, outside h - clamped into the display as the runtime does (src/ui_input.cpp)', () => {
+  const { M } = load();
+  // lcd35: keys 212 high at the bottom of 320 - the band (64) above them, 276 px in all
+  deq(M.keyboardBand(108, 212, 320, 'bottom_mid'), { keysTop: 108, keysH: 212, bandY: 44, bandH: 64 });
+  // keys and band do not fit: the keys give up height (they keep their bottom edge), the band never
+  deq(M.keyboardBand(20, 300, 320, 'bottom_mid'), { keysTop: 64, keysH: 256, bandY: 0, bandH: 64 });
+  // a top keyboard: no room above, the band below the keys
+  deq(M.keyboardBand(0, 150, 320, 'top_mid'), { keysTop: 0, keysH: 150, bandY: 150, bandH: 64 });
+  // keys placed below the end of the display come in (#962), the band on top of them
+  deq(M.keyboardBand(250, 100, 320, undefined), { keysTop: 220, keysH: 100, bandY: 156, bandH: 64 });
+});
+test('M.flexPlace: a child of a flex panel is placed by the layout, the n-th of its children (round 6 L6)', () => {
+  const { M } = load();
+  M.newProject('T');
+  M.screen().children = [{ type: 'panel', flex: 'row', children: [{ type: 'label' }, { type: 'led' }, { type: 'button' }] },
+    { type: 'panel', children: [{ type: 'label', x: 4, y: 5 }] }];
+  deq(M.flexPlace([0, 2]), { n: 3, of: 3 });
+  deq(M.flexPlace([0, 0]), { n: 1, of: 3 });
+  assert.equal(M.flexPlace([1, 0]), null);                      // a plain panel: x / y place it
+  assert.equal(M.flexPlace([0]), null);                         // the screen is no flex
+  assert.equal(M.flexPlace([]), null);
+  assert.equal(M.flexPlace(null), null);
+  // a keyboard floats over a flex panel (the runtime): not placed by flex, and not counted in the flow
+  M.screen().children[0].children.splice(1, 0, { type: 'keyboard', align: 'bottom_mid' });
+  assert.equal(M.flexPlace([0, 1]), null);
+  deq(M.flexPlace([0, 3]), { n: 3, of: 3 });
+});
+test('M advice: a keyboard on a screen with no field to type into (round 6 L7)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  const said = () => M.advice().filter(p => /a keyboard on a screen with no field to type into/.test(p.text));
+  M.screen().children = [{ type: 'trend' }, { type: 'numeric_display' }, { type: 'text_display', input: false }, { type: 'keyboard' }];
+  assert.equal(said().length, 1, 'a display without "input": no field');
+  deq([said()[0].screen, said()[0].path], [0, [3]]);
+  assert.ok(!M.problems().some(p => /a keyboard on a screen/.test(p.text)), 'advice only');
+  // a field: a textarea, a data display with "input": true, a password field (input by default), any case of the type
+  for (const f of [{ type: 'textarea' }, { type: 'numeric_display', input: true }, { type: 'Text_Display', input: true }, { type: 'password_display' }]) {
+    M.screen().children = [{ type: 'panel', children: [f] }, { type: 'keyboard' }];
+    assert.equal(said().length, 0, JSON.stringify(f));
+  }
+  // "input" as the runtime's jbool reads it: 1 / "TRUE" are true, 0 / "false" / "yes" are false
+  for (const f of [{ type: 'numeric_display', input: 1 }, { type: 'text_display', input: 'TRUE' }, { type: 'password_display', input: null }]) {
+    M.screen().children = [f, { type: 'keyboard' }];
+    assert.equal(said().length, 0, JSON.stringify(f));
+  }
+  for (const f of [{ type: 'password_display', input: false }, { type: 'password_display', input: 0 }, { type: 'password_display', input: 'false' }, { type: 'numeric_display', input: 'yes' }]) {
+    M.screen().children = [f, { type: 'keyboard' }];
+    assert.equal(said().length, 1, JSON.stringify(f));
+  }
+  // the field in the screen's template (built into the same screen) / the keyboard in the template, the field in the screen
+  M.screen().children = [{ type: 'keyboard' }];
+  M.screen().template = 'frame';
+  M.st.screens.push({ data: { name: 'frame', children: [{ type: 'textarea' }] } });
+  assert.equal(said().length, 0, 'the field in the template');
+  M.st.screens[1].data.children = [{ type: 'keyboard' }];
+  M.screen().children = [{ type: 'textarea' }];
+  assert.equal(said().length, 0, 'a template whose keyboard serves the fields of the screens on it');
+  M.st.screens[1].data.children = [];
+  M.screen().children = [{ type: 'keyboard' }];
+  assert.equal(said().length, 1, 'no field in the screen nor its template');
+  const ctx = vm.createContext({ console, localStorage: { getItem: () => null, setItem() {} }, navigator: { language: 'ja' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.set('ja');
+  assert.match(I18N.t(said()[0].text), /キーボード/);
+  // the shipped projects: no keyboard without a field
+  const root = path.join(__dirname, '..', '..', '..', 'projects');
+  for (const name of fs.readdirSync(root)) {
+    const dir = path.join(root, name), pj = path.join(dir, 'project.json');
+    if (!fs.existsSync(pj)) continue;
+    const { M: P, U } = load();
+    const text = fs.readFileSync(pj, 'utf8'), project = U.parseLooseJson(text);
+    const screens = (project.screens || []).map(s => typeof s === 'string' ? { file: s, text: fs.readFileSync(path.join(dir, s), 'utf8') } : { inline: true });
+    P.loadFromHost({ path: pj, dir, project: text, screens });
+    deq(P.advice().filter(p => /a keyboard on a screen with no field/.test(p.text)).map(p => P.st.screens[p.screen].data.name), [], name);
+  }
+});
+test('problems: a float tag on a Modbus register read as a 16-bit integer is advice, like --check (round 6 H3)', () => {
+  const { M } = load();
+  M.newProject('T');
+  M.st.project.tags = [{ name: 'level', type: 'float' }, { name: 'sp', type: 'float' }, { name: 'real', type: 'float' }, { name: 'tenths', type: 'float' }, { name: 'plain' }, { name: 'count', type: 'int' }];
+  M.st.project.drivers = [{ type: 'modbus_tcp', host: 'h', write_ranges: ['holding:0-99'], map: [
+    { tag: 'level', addr: 0 }, { tag: 'sp', addr: 2, dtype: 'int16' }, { tag: 'real', addr: 4, dtype: 'float' }, { tag: 'tenths', addr: 6, scale: 0.1 },
+    { tag: 'plain', addr: 7 }, { tag: 'count', addr: 8 }, { tag: 'level', area: 'DI', addr: 1 }, { tag: 'sp', area: 'Coil', addr: 2 }, { tag: 'level', addr: 9, dtype: 16 }] }];
+  assert.ok(!M.problems().some(p => /is float, the register/.test(p.text)));
+  const said = M.advice().filter(p => /is float, the register is read as a 16-bit integer/.test(p.text));
+  deq(said.map(p => p.row), [0, 1, 8]);   // (DI / Coil are bits; a dtype that is not a text is uint16, as the driver reads it)
+  assert.ok(said.every(p => p.advice), 'advice, not a problem: the register may hold a whole number on purpose');
+  assert.match(said[0].text, /map row 1: tag "level" is float, the register is read as a 16-bit integer \(no "dtype": uint16\)/);
+  assert.match(said[1].text, /\("dtype": int16\)/);
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  assert.match(I18N.t(said[0].text), /16 ビットの整数/);
+  assert.equal(I18N.t('uint16 (default)'), 'uint16（既定）');
 });
