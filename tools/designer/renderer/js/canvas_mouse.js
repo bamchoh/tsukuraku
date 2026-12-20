@@ -5,6 +5,26 @@
 Object.assign(Canvas, {
   // ---- mouse -------------------------------------------------------------
   widgetAt(target) { const el = target.closest ? target.closest('.lv') : null; return el ? U.pathArr(el.dataset.path) : null; },
+  // a widget drawn from the screen's template under the mouse, where no widget of the screen is: where it really is
+  // (M.templateOrigin), or null. (Those are not hit by the mouse - pointer-events: none -, so found by their boxes:
+  // the last one in the page that holds the point is the one on top, the innermost.)
+  templateAt(e) {
+    const own = this.widgetAt(e.target);
+    if (!own || own.length) return null;
+    let hit = null;
+    for (const el of this.root.querySelectorAll('.lv-template[data-tpath], .lv-template [data-tpath]')) {
+      const r = el.getBoundingClientRect();
+      if (r.width && r.height && e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom) hit = el;
+    }
+    const top = hit && hit.closest('.lv-template');
+    return top ? M.templateOrigin(M.screen(), Number(top.dataset.tlayer), U.pathArr(hit.dataset.tpath)) : null;
+  },
+  // open the template screen with that widget selected (it is edited there, not on the screen that uses it)
+  openTemplate(o) { const t = document.getElementById('toast'); if (t) t.hidden = true; Panels.showView('screen'); M.selectScreen(o.index); App.select(o.path); },
+  templateMenuItems(e) {
+    const o = this.templateAt(e);
+    return o ? [{ label: I18N.f('Open the template "{0}"', o.template), key: I18N.t('double-click'), onclick: () => this.openTemplate(o) }] : [];
+  },
   // ---- drawing a line / polygon by clicks (#694) ------------------------------
   // The palette's "Line" / "Polygon": each click on the canvas puts a point; a double click or Enter ends it, Esc drops
   // it; a polygon also ends on a click on its first point. Fewer points than it needs (a line 2, a polygon 3): nothing.
@@ -133,8 +153,10 @@ Object.assign(Canvas, {
       const path = U.pathArr(e.target.parentElement.dataset.hpath), w = M.get(path);
       const el = this.root.querySelector('[data-path="' + e.target.parentElement.dataset.hpath + '"]');
       if (!el || !w) return;
-      this.drag = { mode: 'resize', dir: e.target.dataset.dir || 'se', path, w, sx: e.clientX, sy: e.clientY, w0: el.offsetWidth, h0: el.offsetHeight,
-                    x0: U.num(w.x, 0), y0: U.num(w.y, 0), pushed: false, snap: this.snapInfo([path]) };
+      // (in a flex panel the layout places it: x / y are not read, and not written - the size is measured from 0)
+      const parent = M.parent(path), flex = !!(parent && parent.flex) && w.type !== 'keyboard';
+      this.drag = { mode: 'resize', dir: e.target.dataset.dir || 'se', path, w, flex, sx: e.clientX, sy: e.clientY, w0: el.offsetWidth, h0: el.offsetHeight,
+                    x0: flex ? 0 : U.num(w.x, 0), y0: flex ? 0 : U.num(w.y, 0), pushed: false, snap: this.snapInfo([path]) };
       e.preventDefault(); e.stopPropagation(); return;
     }
     // a point of the selected line / polygon: drag it; Ctrl + click takes it out (#622)
@@ -148,6 +170,11 @@ Object.assign(Canvas, {
       this.drag = { mode: 'vertex', path, w, i, p0: h.points[n].slice(), o: this.pointsOrigin(h.el), sx: e.clientX, sy: e.clientY, pushed: false, moved: false };
       return;
     }
+    // a widget of the template (drawn, not selected here): say whose it is; a double-click opens the template there
+    { const o = this.templateAt(e);
+      if (o && e.detail >= 2 && !(e.ctrlKey || e.shiftKey || e.metaKey || e.altKey)) { e.preventDefault(); e.stopPropagation(); this.openTemplate(o); return; }
+      // (said on the mouse up of a click, not on the press: a band dragged from there said it too - onUp)
+      this.tplPress = o ? { o, x: e.clientX, y: e.clientY } : null; }
     let path = this.widgetAt(e.target);
     if (!path) return;
     path = this.underLine(path, e);
@@ -189,7 +216,7 @@ Object.assign(Canvas, {
     // out of place - a full card could be moved only by its few px of padding); a click without a drag selects that widget.
     let inner = null;
     { const sp = M.st.sel, one = M.selection().length === 1;
-      if (one && sp && sp.length && path.length > sp.length && U.samePath(path.slice(0, sp.length), sp) && M.isContainer(M.get(sp))) { inner = path; path = sp; } }
+      if (one && sp && sp.length && path.length > sp.length && U.samePath(path.slice(0, sp.length), sp) && (M.isContainer(M.get(sp)) || M.clickHolder(M.get(sp)))) { inner = path; path = sp; } }
     // a click on one of several selected widgets keeps them selected, so that they can be dragged together
     const sels = M.selection(), together = sels.length > 1 && sels.some(p => U.samePath(p, path));
     // A drag from the background of a panel with widgets in it, not selected: a rectangle that selects widgets in it,
@@ -254,7 +281,7 @@ Object.assign(Canvas, {
     while (into.length && M.flag(M.get(into), 'group')) into = M.containerPathFor(into.slice(0, -1));
     const host = this.root.querySelector('[data-path="' + U.pathStr(into) + '"]') || this.root;
     const r = host.getBoundingClientRect(), z = M.st.zoom, cs = getComputedStyle(host);
-    const def = (SCHEMA.types[type] || {}).def || {};
+    const def = M.newWidget(type);                                                 // (a ready-made one of the palette too)
     const hw = typeof def.w === 'number' ? def.w / 2 : 40, hh = typeof def.h === 'number' ? def.h / 2 : 15;   // the mouse is at its middle
     M.st.sel = into;
     M.addWidget(type, into, { x: (e.clientX - r.left) / z - parseFloat(cs.paddingLeft || 0) - parseFloat(cs.borderLeftWidth || 0) - hw,
@@ -311,19 +338,8 @@ Object.assign(Canvas, {
     }
     return path;
   },
-  // the outermost group round `path` that the selection is not in (path itself when there is none)
-  // (mod: Ctrl / Shift - a group that is one of the widgets selected is the one meant: taken out of the selection again;
-  // it went into it, and the selection started again with the widget there)
-  groupOf(path, mod) {
-    const sel = M.st.sel || [], sels = mod ? M.selection() : [];
-    for (let k = 1; k < path.length; k++) {
-      const pre = path.slice(0, k);
-      if (!M.flag(M.get(pre), 'group')) continue;
-      if (sels.some(s => U.samePath(s, pre))) return pre;
-      if (!(sel.length >= k && U.samePath(sel.slice(0, k), pre))) return pre;
-    }
-    return path;
-  },
+  // a group, or a button with widgets in it, whole (M.clickTarget)
+  groupOf(path, mod) { return M.clickTarget(path, mod); },
   // where a widget is drawn, in screen pixels relative to its parent's content (for lining up)
   rect(path) {
     const el = this.root.querySelector('[data-path="' + U.pathStr(path) + '"]');
@@ -390,7 +406,7 @@ Object.assign(Canvas, {
       }
     } else {
       // e / s grow to the right and down; w / n move the left / top edge (the other edge stays where it is)
-      const dir = d.dir || 'se', free = d.w.align === undefined || d.w.align === 'top_left';
+      const dir = d.dir || 'se', free = d.flex || d.w.align === undefined || d.w.align === 'top_left';
       const gs = this.grid > 0 && !e.altKey && free ? v => this.snapGrid(v) : v => v;
       // (on a grid the moved edge goes to a line of it)
       // ... and then to an edge or the middle of a neighbour, or the edge of the parent, close by (as a move does; the
@@ -440,7 +456,9 @@ Object.assign(Canvas, {
       }
     });
   },
-  onUp() {
+  onUp(e) {
+    const tp = this.tplPress; this.tplPress = null;
+    if (tp && e && Math.hypot(e.clientX - tp.x, e.clientY - tp.y) < 4) App.toast(I18N.f('Part of the template "{0}": double-click to open it', tp.o.template), 2500);
     const d = this.drag; if (!d) return;
     this.drag = null;
     const ap = this.altPick; this.altPick = null;
