@@ -814,6 +814,24 @@ void Ui::Impl::place_keyboard(Screen* scr, lv_obj_t* ta)
     // to the field instead - beside it, else below or above it, where it covers no button and no alarm (keep_clear): the
     // eyes and the finger stay where the value is. Where every place covers something it stays where the screen put it.
     if(edge) near_field(scr, ta);
+    // ... and never outside the display: a keyboard placed below the end of a long screen (y 600 on a display of 480)
+    // scrolled into reach before 0.18.1; floating, it stays put and opened out of reach (#962). It comes in by as much.
+    lv_obj_update_layout(scr->obj);
+    lv_area_t a;
+    lv_obj_get_coords(kb, &a);
+    if(lv_display_t* d = lv_obj_get_display(kb)) {
+        const int32_t dw = lv_display_get_horizontal_resolution(d), dh = lv_display_get_vertical_resolution(d);
+        const int32_t dx = a.x1 < 0 ? -a.x1 : a.x2 >= dw ? std::max<int32_t>(dw - 1 - a.x2, -a.x1) : 0;
+        const int32_t dy = a.y1 < 0 ? -a.y1 : a.y2 >= dh ? std::max<int32_t>(dh - 1 - a.y2, -a.y1) : 0;
+        // (x / y may be a percent - "y": "80%": px added to it broke it; the place in px is what moves)
+        if(dx || dy) {
+            const int32_t sx = lv_obj_get_style_x(kb, LV_PART_MAIN), sy = lv_obj_get_style_y(kb, LV_PART_MAIN);
+            lv_obj_t* parent = lv_obj_get_parent(kb);
+            const int32_t px = LV_COORD_IS_PCT(sx) ? lv_obj_get_content_width(parent) * LV_COORD_GET_PCT(sx) / 100 : sx;
+            const int32_t py = LV_COORD_IS_PCT(sy) ? lv_obj_get_content_height(parent) * LV_COORD_GET_PCT(sy) / 100 : sy;
+            lv_obj_set_pos(kb, px + dx, py + dy);
+        }
+    }
     put_band(scr);
 }
 // What a keyboard opened next to a field must not cover: what a person presses (buttons, switches, sliders, lists,

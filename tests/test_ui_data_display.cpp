@@ -1018,6 +1018,51 @@ TEST_CASE("a keyboard on a flex screen comes up at the bottom of the display, no
     }
 }
 
+TEST_CASE("a keyboard placed outside the display comes up inside it")
+{
+    Runtime rt;
+    rt.tag("n", TagType::Float, 1);
+    // (a long screen: the keyboard below its visible end - floating, it does not scroll into reach)
+    lv_obj_t* s = build_widgets(J(R"json([ { "type": "numeric_display", "bind": "n", "input": true, "x": 10, "y": 10, "w": 120, "h": 40 },
+        { "type": "label", "text": "end", "x": 0, "y": 1000 },
+        { "type": "keyboard", "align": "top_left", "x": 0, "y": 600, "w": 300, "h": 120 } ])json"));
+    lv_obj_t* kb = lv_obj_get_child(s, -1);
+    REQUIRE(lv_obj_check_type(kb, &lv_keyboard_class));
+    lv_obj_t* num = nth(s, 0);
+    for(int round = 0; round < 2; round++) {                       // (and again at the next field: not moved twice)
+        CAPTURE(round);
+        send(num, LV_EVENT_FOCUSED);
+        send(num, LV_EVENT_CLICKED);
+        REQUIRE_FALSE(lv_obj_is_hidden(kb));
+        lv_obj_update_layout(s);
+        lv_area_t a;
+        lv_obj_get_coords(kb, &a);
+        lv_display_t* d = lv_obj_get_display(kb);
+        CHECK(a.y2 == lv_display_get_vertical_resolution(d) - 1);
+        CHECK(a.y1 >= 0);
+        CHECK(a.x1 == 0);
+        send(num, LV_EVENT_CANCEL);
+    }
+}
+
+TEST_CASE("a keyboard placed outside the display in percent comes up inside it too")
+{
+    Runtime rt;
+    rt.tag("n", TagType::Float, 1);
+    lv_obj_t* s = build_widgets(J(R"json([ { "type": "numeric_display", "bind": "n", "input": true, "x": 10, "y": 10, "w": 120, "h": 40 },
+        { "type": "keyboard", "align": "top_left", "x": 0, "y": "80%", "w": "100%", "h": "45%" } ])json"));
+    lv_obj_t* kb = lv_obj_get_child(s, -1);
+    REQUIRE(lv_obj_check_type(kb, &lv_keyboard_class));
+    send(nth(s, 0), LV_EVENT_FOCUSED);
+    send(nth(s, 0), LV_EVENT_CLICKED);
+    lv_obj_update_layout(s);
+    lv_area_t a;
+    lv_obj_get_coords(kb, &a);
+    CHECK(a.y2 == lv_display_get_vertical_resolution(lv_obj_get_display(kb)) - 1);
+    CHECK(a.y1 >= 0);
+    send(nth(s, 0), LV_EVENT_CANCEL);
+}
+
 TEST_CASE("a popup with a field to type into is not given a keyboard (its box is too small for one)")
 {
     Runtime rt;
