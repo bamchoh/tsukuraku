@@ -270,6 +270,8 @@ const M = {
   },
   parent(path) { return path && path.length ? this.get(path.slice(0, -1)) : null; },
   selected() { return this.st.sel ? this.get(this.st.sel) : null; },
+  // The children of a panel with a place of their own (align / x / y): a flex layout ignores it (they keep it in the file)
+  flexIgnores(w) { return w && Array.isArray(w.children) ? w.children.filter(c => c && (c.align !== undefined || c.x !== undefined || c.y !== undefined)).length : 0; },
   isContainer(w) { return !!w && (w.type === 'panel' || w.type === 'container' || w.type === 'obj' || w.type === undefined); },
 
   // The tags a tag field offers: the project's (with their type), then those the runtime makes.

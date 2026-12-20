@@ -4819,3 +4819,12 @@ test('M groups: only a group the operation took from, and only as "Group into a 
   M.orderSelection('front');
   assert.ok(M.flag(M.get([0]), 'group'), 'front: the group of one stays');
 });
+
+test('M.flexIgnores: the children a flex layout would place by order although they have a place of their own (round 6 L8)', () => {
+  const { M } = load();
+  const p = { type: 'panel', children: [{ type: 'led', x: -32, align: 'right_mid' }, { type: 'label', align: 'center' }, { type: 'label' }, { type: 'label', y: 4 }] };
+  assert.equal(M.flexIgnores(p), 3);
+  assert.equal(M.flexIgnores({ type: 'panel', children: [{ type: 'label' }] }), 0);
+  assert.equal(M.flexIgnores({ type: 'panel' }), 0);
+  assert.equal(M.flexIgnores(null), 0);
+});
