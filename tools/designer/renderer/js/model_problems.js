@@ -132,6 +132,12 @@ Object.assign(M, {
         for (const [k, v] of Object.entries(a.set)) { const t = constProblem(k, v); if (t) found.push('popup set: ' + t); }
       return found;
     };
+    // set / toggle / inc / dec with no tag (an empty one, as "+ action" adds it): as --check, "on_click (set): no tag"
+    // (the runtime compares the action in small letters; a tag that is not text it does not check)
+    const noTag = (ev, a) => {
+      const name = a && typeof a === 'object' && typeof a.action === 'string' ? a.action.toLowerCase() : '';
+      return ['set', 'toggle', 'inc', 'dec'].includes(name) && (a.tag === undefined || a.tag === '') ? ev + ' (' + name + '): no tag' : '';
+    };
 
     // what the designer could not read or does not understand in "screens" (it is kept; the runtime does not show it)
     st.screens.forEach((s, i) => { if (s.unread) out.push({ text: 'screen file "' + s.file + '" could not be read (' + (/^broken/.test(s.unread) ? 'not valid JSON' : s.unread) + '): it is shown as an empty screen, and Save asks before it writes over the file', screen: i, path: [] }); });
@@ -352,8 +358,10 @@ Object.assign(M, {
       }
     });
     if (p.scanner && typeof p.scanner === 'object' && p.scanner.on_scan)
-      for (const a of Array.isArray(p.scanner.on_scan) ? p.scanner.on_scan : [p.scanner.on_scan])
+      for (const a of Array.isArray(p.scanner.on_scan) ? p.scanner.on_scan : [p.scanner.on_scan]) {
+        if (noTag('on_scan', a)) out.push({ text: 'scanner: ' + noTag('on_scan', a), view: 'project' });
         for (const t of constProblems(a)) out.push({ text: 'scanner: ' + t, view: 'project' });
+      }
 
     if (p.start_screen && !screens.has(p.start_screen)) out.push({ text: 'start screen "' + p.start_screen + '" does not exist', view: 'project' });
     const startPopup = st.screens.find(x => x.data.name === p.start_screen && x.data.popup);
@@ -411,6 +419,7 @@ Object.assign(M, {
             if (a.action === 'popup' && !a.screen) out.push(Object.assign({ text: 'popup without a screen' }, at));
             if (a.action === 'script' && a.name && !scripts.has(a.name)) out.push(Object.assign({ text: 'unknown script "' + a.name + '"' }, at));
             if ((a.action === 'login' || a.action === 'logout') && !usersOn) out.push(Object.assign({ text: 'action "' + a.action + '" needs user management (Users tab)' }, at));
+            if (noTag(k, a)) out.push(Object.assign({ text: noTag(k, a) }, at));
             for (const t of constProblems(a)) out.push(Object.assign({ text: t }, at));
             if (a.action === 'call' && this.INTERNAL_FNS.includes(a.fn)) out.push(Object.assign({ text: 'call: ' + a.fn + ' is an internal function: a project cannot use it' }, at));
             else if (a.action === 'call' && this.FN_ACTIONS[a.fn]) out.push(Object.assign({ advice: true, text: 'call: ' + a.fn + ' is the same as the action ' + this.FN_ACTIONS[a.fn] + ': use the action' }, at));

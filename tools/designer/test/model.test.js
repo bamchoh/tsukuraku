@@ -2285,6 +2285,28 @@ test('M texts: @id in the preview language, checks, renames, CSV both ways', () 
   assert.equal(Object.keys(p.texts).length, 5);                        // nothing replaced by the bad ones
 });
 
+test('M linkedText: "@id" in the table is edited as the text of the preview language, the widget keeps "@id" (one undo step)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  const p = M.st.project;
+  p.languages = ['en', 'ja', 'zh'];
+  p.texts = { auto: { en: 'Auto', ja: '自動', zh: '自动' }, only_en: { en: 'Only' } };
+  M.screen().children = [{ type: 'label', text: '@auto' }];
+  M.st.previewLang = 'ja';
+  deq(M.linkedText('@auto'), { id: 'auto', lang: 'ja', value: '自動' });
+  deq(M.linkedText('@only_en'), { id: 'only_en', lang: 'ja', value: '' });      // (no ja yet: typed text becomes the ja)
+  for (const s of ['@nope', '@@auto', 'auto', '', undefined, 5]) assert.equal(M.linkedText(s), null, String(s));
+  const undo = M.st.undo.length;
+  M.setLinkedText('auto', 'ja', 'オート');
+  assert.equal(M.screen().children[0].text, '@auto');
+  deq(p.texts.auto, { en: 'Auto', ja: 'オート', zh: '自动' });
+  assert.equal(M.st.undo.length, undo + 1);
+  M.undo();
+  assert.equal(M.st.project.texts.auto.ja, '自動');
+  M.setLinkedText('auto', 'ja', '');                                           // (empty: that language has no text)
+  deq(M.st.project.texts.auto, { en: 'Auto', zh: '自动' });
+});
+
 test('M mqtt driver: missing host, no TLS, password in the project, wildcards; tag renames follow', () => {
   const { M } = load();
   M.newProject('T', 800, 480);
@@ -2809,6 +2831,26 @@ test('problems: what --check finds in alarms and schedules, the designer finds t
   assert.ok(texts.includes('schedule "s": set without a tag'));
   assert.ok(texts.includes('schedule "s": goto without a screen'));
   assert.ok(!texts.some(t => /undefined/.test(t)));
+});
+
+test('problems: set / toggle / inc / dec without a tag in a widget\'s event or the scanner\'s on_scan - as --check ("+ action" adds a set with an empty tag)', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.tags = [{ name: 'b', type: 'bool' }];
+  M.st.project.scanner = { on_scan: [{ action: 'inc' }] };
+  M.screen().children = [{ type: 'button', on_click: [{ action: 'set', tag: '', value: true }, { action: 'Toggle' }, { action: 'set', tag: 'b', value: true }],
+    on_release: { action: 'dec', tag: '' } }];
+  const found = M.problems().filter(p => /no tag$/.test(p.text));
+  deq(found.map(p => p.text).sort(), ['on_click (set): no tag', 'on_click (toggle): no tag', 'on_release (dec): no tag', 'scanner: on_scan (inc): no tag']);
+  const at = found.find(p => p.text === 'on_click (set): no tag');
+  deq([at.screen, at.path], [0, [0]]);
+  // in Japanese
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  assert.equal(I18N.t('on_click (set): no tag'), 'on_click (set): 書き込むタグが選ばれていません');
+  assert.equal(I18N.t('scanner: on_scan (inc): no tag'), 'スキャナー: on_scan (inc): 書き込むタグが選ばれていません');
 });
 
 // ---------------------------------------------------------------- tags from a PLC file (plc_import.js)
