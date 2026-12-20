@@ -13,6 +13,118 @@ Each release lists, where there is something to say:
 
 Nothing yet: the entries wait in changelog.d/ until the release.
 
+## 0.19.0 - 2026-12-21
+
+The designer is easier to use, found by a sixth round of trying it as a new user and as a daily user: multilingual texts
+keep their link when edited on the canvas, a misspelled tag is offered the tag it means, the palette's widgets come big
+enough to press, flex layouts say what they do, and more advice matches `hml_runtime --check`.
+
+**Changed**
+
+- Designer: a click on what is inside a button (an icon, a label) selects the button, as with a group; a second click
+  selects the widget inside. It selected the label, and Ctrl+C copied the label without its button. A drag moves the button
+  whole, and a double-click on a button with its own text still edits the text.
+- Designer, a driver's page: the settings that are seldom changed (timeout, reconnect wait, the wait after an
+  answer, the size of a read, the word order of every row, routing) are folded under "More settings", which names the ones
+  that hold a value and stays open or shut as it was left. The register map comes right after the connection; it began at
+  the bottom of a laptop's window. "+ row" of every table puts the cursor in the first field of the new row.
+- Designer: switching on "flex" for a panel whose widgets are placed by align / x / y says now how many of them the layout
+  ignores (it places them by their order; the places stay in the file and come back when flex is switched off).
+
+**Added**
+
+- `--check` and the designer advise a tag made `"type": "float"` on a Modbus register read as a 16-bit integer (no
+  `"dtype"`, or a 16-bit one, and no `"scale"`): a real number of the PLC needs `"dtype": "float"`, a value in tenths a
+  `"scale"`. The default stays uint16, so a project reads as before; the designer's map table now shows it as
+  "uint16 (default)".
+- Designer: "Numeric input" in the widget list, beside "Numeric display": a numeric display with "input" ticked, 48 px
+  high, for a setpoint. The filter finds it by "numeric input", "input" or "setpoint" (数値入力, 入力, 設定値). On the canvas a small
+  pen at the left now marks a data display that takes input; display-only ones keep their dashed border.
+- Designer: the Texts tab has a filter (the ID or a translation in any language) and shows how often each text is used;
+  the count opens where. A project with texts in two or more languages has a language list above the canvas, so the
+  screen editor shows which language the canvas is in and can switch it.
+- Designer: the problem "no write_ranges" of a Modbus driver has a button "Make write_ranges from the map" in the list of
+  problems. It fills write_ranges with the coils and holding registers the map writes (rows that are not read-only;
+  addresses next to each other become one range), in one undo step.
+
+**Fixed**
+
+- A `comm_badge` widget: a short message over it (the band that says an automatic logout, a note under a field) sent the
+  sign and its open lines to the corner of the screen for a moment. The sign stays in its place now; only a popup or
+  another window over it sends it to the corner.
+- Designer: a "Connection status" widget (`comm_badge`) added from the palette landed mid-screen, over what was there. It
+  goes to the top right now - into the header row when the screen has one, as high as the row, else into the top band of
+  the screen, beside the widgets there. Dropped at a point, it stays where it is dropped.
+- The advice about a widget under the runtime's corner sign (`--check` and the designer) looked only at a screen's own
+  template for a `comm_badge`: one in the template's template was missed, and the advice was given anyway. The whole
+  chain of templates counts now.
+- Designer: a "set", "toggle", "inc" or "dec" action with no tag in a widget's event (as "+ action" adds it) or in the
+  scanner's "on_scan" showed no problem, while `hml_runtime --check` reported "on_click (set): no tag". The list of
+  problems says it now, in the same words.
+- Designer: a project with held buttons (on_press / on_release, a jog) and no PLC driver with a heartbeat now gets the same
+  advice as `hml_runtime --check` (give the driver a "heartbeat_tag" and let the PLC watch it). The designer said nothing
+  before. The advice opens the drivers page.
+- Designer: a widget in a panel with a layout (flex) had no handles to resize it when selected, and a drag from its edge
+  selected its neighbours instead. It has the handles at the right, the bottom and the bottom-right corner now; they change
+  w / h only (the layout places it). A side whose size `flex_grow` sets has no handle.
+- Designer: a panel with `"flex": "row"` (or `"column"`) whose children are longer than the panel said "No problems",
+  though the last of them were cut off by the panel. It is advice now, with what to do: `"row_wrap"` / `"column_wrap"`,
+  a larger panel, or `"scrollable": true` when the panel is meant to scroll. (`--check` does not measure this.)
+- Designer: the status bar showed "x=0 y=0" for a selected widget in a flex panel, although the layout places it and its
+  x / y are not used. It shows "placed by flex (3 of 5)" now.
+- Designer: choosing a font size in the properties made two undo steps, and one Ctrl+Z left the size in the file as a text
+  ("24"). One choice is one undo step now, and the size is kept as a number.
+- Designer: a double-click on a label, button or check box whose text is a multilingual text (`"@id"`) showed `@id`, and
+  typing replaced it with a plain text: the link to the other languages was lost. The editor now shows and changes the text
+  of the language the canvas shows, and the widget keeps `"@id"`. The property panel shows that text under the field.
+- Designer in Japanese: words left in English or unclear. A data log group's trigger "tag" reads
+  「トリガータグがオンになったとき」 (it was 「タグの変化」, which sounded like "change"); the other triggers and the modes of a
+  simulated value have Japanese names too. A problem says where an unknown tag is used in Japanese (「ドライバーの割り付け」,
+  「変数ロギングのグループ」, not "map", "data_log"); the advice about the system settings names the corner as 「左上の角」; a
+  choice with nothing set shows its meaning in Japanese (「無効にする (disable)」); the Simulation entry of the Drivers list
+  shows 「1 項目」 or 「（まだありません）」.
+- Designer: a selected screen keyboard drew its band (the field's name, the value typed, the cross, the range) inside its
+  height, so the keyboard looked shorter than on the device. The band is drawn now where the device puts it: on top of the
+  keys, outside the keyboard's height (below them for a keyboard at the top edge), kept inside the display, dashed because
+  it is there only while a value is typed. On a 480 x 320 display a 212 px keyboard takes 276 px with its band.
+- Designer: a keyboard on a screen with no field to type into (no text field, no data display with `"input": true`, no
+  password field, in the screen or its template) was "no problems". The advice says now that the keyboard is never used.
+- Example projects demo and lcd35: the screen "recipes" had a keyboard that was never used (its recipe table brings its
+  own); it is gone.
+- Designer, Drivers: "+" beside an unknown tag in a row of a driver's map made an int tag whatever the row said. The tag
+  now takes the row's type: a coil, a discrete input or a bit address is a bool, a float / real dtype a float, a string
+  dtype a string. The note after it says the row already connects the tag, and is shown where it does not cover the row;
+  the note after "Add tag" elsewhere points to the Drivers tab (the Tags tab cannot connect a tag).
+- Designer: a button, switch, dropdown, text area or password input placed from the palette as it comes
+  was too small to press by the usability check (`--check --usability`): a button 40 px high, "Next" 79 px wide, a
+  switch 30 px. They come 48 px high now (a button 100 x 48, a switch 96 x 48), the size a finger needs at 130 dpi.
+  Widgets already on a screen keep their size.
+- Designer: a switch or a slider set higher than it came was drawn with its small knob at the top or in the middle; the
+  knob follows the height now, as on the device.
+- Designer: a widget copied out of a flex panel (it has no x / y: the layout places it) and pasted on another screen went to
+  the top left corner, over a header. It goes where it was drawn now, moved inside the screen or panel it is pasted into.
+- Designer: the ready-made buttons of the palette ("Go to a screen", "Back", "System settings", "Login / logout") put
+  English words ("Next", "Back") on the HMI of a Japanese project. Their text is now in the project's start language, or
+  the designer's language when the project has no languages (Japanese, German and Chinese; English when the project has
+  no font, as the built-in font has Latin letters only).
+- Designer: "Go to a screen" in a project of one screen went to the screen it is on, and nothing said so. It now has no
+  screen until one is chosen, and a button's goto without a screen is shown as a problem, as `hml_runtime --check` does.
+- Designer: a new screen named in Japanese (or with spaces) closed the dialog without making the screen, and said "left as
+  it was". The name dialog (new screen, rename) now stays open, says what a screen name can be, and offers a free name
+  (`screen2`, ...) to take with one click.
+- Designer: the list of where a tag is used names each place: the alarm, the data log group, the transfer, the schedule,
+  the equipment, the recipe book, the row of a driver's table ("#3 holding:100") and of the simulation. Two alarms on one
+  tag both read "Logs / alarms" before. A tag field of a widget (a bind, an action) shows beside it how many places use the
+  tag; a click lists them, as the count in the Tags tab does.
+- Designer: a click on a widget that comes from the screen's template did nothing and said nothing. It now says which template
+  it belongs to (in a nested template, the one it really comes from); a double-click, or right-click > "Open the template",
+  opens that template screen with the widget selected.
+- Designer: a misspelled tag name ("Level_sp" where the tag "level_sp" exists) was offered only "Add tag", which made a
+  second tag that never changes. The list of problems now offers the close tag first ("Use "level_sp"": changes that place,
+  one undo step); "Add tag" is the second choice.
+- `--check --usability` did not look at the start screen: a widget too small to press there was not said (a project of
+  one screen got "0 found").
+
 ## 0.18.2 - 2026-12-20
 
 The "No connection" / "Not sent" badge no longer takes the taps of a button in the top right corner: it folds by itself,
