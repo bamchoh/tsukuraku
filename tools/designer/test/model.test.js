@@ -1524,6 +1524,18 @@ test('M templates: a new screen on a template; its chain, its placeholders, its 
   assert.deepEqual(plain(M.templatePlaceholders(M.screen())), ['title', 'unit']);
 });
 
+test('M templates: a widget drawn from the template chain names the screen it comes from and its path there', () => {
+  const { M } = templateProject();
+  assert.ok(M.addScreen('deep', 'home'));
+  const deep = M.screen();
+  // layer 0: frame, layer 1: home
+  assert.deepEqual(plain(M.templateOrigin(deep, 0, [1, 0])), { template: 'frame', index: 0, path: [1, 0] });
+  assert.deepEqual(plain(M.templateOrigin(deep, 1, [0])), { template: 'home', index: 1, path: [0] });
+  assert.equal(M.templateOrigin(deep, 0, [5]), null, 'no such widget there');
+  assert.equal(M.templateOrigin(deep, 2, [0]), null, 'no such layer');
+  assert.equal(M.templateOrigin(M.st.screens[0].data, 0, [0]), null, 'a screen without a template');
+});
+
 test('M templates: renaming the template is followed; what is wrong is a problem', () => {
   const { M } = templateProject();
   M.renameScreen(0, 'layout');
