@@ -4819,3 +4819,38 @@ test('M groups: only a group the operation took from, and only as "Group into a 
   M.orderSelection('front');
   assert.ok(M.flag(M.get([0]), 'group'), 'front: the group of one stays');
 });
+
+test('M advice: a flex child that does not fit in its panel (round 6 M12) - designer only', () => {
+  const { M } = load();
+  M.newProject('T', 480, 320);
+  // 200 px wide, pad 14 + 14, gaps 10: 172 px for three 80 px buttons (260) - the 3rd is cut
+  M.screen().children = [{ type: 'panel', x: 10, y: 10, w: 200, h: 80, flex: 'row', scrollable: false, children: [
+    { type: 'button', w: 80, h: 40 }, { type: 'button', w: 80, h: 40 }, { type: 'button', w: 80, h: 40 }] }];
+  const fit = () => M.advice().filter(p => /do not fit in the panel/.test(p.text));
+  let adv = fit();
+  deq(adv.map(p => p.path), [[0]]);
+  assert.match(adv[0].text, /^"flex": "row": the children need 260 px, the panel has 172 inside/);
+  // the text has Japanese
+  const ctx = vm.createContext({ console, navigator: { language: 'ja-JP' } });
+  for (const f of ['i18n.js', 'i18n_ja.js']) vm.runInContext(fs.readFileSync(path.join(JS_DIR, f), 'utf8'), ctx, { filename: f });
+  const I18N = vm.runInContext('I18N', ctx);
+  I18N.init();
+  assert.notEqual(I18N.t(adv[0].text), adv[0].text);
+  // a panel that scrolls on purpose, a wrapping row, a panel wide enough, a column high enough: no advice
+  const p = M.screen().children[0];
+  p.scrollable = true; assert.equal(fit().length, 0);
+  delete p.scrollable; assert.equal(fit().length, 1);          // (the default: it scrolls, a person may not see it)
+  p.flex = 'row_wrap'; assert.equal(fit().length, 0);
+  p.flex = 'row'; p.flex_main = 'space_between'; assert.equal(fit().length, 0);   // (LVGL narrows the gaps: lv_flex.c)
+  p.flex_main = 'center'; assert.equal(fit().length, 1);
+  delete p.flex_main;
+  p.flex = 'row'; p.w = 300; assert.equal(fit().length, 0);
+  p.flex = 'column'; p.w = 200; assert.equal(fit().length, 1);  // 3 x 40 + 2 x 10 = 140 in 80 - 28
+  p.h = 200; assert.equal(fit().length, 0);
+  // a child of no fixed size, grown or hidden is not counted
+  p.flex = 'row'; p.h = 80;
+  p.children[2].hidden = true; assert.equal(fit().length, 0);
+  delete p.children[2].hidden; p.w = 220; assert.equal(fit().length, 1);   // 260 in 192
+  p.children[2].w = '50%'; assert.equal(fit().length, 0);                     // 80 + 80 + 2 gaps in 192
+  p.children[2].w = 80; p.children[2].flex_grow = 1; assert.equal(fit().length, 0);
+});

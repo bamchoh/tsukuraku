@@ -835,6 +835,11 @@ Object.assign(I18N.TEXT_JA, {
 });
 I18N.PATTERNS_JA.push([/^Letters that the built-in font does not have are used \((.*)\): they are shown as empty boxes\. Project tab > Font > "Add the font for European languages"$/,
   '組み込みのフォントに無い文字が使われています（$1）。空の四角で表示されます。プロジェクト タブ > フォント >「欧州の言語のフォントを入れる」']);
+// a flex child that does not fit in its panel (round 6 M12)
+I18N.PATTERNS_JA.push([/^"flex": "(.*)": the children need (\d+) px, the panel has (-?\d+) inside - they do not fit in the panel: the ones that stick out are cut off and cannot be reached - use "(\w+)" or make the panel larger$/,
+  '"flex": "$1": 中の部品に $2 px 要りますが、パネルの内側は $3 px しかありません。はみ出した部品は切れて見えず、触ることもできません。"$4" にするか、パネルを大きくしてください']);
+I18N.PATTERNS_JA.push([/^"flex": "(.*)": the children need (\d+) px, the panel has (-?\d+) inside - they do not fit in the panel: the ones that stick out are cut off, and the panel scrolls, which is easy to miss - use "(\w+)", make the panel larger, or "scrollable": true if it is meant to scroll$/,
+  '"flex": "$1": 中の部品に $2 px 要りますが、パネルの内側は $3 px しかありません。はみ出した部品は切れて見えます。パネルをスクロールすれば出てきますが、気づきにくい作りです。"$4" にするか、パネルを大きくしてください。スクロールさせるつもりなら "scrollable": true にしてください']);
 I18N.PATTERNS_JA.push([/^reaches outside the screen \((.*)\): the device cuts it off and the screen scrolls$/, '画面の外にはみ出しています（$1）: 装置では切れて見えず、画面がスクロールします']);
 I18N.PATTERNS_JA.push([/^Japanese or Chinese text is used \((.*)\), but the project has no font for it: it is shown as empty boxes\. Project tab > Font$/,
   '日本語の文字が使われていますが、プロジェクトにフォントがありません（□ で表示されます）。プロジェクト タブ > フォント']);
