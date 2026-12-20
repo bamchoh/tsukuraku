@@ -338,7 +338,7 @@ const Canvas = {
     const link = M.linkedText(w.text), before = link ? link.value : (w.text === undefined ? '' : w.text);
     ta.value = before;
     if (link) {
-      ta.title = I18N.f('Text "{0}" in {1}: the other languages stay', link.id, link.lang);
+      ta.title = I18N.f('The {1} text of "@{0}" (the other languages stay). To change the id itself: the "text" field of the property panel', link.id, link.lang);
       if (!link.value) ta.placeholder = String(M.resolveText(w.text));
     }
     Object.assign(ta.style, { left: r.left + 'px', top: r.top + 'px', width: Math.max(80, r.width) + 'px', height: Math.max(24, r.height) + 'px',
