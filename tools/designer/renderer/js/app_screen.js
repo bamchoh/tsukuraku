@@ -159,11 +159,13 @@ Object.assign(App, {
     const ws = M.copySelection();
     if (!ws.length) return false;
     this.clip = ws;
-    // their sizes as drawn (a numeric display with no h was taken as 20 high, and hung out of a popup when pasted)
-    const z = M.st.zoom;
+    // their sizes as drawn (a numeric display with no h was taken as 20 high, and hung out of a popup when pasted), and
+    // where they were drawn on the screen (one out of a flex panel has no x / y: pasted on another screen it went to 0, 0)
+    const z = M.st.zoom, scr = M.screen();
+    const se = scr && scr.popup ? document.querySelector('#canvas .lv-popup-box') : Canvas.root, sq = se && z > 0 ? se.getBoundingClientRect() : null;
     this.clipSizes = M.selection().slice().sort((a, b) => a[a.length - 1] - b[b.length - 1]).map(p => {
       const e = document.querySelector('#canvas [data-path="' + U.pathStr(p) + '"]'), q = e && z > 0 ? e.getBoundingClientRect() : null;
-      return q ? { w: q.width / z, h: q.height / z } : null;
+      return q ? Object.assign({ w: q.width / z, h: q.height / z }, sq ? { x: Math.round((q.left - sq.left) / z), y: Math.round((q.top - sq.top) / z) } : {}) : null;
     });
     this.toast(I18N.f('{0} widget(s) copied', ws.length), 1200);
     return true;
@@ -201,7 +203,7 @@ Object.assign(App, {
   // the size of the widgets copied, as a block (those placed by x / y; drawn sizes where they have none)
   clipExtent() {
     const ws = this.clip || [], sizes = this.clipSizes || [];
-    const ps = ws.map((w, i) => ({ w, s: sizes[i] })).filter(o => o.w.align === undefined || o.w.align === 'top_left');
+    const ps = ws.map((w, i) => ({ w: M.withDrawnPos(w, sizes[i]), s: sizes[i] })).filter(o => o.w.align === undefined || o.w.align === 'top_left');
     if (!ps.length) return null;
     const side = (o, k, d) => typeof o.w[k] === 'number' ? o.w[k] : o.s && o.s[k] > 0 ? o.s[k] : d;
     // (a line: the box of its points - M.pointsBox)
