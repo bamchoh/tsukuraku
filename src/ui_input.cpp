@@ -823,7 +823,14 @@ void Ui::Impl::place_keyboard(Screen* scr, lv_obj_t* ta)
         const int32_t dw = lv_display_get_horizontal_resolution(d), dh = lv_display_get_vertical_resolution(d);
         const int32_t dx = a.x1 < 0 ? -a.x1 : a.x2 >= dw ? std::max<int32_t>(dw - 1 - a.x2, -a.x1) : 0;
         const int32_t dy = a.y1 < 0 ? -a.y1 : a.y2 >= dh ? std::max<int32_t>(dh - 1 - a.y2, -a.y1) : 0;
-        if(dx || dy) lv_obj_set_pos(kb, lv_obj_get_style_x(kb, LV_PART_MAIN) + dx, lv_obj_get_style_y(kb, LV_PART_MAIN) + dy);
+        // (x / y may be a percent - "y": "80%": px added to it broke it; the place in px is what moves)
+        if(dx || dy) {
+            const int32_t sx = lv_obj_get_style_x(kb, LV_PART_MAIN), sy = lv_obj_get_style_y(kb, LV_PART_MAIN);
+            lv_obj_t* parent = lv_obj_get_parent(kb);
+            const int32_t px = LV_COORD_IS_PCT(sx) ? lv_obj_get_content_width(parent) * LV_COORD_GET_PCT(sx) / 100 : sx;
+            const int32_t py = LV_COORD_IS_PCT(sy) ? lv_obj_get_content_height(parent) * LV_COORD_GET_PCT(sy) / 100 : sy;
+            lv_obj_set_pos(kb, px + dx, py + dy);
+        }
     }
     put_band(scr);
 }

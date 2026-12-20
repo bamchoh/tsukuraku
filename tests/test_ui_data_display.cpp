@@ -1045,6 +1045,24 @@ TEST_CASE("a keyboard placed outside the display comes up inside it")
     }
 }
 
+TEST_CASE("a keyboard placed outside the display in percent comes up inside it too")
+{
+    Runtime rt;
+    rt.tag("n", TagType::Float, 1);
+    lv_obj_t* s = build_widgets(J(R"json([ { "type": "numeric_display", "bind": "n", "input": true, "x": 10, "y": 10, "w": 120, "h": 40 },
+        { "type": "keyboard", "align": "top_left", "x": 0, "y": "80%", "w": "100%", "h": "45%" } ])json"));
+    lv_obj_t* kb = lv_obj_get_child(s, -1);
+    REQUIRE(lv_obj_check_type(kb, &lv_keyboard_class));
+    send(nth(s, 0), LV_EVENT_FOCUSED);
+    send(nth(s, 0), LV_EVENT_CLICKED);
+    lv_obj_update_layout(s);
+    lv_area_t a;
+    lv_obj_get_coords(kb, &a);
+    CHECK(a.y2 == lv_display_get_vertical_resolution(lv_obj_get_display(kb)) - 1);
+    CHECK(a.y1 >= 0);
+    send(nth(s, 0), LV_EVENT_CANCEL);
+}
+
 TEST_CASE("a popup with a field to type into is not given a keyboard (its box is too small for one)")
 {
     Runtime rt;
