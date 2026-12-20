@@ -171,7 +171,8 @@ Object.assign(Canvas, {
     // a widget of the template (drawn, not selected here): say whose it is; a double-click opens the template there
     { const o = this.templateAt(e);
       if (o && e.detail >= 2 && !(e.ctrlKey || e.shiftKey || e.metaKey || e.altKey)) { e.preventDefault(); e.stopPropagation(); this.openTemplate(o); return; }
-      if (o) App.toast(I18N.f('Part of the template "{0}": double-click to open it', o.template), 2500); }
+      // (said on the mouse up of a click, not on the press: a band dragged from there said it too - onUp)
+      this.tplPress = o ? { o, x: e.clientX, y: e.clientY } : null; }
     let path = this.widgetAt(e.target);
     if (!path) return;
     path = this.underLine(path, e);
@@ -464,7 +465,9 @@ Object.assign(Canvas, {
       }
     });
   },
-  onUp() {
+  onUp(e) {
+    const tp = this.tplPress; this.tplPress = null;
+    if (tp && e && Math.hypot(e.clientX - tp.x, e.clientY - tp.y) < 4) App.toast(I18N.f('Part of the template "{0}": double-click to open it', tp.o.template), 2500);
     const d = this.drag; if (!d) return;
     this.drag = null;
     const ap = this.altPick; this.altPick = null;
