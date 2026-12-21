@@ -1,4 +1,5 @@
 #include "schedule.hpp"
+#include "os/time.hpp"
 #include <algorithm>
 #include <ctime>
 #include <filesystem>
@@ -47,11 +48,7 @@ int64_t local_time(int year, int month, int day, int hour, int minute, int* wday
 bool local_date(int64_t t, std::tm& out)
 {
     const std::time_t tt = static_cast<std::time_t>(t);
-#ifdef _WIN32
-    return localtime_s(&out, &tt) == 0;
-#else
-    return localtime_r(&tt, &out) != nullptr;
-#endif
+    return os::local_time(tt, out);
 }
 
 } // namespace
