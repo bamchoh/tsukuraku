@@ -1,4 +1,5 @@
 #include "device_state.hpp"
+#include "os/fs.hpp"
 #include "util.hpp"
 #include "mbedtls/sha256.h"
 
@@ -53,9 +54,8 @@ std::string device_file_key(const std::string& path)
     std::error_code ec;
     fs::path p = fs::weakly_canonical(fs::absolute(fs::u8path(path), ec), ec);
     std::string s = ec ? fs::u8path(path).generic_u8string() : p.generic_u8string();
-#ifdef _WIN32
-    for(char& c : s) if(c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-#endif
+    if(os::paths_ignore_case)
+        for(char& c : s) if(c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
     return s;
 }
 

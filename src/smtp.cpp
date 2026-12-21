@@ -1,4 +1,5 @@
 #include "smtp.hpp"
+#include "os/time.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -165,11 +166,7 @@ std::string smtp_build_message(const SmtpMessage& m)
     std::string out;
     const std::time_t t = static_cast<std::time_t>(m.time_s > 0 ? m.time_s : std::time(nullptr));
     std::tm tm{};
-#ifdef _WIN32
-    gmtime_s(&tm, &t);
-#else
-    gmtime_r(&t, &tm);
-#endif
+    os::utc_time(t, tm);
     char date[64];
     static const char* days[] = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
     static const char* months[] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };

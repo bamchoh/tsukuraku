@@ -1,4 +1,5 @@
 #include "locale_fmt.hpp"
+#include "os/time.hpp"
 #include "clock_tags.hpp"
 #include <cstdio>
 #include <string>
@@ -23,11 +24,7 @@ void set_text(const char* name, const std::string& text)
 void update_clock_tags(std::time_t now)
 {
     std::tm tm{};
-#if defined(_WIN32)
-    if(localtime_s(&tm, &now) != 0) return;
-#else
-    if(!localtime_r(&now, &tm)) return;
-#endif
+    if(!os::local_time(now, tm)) return;
     char date[16], time[16];
     std::snprintf(date, sizeof date, "%04d-%02d-%02d", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
     std::snprintf(time, sizeof time, "%02d:%02d:%02d", tm.tm_hour, tm.tm_min, tm.tm_sec);

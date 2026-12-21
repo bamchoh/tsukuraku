@@ -1,11 +1,8 @@
 #include "active_project.hpp"
+#include "os/fs.hpp"
 
 #include <filesystem>
 #include <fstream>
-
-#ifdef _WIN32
-#  include <windows.h>
-#endif
 
 namespace fs = std::filesystem;
 
@@ -13,18 +10,7 @@ namespace hml {
 
 std::string install_dir()
 {
-    std::error_code ec;
-#ifdef _WIN32
-    wchar_t buf[MAX_PATH * 4];
-    DWORD n = GetModuleFileNameW(nullptr, buf, static_cast<DWORD>(std::size(buf)));
-    if(n == 0) return {};
-    return fs::path(std::wstring(buf, n)).parent_path().generic_u8string();
-#else
-    // (after the file was replaced by a deploy the link reads ".../hml_runtime (deleted)":
-    // the folder is still the right one)
-    fs::path p = fs::read_symlink("/proc/self/exe", ec);
-    return ec ? std::string() : p.parent_path().generic_string();
-#endif
+    return os::exe_dir();
 }
 
 namespace {
