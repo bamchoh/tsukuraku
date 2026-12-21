@@ -1,5 +1,5 @@
 #pragma once
-// Where a sound goes (issue #1005, stage 3; sound.hpp: the sounds themselves):
+// Where a sound goes (issue #1005, stage 3; os/sound_types.hpp: Pcm and SoundOutput; sound.hpp: the sounds):
 //   os/sound_output_win.cpp    the default sound device (PlaySound); no GPIO buzzer
 //   os/sound_output_linux.cpp  ALSA - libasound is loaded when the runtime runs, so that it builds and starts on
 //                              systems without it; a buzzer on a GPIO line (the character device, no library)

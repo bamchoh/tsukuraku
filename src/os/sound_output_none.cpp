@@ -1,7 +1,7 @@
 // os/sound_output.hpp on a system without a sound output the runtime knows (macOS ...).
 #include "os/sound_output.hpp"
 
-#include "sound.hpp"
+#include "os/sound_types.hpp"
 
 namespace hml::os {
 

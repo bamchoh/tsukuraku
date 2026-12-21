@@ -7,7 +7,7 @@
 #include <mutex>
 #include <thread>
 
-#include "sound.hpp"
+#include "os/sound_types.hpp"
 #include "util.hpp"
 
 #include <dlfcn.h>

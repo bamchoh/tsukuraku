@@ -1,5 +1,6 @@
 // The device parts of the OS layer (issue #1005 stage 3): os/sys.hpp, os/serial.hpp, os/smartcard.hpp, os/tls.hpp,
-// os/sound_output.hpp. Only what changes nothing on the machine: no clock, no backlight, no port that is there is opened.
+// os/sound_output.hpp. Only what changes nothing on the machine: no clock, no backlight, no port is opened to be used
+// (listing the ports opens a built-in Linux ttyS* for a moment to read its settings, as it always did).
 #include <doctest.h>
 #include "os/serial.hpp"
 #include "os/smartcard.hpp"

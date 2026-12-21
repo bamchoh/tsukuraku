@@ -39,6 +39,7 @@ Result wait(Context c, Dword ms, ReaderState* s, Dword n)
         st[i] = SCARD_READERSTATEA{};
         st[i].szReader = s[i].reader;
         st[i].dwCurrentState = s[i].current_state;
+        st[i].dwEventState = s[i].event_state;               // (as the array kept it: whatever the library leaves as it is)
     }
     const Result r = SCardGetStatusChangeA(ctx_of(c), ms, st.data(), n);
     for(Dword i = 0; i < n; i++) s[i].event_state = st[i].dwEventState;

@@ -1,7 +1,7 @@
 // os/sound_output.hpp on Windows: the default sound device (PlaySound).
 #include "os/sound_output.hpp"
 
-#include "sound.hpp"
+#include "os/sound_types.hpp"
 
 #include <windows.h>
 #include <mmsystem.h>
