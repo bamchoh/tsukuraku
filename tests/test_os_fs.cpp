@@ -2,6 +2,7 @@
 // folders, a file only its owner may use.
 #include <doctest.h>
 #include "os/fs.hpp"
+#include "temp_dir.hpp"
 
 #include <fstream>
 #include <string>
@@ -40,8 +41,9 @@ TEST_CASE("os fs: the folder of the program")
 
 TEST_CASE("os fs: a file only its owner may use stays usable by its owner")
 {
+    hmltest::TempDir tmp("hml_os_fs_test");
     std::error_code ec;
-    const fs::path p = fs::temp_directory_path(ec) / "hml_test_os_fs_owner_only.txt";
+    const fs::path p = tmp.path() / "owner_only.txt";
     { std::ofstream f(p, std::ios::binary | std::ios::trunc); f << "secret"; }
     CHECK(os::set_owner_only(p.u8string()));
     std::string text;

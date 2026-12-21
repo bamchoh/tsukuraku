@@ -7,7 +7,8 @@
 
 namespace hml::os {
 
-// Whether two file names that differ only in the case of their letters name one file (Windows: true).
+// Whether the runtime folds file names to lower case before it compares them or makes a key of them (Windows only).
+// (Not a question to the file system: a macOS volume may ignore case too, and names are compared as written there.)
 extern const bool paths_ignore_case;
 
 // The user's home folder ("" when not known). Windows: USERPROFILE; elsewhere HOME, else the one of the user's account.
