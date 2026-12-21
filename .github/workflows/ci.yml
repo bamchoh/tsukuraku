@@ -424,7 +424,11 @@ jobs:
       # (-k 0: every file that does not compile is listed, not the first only)
       - name: Build the runtime and the unit tests
         run: cmake --build build --target hml_runtime hml_tests -- -k 0
+      # (a small test may take 2 s; on the macOS machines of the CI 4 s: their sleeps take longer than asked - 20 ms
+      # about 60, 90 ms about 160 - and a test that waits through a few rounds of a driver took 2.6 s)
       - name: Run the small tests
+        env:
+          HML_SMALL_LIMIT: '4'
         run: ctest --test-dir build --output-on-failure -L small
       - name: Upload test log on failure
         if: failure()
