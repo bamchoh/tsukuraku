@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <map>
 #include "operation_log.hpp"
+#include "os/sys.hpp"
 #include "util.hpp"
 
 namespace hml {
@@ -22,11 +23,7 @@ std::string now_text(const char* fmt)
 {
     const std::time_t t = std::time(nullptr);
     std::tm tm{};
-#ifdef _WIN32
-    localtime_s(&tm, &t);
-#else
-    localtime_r(&t, &tm);
-#endif
+    os::local_time(t, tm);
     char buf[32];
     std::strftime(buf, sizeof buf, fmt, &tm);
     return buf;
@@ -58,9 +55,7 @@ class TimePage final : public SettingsPage {
 public:
     std::string id() const override { return "time"; }
     std::string title() const override { return "Date and time"; }
-#ifdef _WIN32
-    bool has_apply() const override { return false; }          // information only on the PC
-#endif
+    bool has_apply() const override { return os::system_settings_settable(); }      // information only on the PC
 
     std::vector<SettingField> fields() override
     {
@@ -69,10 +64,10 @@ public:
             SettingField s; s.key = key; s.label = label; s.type = SettingField::Type::Info; s.value = std::move(value); out.push_back(s);
         };
         info("now", "Now", now_text("%Y-%m-%d %H:%M"));
-#ifdef _WIN32
-        info("note", "Note", "The clock of the PC is set in Windows");
-        return out;
-#else
+        if(!os::system_settings_settable()) {
+            info("note", "Note", "The clock of the PC is set in Windows");
+            return out;
+        }
         int rc = 0;
         const std::string show = run_command("timedatectl show -p NTP -p NTPSynchronized -p Timezone", &rc);
         settable_ = rc == 0;
@@ -98,15 +93,11 @@ public:
         if(!std::filesystem::exists("/dev/rtc0", ec) && !std::filesystem::exists("/dev/rtc", ec))
             info("rtc", "Note", "No battery clock (RTC): the time is lost when the device is switched off - with Automatic on it comes from the network again");
         return out;
-#endif
     }
 
     std::string apply(const std::map<std::string, std::string>& values) override
     {
-#ifdef _WIN32
-        (void)values;
-        return "The clock of the PC is set in Windows";
-#else
+        if(!os::system_settings_settable()) return "The clock of the PC is set in Windows";
         if(!settable_) return "timedatectl (systemd) is not available: the clock cannot be set here";
         auto get = [&](const char* k) { auto it = values.find(k); return it == values.end() ? std::string() : it->second; };
         const bool ntp = get("ntp") == "1";
@@ -134,7 +125,6 @@ public:
         if(const std::string why = helper("set " + want); !why.empty()) return why;
         operation_log().record("system", "clock set", before, want);
         return "";
-#endif
     }
 
 

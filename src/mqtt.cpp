@@ -4,9 +4,7 @@
 #include "os/net_sys.hpp"
 #include "util.hpp"
 
-#ifdef _WIN32
-#  include <wincrypt.h>                // (the certificates of the system: load_system_ca)
-#endif
+#include "os/tls.hpp"                 // (the certificates of the system: load_system_ca)
 
 #include <mbedtls/ctr_drbg.h>
 #include <mbedtls/entropy.h>
@@ -298,23 +296,6 @@ bool MqttLink::open(const std::string& host, uint16_t port, const MqttTls& tls, 
     return start_tls(tls, timeout_ms);
 }
 
-// The certificates the operating system trusts. Returns how many sources were read.
-static int load_system_ca(mbedtls_x509_crt* ca)
-{
-    int n = 0;
-#ifdef _WIN32
-    if(HCERTSTORE store = CertOpenSystemStoreA(0, "ROOT")) {
-        for(PCCERT_CONTEXT c = nullptr; (c = CertEnumCertificatesInStore(store, c)) != nullptr;)
-            if(mbedtls_x509_crt_parse_der(ca, c->pbCertEncoded, c->cbCertEncoded) == 0) n++;
-        CertCloseStore(store, 0);
-    }
-#else
-    for(const char* path : { "/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/cert.pem" })
-        if(mbedtls_x509_crt_parse_file(ca, path) >= 0) { n++; break; }          // (> 0: some entries of the bundle were not understood)
-#endif
-    return n;
-}
-
 bool MqttLink::start_tls(const MqttTls& tls, uint32_t timeout_ms)
 {
     Impl& m = *impl_;
@@ -333,7 +314,7 @@ bool MqttLink::start_tls(const MqttTls& tls, uint32_t timeout_ms)
     mbedtls_ssl_conf_rng(&m.conf, mbedtls_ctr_drbg_random, &m.drbg);
     if(tls.verify) {
         if(tls.ca_file.empty() && tls.system_ca) {
-            if(load_system_ca(&m.ca) == 0) { err_ = "TLS: the certificates this system trusts could not be read: name a \"ca_file\""; close(); return false; }
+            if(os::load_system_ca(&m.ca) == 0) { err_ = "TLS: the certificates this system trusts could not be read: name a \"ca_file\""; close(); return false; }
         }
         else if(tls.ca_file.empty()) { err_ = "TLS: no ca_file to check the broker's certificate with"; close(); return false; }
         else if((rc = mbedtls_x509_crt_parse_file(&m.ca, tls.ca_file.c_str())) < 0) { err_ = "TLS: ca_file '" + tls.ca_file + "': " + tls_error(rc); close(); return false; }

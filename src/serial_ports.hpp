@@ -11,13 +11,11 @@
 #include <string>
 #include <vector>
 
+#include "os/serial.hpp"
+
 namespace hml {
 
-struct SerialPortInfo {
-    std::string device;        // what to write into "device": /dev/ttyUSB0, COM4
-    std::string stable;        // Linux, USB adapters: the /dev/serial/by-id/... name ("" if none)
-    std::string description;   // "FTDI USB HS SERIAL CONVERTER", "USB Serial Port (COM4)" ("" if unknown)
-};
+using SerialPortInfo = os::SerialPortInfo;   // device ("/dev/ttyUSB0", "COM4"), stable (/dev/serial/by-id/...), description
 
 std::vector<SerialPortInfo> list_serial_ports();
 

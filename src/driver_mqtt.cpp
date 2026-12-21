@@ -47,6 +47,7 @@
 #include "logdb.hpp"
 #include "mqtt.hpp"
 #include "network_writes.hpp"
+#include "os/tls.hpp"
 #include "project.hpp"
 #include "project_files.hpp"
 #include "tag.hpp"
@@ -58,7 +59,6 @@
 #include <cmath>
 #include <cstdlib>
 #include <deque>
-#include <filesystem>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -199,12 +199,7 @@ MqttDriver::MqttDriver(const json& cfg)
         *to = resolve(name, (std::string("mqtt: ") + key).c_str());
         if(!name.empty() && to->empty()) return;
     }
-#ifndef _WIN32
-    if(tls_.enabled && tls_.verify && tls_.ca_file.empty()) {
-        for(const char* c : { "/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt" })
-            if(std::filesystem::exists(c)) { tls_.ca_file = c; break; }
-    }
-#endif
+    if(tls_.enabled && tls_.verify && tls_.ca_file.empty()) tls_.ca_file = os::system_ca_file();   // ("" on Windows: its store)
     if(!tls_.enabled) HML_WARN("mqtt %s: plaintext (\"tls\": false): user name, password and values can be read on the network", host_.c_str());
     else if(!tls_.verify) HML_WARN("mqtt %s: the broker's certificate is not checked (\"verify\": false): anybody on the way can pretend to be the broker", host_.c_str());
     if(!tls_.cert_file.empty() && tls_.key_file.empty()) { HML_ERROR("mqtt: cert_file needs key_file"); return; }

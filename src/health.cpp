@@ -10,16 +10,9 @@
 #include <cstdlib>
 
 #include "lvgl.h"
+#include "os/sys.hpp"
 #include "project.hpp"
 #include "tag.hpp"
-
-#ifdef _WIN32
-#  define WIN32_LEAN_AND_MEAN
-#  include <windows.h>
-#  include <psapi.h>
-#else
-#  include <unistd.h>
-#endif
 
 namespace fs = std::filesystem;
 
@@ -39,46 +32,6 @@ struct State {
     uint64_t          last_cpu_us = 0;
     bool              have_cpu = false;
 } s;
-
-// CPU time of the whole process (all threads), in microseconds
-uint64_t process_cpu_us()
-{
-#ifdef _WIN32
-    FILETIME c, e, k, u;
-    if(!GetProcessTimes(GetCurrentProcess(), &c, &e, &k, &u)) return 0;
-    auto us = [](const FILETIME& f) { return ((static_cast<uint64_t>(f.dwHighDateTime) << 32) | f.dwLowDateTime) / 10; };
-    return us(k) + us(u);
-#else
-    std::ifstream f("/proc/self/stat");
-    std::string line;
-    if(!std::getline(f, line)) return 0;
-    const size_t p = line.rfind(')');                       // (the name may hold spaces)
-    if(p == std::string::npos) return 0;
-    std::istringstream in(line.substr(p + 2));
-    std::string field;
-    uint64_t utime = 0, stime = 0;
-    for(int i = 3; i <= 15 && in >> field; i++) {          // fields 14 and 15: utime, stime (clock ticks)
-        if(i == 14) utime = std::strtoull(field.c_str(), nullptr, 10);
-        if(i == 15) stime = std::strtoull(field.c_str(), nullptr, 10);
-    }
-    const long hz = sysconf(_SC_CLK_TCK);
-    return hz > 0 ? (utime + stime) * 1000000ull / static_cast<uint64_t>(hz) : 0;
-#endif
-}
-
-double process_memory_mb()
-{
-#ifdef _WIN32
-    PROCESS_MEMORY_COUNTERS pmc{};
-    if(!K32GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc))) return 0;
-    return static_cast<double>(pmc.WorkingSetSize) / (1024.0 * 1024.0);
-#else
-    std::ifstream f("/proc/self/statm");
-    unsigned long size = 0, resident = 0;
-    if(!(f >> size >> resident)) return 0;
-    return static_cast<double>(resident) * static_cast<double>(sysconf(_SC_PAGESIZE)) / (1024.0 * 1024.0);
-#endif
-}
 
 void set(const char* name, double v)
 {
@@ -131,7 +84,7 @@ void health_update()
 {
     const clock::time_point now = clock::now();
     const uint64_t wall_us = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(now - s.last_wall).count());
-    const uint64_t cpu = process_cpu_us();
+    const uint64_t cpu = os::process_cpu_us();
     set("sys.health.uptime", std::floor(std::chrono::duration<double>(now - s_started).count()));
     if(s.have_cpu && cpu >= s.last_cpu_us) set("sys.health.cpu", round1(health_cpu_percent(cpu - s.last_cpu_us, wall_us)));
     set("sys.health.loop_busy", round1(std::min(100.0, health_cpu_percent(static_cast<uint64_t>(s.busy_us), wall_us))));
@@ -141,7 +94,7 @@ void health_update()
     s.have_cpu = true;
     s.last_wall = now;
     s.busy_us = 0;
-    set("sys.health.memory", round1(process_memory_mb()));
+    set("sys.health.memory", round1(os::process_memory_mb()));
     std::error_code ec;
     const std::string& dir = project().info().dir;
     fs::space_info sp = fs::space(dir.empty() ? fs::current_path(ec) : fs::u8path(dir), ec);
