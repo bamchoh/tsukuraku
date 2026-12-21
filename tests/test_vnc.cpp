@@ -72,7 +72,9 @@ struct Tls {
     {
         const sock_t s = static_cast<Tls*>(ctx)->s;
         fd_set set; FD_ZERO(&set); FD_SET(s, &set);
-        timeval tv{ static_cast<long>(ms / 1000), static_cast<long>((ms % 1000) * 1000) };
+        timeval tv{};   // (tv_usec is a long on Windows and Linux, an int on macOS)
+        tv.tv_sec = static_cast<decltype(tv.tv_sec)>(ms / 1000);
+        tv.tv_usec = static_cast<decltype(tv.tv_usec)>((ms % 1000) * 1000);
         if(select(static_cast<int>(s + 1), &set, nullptr, nullptr, ms ? &tv : nullptr) <= 0) return MBEDTLS_ERR_SSL_TIMEOUT;
         const int r = static_cast<int>(recv(s, reinterpret_cast<char*>(b), static_cast<int>(n), 0));
         return r == 0 ? MBEDTLS_ERR_SSL_CONN_EOF : r < 0 ? MBEDTLS_ERR_SSL_INTERNAL_ERROR : r;

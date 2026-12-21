@@ -176,7 +176,9 @@ public:
         fd_set rd;
         FD_ZERO(&rd);
         FD_SET(sock_, &rd);
-        timeval tv{ static_cast<long>(timeout_ms / 1000), static_cast<long>((timeout_ms % 1000) * 1000) };
+        timeval tv{};   // (tv_usec is a long on Windows and Linux, an int on macOS)
+        tv.tv_sec = static_cast<decltype(tv.tv_sec)>(timeout_ms / 1000);
+        tv.tv_usec = static_cast<decltype(tv.tv_usec)>((timeout_ms % 1000) * 1000);
         int r = select(static_cast<int>(sock_) + 1, &rd, nullptr, nullptr, &tv);
         if(r == 0) return 0;
         if(r < 0) { error_ = "select failed"; return -1; }
@@ -315,7 +317,9 @@ public:
             fd_set rd;
             FD_ZERO(&rd);
             FD_SET(sock_, &rd);
-            timeval tv{ static_cast<long>(timeout_ms / 1000), static_cast<long>((timeout_ms % 1000) * 1000) };
+            timeval tv{};   // (tv_usec is a long on Windows and Linux, an int on macOS)
+            tv.tv_sec = static_cast<decltype(tv.tv_sec)>(timeout_ms / 1000);
+            tv.tv_usec = static_cast<decltype(tv.tv_usec)>((timeout_ms % 1000) * 1000);
             const int r = select(static_cast<int>(sock_) + 1, &rd, nullptr, nullptr, &tv);
             if(r == 0) return 0;
             if(r < 0) { error_ = "select failed"; return -1; }

@@ -83,8 +83,10 @@ TEST_CASE("DriverRegistry::load starts the drivers it can and skips the rest")
         REQUIRE(log.events.size() == 4);
         CHECK(log.events[0] == "stop b");
         CHECK(log.events[1] == "stop a");
-        CHECK(log.events[2] == "destroy a");
-        CHECK(log.events[3] == "destroy b");
+        // (both destroyed after the stops; in which order is the standard library's: libc++ destroys a vector's
+        // elements from the back)
+        CHECK(((log.events[2] == "destroy a" && log.events[3] == "destroy b") ||
+               (log.events[2] == "destroy b" && log.events[3] == "destroy a")));
 
         log.events.clear();
         reg.stop_all();                                  // idempotent

@@ -4,6 +4,7 @@
 #include "comm_watch.hpp"
 #include "driver_flow.hpp"
 #include "lvgl_fixture.hpp"
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <functional>
@@ -1122,8 +1123,11 @@ TEST_CASE("flow: T14 - a driver that reads nothing (only \"wo\" rows) is never o
     // writes that keep coming: the round of nothing to read serves them until the queue is empty - for longer than the limit
     uint32_t most = 0;
     std::string advice;
+    // (for 500 ms and at least 15 writes: a sleep of 20 ms took 60 on the macOS machines of the CI)
     const auto t0 = std::chrono::steady_clock::now();
-    for(int v = 1; std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(500); v++) {
+    auto elapsed = [&] { return std::chrono::steady_clock::now() - t0; };
+    for(int v = 1; elapsed() < std::chrono::seconds(3) &&
+                   (elapsed() < std::chrono::milliseconds(500) || rows_named(d->events(), "write ").size() < 15); v++) {
         d->write_tag(*a, v);
         most = std::max(most, d->values_old_ms());
         if(advice.empty()) advice = d->values_old_advice();
@@ -1141,7 +1145,16 @@ TEST_CASE("flow: T14 - rounds that each take most of the limit are never old: th
     hmltest::Runtime rt;
     Tag* a = rt.tag("a", TagType::Int);
     auto f = std::make_unique<Fake>(std::vector<Tag*>{ a }, std::vector<int>{ -1 }, old_cfg(150));
-    f->on_read = [](size_t) { std::this_thread::sleep_for(std::chrono::milliseconds(90)); return Answer::ok(); };
+    // (how long the sleep of 90 ms really took: on the macOS machines of the CI up to 160 ms - a round longer than the
+    // limit, whose values are old indeed)
+    std::atomic<long long> longest{ 0 };
+    f->on_read = [&longest](size_t) {
+        const auto s = std::chrono::steady_clock::now();
+        std::this_thread::sleep_for(std::chrono::milliseconds(90));
+        const long long ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - s).count();
+        if(ms > longest) longest = ms;
+        return Answer::ok();
+    };
     Fake* d = add(rt, std::move(f));
     REQUIRE(until(rt, [&] { return d->state() == FlowDriver::State::Running; }));
     // (the oldest value is up to ~180 ms old at the end of a round - but a round ends every ~90 ms, within the 150)
@@ -1152,7 +1165,15 @@ TEST_CASE("flow: T14 - rounds that each take most of the limit are never old: th
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
     CHECK(d->count("read 0") >= 4);
-    CHECK(most == 0);
+#ifdef __APPLE__
+    // (only the macOS runners overshoot that much: elsewhere the check always runs, so a skip is never silent)
+    if(longest >= 130) {
+        MESSAGE("a sleep of 90 ms took " << longest.load() << " ms here: the rounds were not within the limit");
+    } else
+#endif
+    {
+        CHECK(most == 0);
+    }
     d->stop();
 }
 
