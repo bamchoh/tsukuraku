@@ -11,24 +11,16 @@
 #include <fstream>
 #include <sstream>
 
-#ifdef _WIN32
-#  include <winsock2.h>
-#  include <ws2tcpip.h>
-using sock_t = SOCKET;
-static const sock_t kInvalidSock = INVALID_SOCKET;
-static void sock_close(sock_t s) { closesocket(s); }
-#else
-#  include <arpa/inet.h>
-#  include <netinet/in.h>
-#  include <pwd.h>
-#  include <sys/select.h>
-#  include <sys/socket.h>
+#include "os/net_sys.hpp"
+#ifndef _WIN32
+#  include <pwd.h>                       // (the home folder, chmod: stage 2 of #1005)
 #  include <sys/stat.h>
 #  include <unistd.h>
-using sock_t = int;
-static const sock_t kInvalidSock = -1;
-static void sock_close(sock_t s) { close(s); }
 #endif
+
+using sock_t = hml::os::socket_t;
+static const sock_t kInvalidSock = hml::os::invalid_socket;
+static void sock_close(sock_t s) { hml::os::socket_close(s); }
 
 namespace fs = std::filesystem;
 
@@ -230,28 +222,9 @@ bool write_lines(const std::string& path, const std::vector<std::string>& lines,
     return true;
 }
 
-bool sock_init()
-{
-#ifdef _WIN32
-    static bool done = false;
-    if(!done) {
-        WSADATA wsa;
-        if(WSAStartup(MAKEWORD(2, 2), &wsa) != 0) return false;
-        done = true;
-    }
-#endif
-    return true;
-}
+bool sock_init() { return os::net_start(); }
 
-// 1 = readable, 0 = timeout, -1 = error
-int wait_readable(sock_t s, int timeout_ms)
-{
-    fd_set rd;
-    FD_ZERO(&rd);
-    FD_SET(s, &rd);
-    timeval tv{ timeout_ms / 1000, (timeout_ms % 1000) * 1000 };
-    return select(static_cast<int>(s) + 1, &rd, nullptr, nullptr, &tv);
-}
+using os::wait_readable;      // 1 = readable, 0 = timeout, -1 = error
 
 void send_line(sock_t s, const std::string& text)
 {
@@ -401,15 +374,7 @@ bool KeyService::start(int port, std::string* error)
     if(!sock_init()) return fail(error, "sockets are not available");
     sock_t s = socket(AF_INET, SOCK_STREAM, 0);
     if(s == kInvalidSock) return fail(error, "cannot create a socket");
-    // (Windows: without SO_EXCLUSIVEADDRUSE a bind to every address works on a port another program holds on one address -
-    // 127.0.0.1 - and connections to that address go to the other program, #733)
-#ifdef _WIN32
-    BOOL excl = TRUE;
-    setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char*>(&excl), sizeof(excl));
-#else
-    int one = 1;
-    setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
-#endif
+    os::set_listen_options(s);                           // (Windows: SO_EXCLUSIVEADDRUSE, #733)
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = htonl(INADDR_ANY);
@@ -488,11 +453,7 @@ void KeyService::run()
     while(!stop_) {
         if(wait_readable(ls, 200) <= 0) continue;
         sockaddr_in peer{};
-#ifdef _WIN32
-        int len = sizeof(peer);
-#else
         socklen_t len = sizeof(peer);
-#endif
         sock_t c = ::accept(ls, reinterpret_cast<sockaddr*>(&peer), &len);
         if(c == kInvalidSock) continue;
         char ip[64] = "?";

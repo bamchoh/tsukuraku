@@ -20,52 +20,17 @@
 #include "tag.hpp"
 #include "util.hpp"
 
-#ifdef _WIN32
-#  ifndef NOMINMAX
-#    define NOMINMAX
-#  endif
-#  include <winsock2.h>
-#  include <ws2tcpip.h>
-using sock_t = SOCKET;
-static const sock_t kBadSock = INVALID_SOCKET;
-static void close_sock(sock_t s) { closesocket(s); }
-static void cut_sock(sock_t s) { shutdown(s, SD_BOTH); }
-static void send_timeout(sock_t s, int ms) { DWORD t = static_cast<DWORD>(ms); setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&t), sizeof(t)); }
-using sockopt_int = DWORD;
-#else
-#  include <arpa/inet.h>
-#  include <netinet/in.h>
-#  include <netinet/tcp.h>
-#  include <sys/select.h>
-#  include <sys/socket.h>
-#  include <unistd.h>
-using sock_t = int;
-static const sock_t kBadSock = -1;
-static void close_sock(sock_t s) { close(s); }
-static void cut_sock(sock_t s) { shutdown(s, SHUT_RDWR); }
-static void send_timeout(sock_t s, int ms) { timeval t{ ms / 1000, (ms % 1000) * 1000 }; setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &t, sizeof(t)); }
-using sockopt_int = int;
-#endif
+#include "os/net_sys.hpp"
+
+using sock_t = hml::os::socket_t;
+static const sock_t kBadSock = hml::os::invalid_socket;
+static void close_sock(sock_t s) { hml::os::socket_close(s); }
+static void cut_sock(sock_t s) { hml::os::socket_shutdown(s); }
+static void send_timeout(sock_t s, int ms) { hml::os::set_send_timeout(s, static_cast<unsigned>(ms)); }
 
 // TCP keep-alive on the viewer's socket: a viewer that is gone without closing (cable out, WiFi out of range) is
 // found by the system after about 10 s (5 s idle, then 3 probes 2 s apart) and the connection ends.
-static void keep_alive(sock_t s)
-{
-    sockopt_int on = 1;
-    setsockopt(s, SOL_SOCKET, SO_KEEPALIVE, reinterpret_cast<const char*>(&on), sizeof(on));
-#ifdef TCP_KEEPIDLE
-    sockopt_int idle = 5;
-    setsockopt(s, IPPROTO_TCP, TCP_KEEPIDLE, reinterpret_cast<const char*>(&idle), sizeof(idle));
-#endif
-#ifdef TCP_KEEPINTVL
-    sockopt_int intvl = 2;
-    setsockopt(s, IPPROTO_TCP, TCP_KEEPINTVL, reinterpret_cast<const char*>(&intvl), sizeof(intvl));
-#endif
-#ifdef TCP_KEEPCNT
-    sockopt_int cnt = 3;
-    setsockopt(s, IPPROTO_TCP, TCP_KEEPCNT, reinterpret_cast<const char*>(&cnt), sizeof(cnt));
-#endif
-}
+static void keep_alive(sock_t s) { hml::os::set_keepalive(s, 5, 2, 3); }
 
 namespace hml {
 
@@ -268,9 +233,7 @@ constexpr int kPressBeatMs = 1000;       // while a button is held: an update at
 
 bool wait_readable(sock_t s, int ms)
 {
-    fd_set set; FD_ZERO(&set); FD_SET(s, &set);
-    timeval tv{ ms / 1000, (ms % 1000) * 1000 };
-    return select(static_cast<int>(s + 1), &set, nullptr, nullptr, &tv) > 0;
+    return os::wait_readable(s, ms) > 0;
 }
 
 void put16(std::vector<uint8_t>& b, int v) { b.push_back(static_cast<uint8_t>(v >> 8)); b.push_back(static_cast<uint8_t>(v)); }
@@ -521,8 +484,7 @@ struct VncServer::Impl {
                 close_sock(c);
                 continue;
             }
-            int one = 1;
-            setsockopt(c, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&one), sizeof(one));
+            os::set_nodelay(c);
             // a viewer that stops reading: a frame that cannot be sent in 5 s ends the connection (it held
             // the server, and with it the stop of the runtime and the restart after a deploy)
             send_timeout(c, 5000);
@@ -791,21 +753,10 @@ bool VncServer::start(const json* section, const json* local, lv_display_t* disp
     if(m.cfg.short_password)
         HML_WARN("remote: the password in project.local.json is shorter than %d characters: it is not used, only this machine itself can connect (set one in System > Remote)", static_cast<int>(kVncMinPassword));
 
-#ifdef _WIN32
-    WSADATA wsa;
-    WSAStartup(MAKEWORD(2, 2), &wsa);
-#endif
+    os::net_start();
     m.listen_sock = socket(AF_INET, SOCK_STREAM, 0);
     if(m.listen_sock == kBadSock) { HML_ERROR("remote: cannot create a socket"); return false; }
-    // (Windows: without SO_EXCLUSIVEADDRUSE a bind to every address works on a port another program holds on one address -
-    // 127.0.0.1 - and connections to that address go to the other program, #733)
-#ifdef _WIN32
-    BOOL excl = TRUE;
-    setsockopt(m.listen_sock, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char*>(&excl), sizeof(excl));
-#else
-    int one = 1;
-    setsockopt(m.listen_sock, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
-#endif
+    os::set_listen_options(m.listen_sock);                // (Windows: SO_EXCLUSIVEADDRUSE, #733)
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = htonl(m.password.empty() ? INADDR_LOOPBACK : INADDR_ANY);

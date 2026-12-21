@@ -45,10 +45,13 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_S
 # (project_archive.cpp: the project file format, shared with the runtime)
 # (deploy_link.cpp: deploying without SSH - the certificates and the TLS connection, shared with the runtime)
 # (host/: one file per part of the host - host/host.hpp lists them)
+# (the sockets of deploy_link.cpp: src/os/net*.cpp, those of this OS - the root CMakeLists.txt picks them)
+set(HML_OS_NET_SOURCES ${HML_OS_SOURCES})
+list(FILTER HML_OS_NET_SOURCES INCLUDE REGEX "/os/net(_[a-z]+)?\\.cpp$")
 add_executable(hml_designer WIN32
   host/main.cpp host/bindings.cpp host/project.cpp host/run.cpp host/deploy_ssh.cpp host/deploy_direct.cpp
   host/compare.cpp host/window.cpp host/util.cpp host/save.cpp host/host.hpp
-  ${CMAKE_SOURCE_DIR}/src/project_archive.cpp ${CMAKE_SOURCE_DIR}/src/deploy_link.cpp ${CMAKE_SOURCE_DIR}/src/net_connect.cpp)
+  ${CMAKE_SOURCE_DIR}/src/project_archive.cpp ${CMAKE_SOURCE_DIR}/src/deploy_link.cpp ${HML_OS_NET_SOURCES})
 hml_version_resource(hml_designer "Tsukuraku designer")
 target_include_directories(hml_designer PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_CURRENT_BINARY_DIR}/generated)
 target_link_libraries(hml_designer PRIVATE webview::core hml_json hml_miniz hml_mbedtls)
@@ -74,7 +77,7 @@ endif()
 # into, which document is the designer's page): test/host_test.cpp, run by ctest (tests/CMakeLists.txt adds it).
 if(HML_TESTS)
   add_executable(hml_designer_host_tests test/host_test.cpp host/util.cpp host/save.cpp host/host.hpp
-    ${CMAKE_SOURCE_DIR}/src/project_archive.cpp ${CMAKE_SOURCE_DIR}/src/deploy_link.cpp ${CMAKE_SOURCE_DIR}/src/net_connect.cpp)
+    ${CMAKE_SOURCE_DIR}/src/project_archive.cpp ${CMAKE_SOURCE_DIR}/src/deploy_link.cpp ${HML_OS_NET_SOURCES})
   target_include_directories(hml_designer_host_tests PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_CURRENT_BINARY_DIR}/generated)
   target_link_libraries(hml_designer_host_tests PRIVATE webview::core hml_json hml_miniz hml_mbedtls)
   if(MSVC)

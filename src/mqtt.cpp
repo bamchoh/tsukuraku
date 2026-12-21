@@ -1,19 +1,11 @@
 #include "mqtt.hpp"
 #include <chrono>
 #include <cstring>
-#include "net_connect.hpp"
+#include "os/net_sys.hpp"
 #include "util.hpp"
 
 #ifdef _WIN32
-#  include <winsock2.h>
-#  include <ws2tcpip.h>
-#  include <wincrypt.h>
-#else
-#  include <fcntl.h>
-#  include <netdb.h>
-#  include <poll.h>
-#  include <sys/socket.h>
-#  include <unistd.h>
+#  include <wincrypt.h>                // (the certificates of the system: load_system_ca)
 #endif
 
 #include <mbedtls/ctr_drbg.h>
@@ -253,27 +245,17 @@ namespace {
 // non-blocking for good: every write and read has a time limit).
 int connect_with_timeout(const std::string& host, uint16_t port, uint32_t timeout_ms, const std::function<bool()>& keep_going, std::string& err)
 {
-#ifdef _WIN32
-    static bool wsa = [] { WSADATA d; return WSAStartup(MAKEWORD(2, 2), &d) == 0; }();
-    (void)wsa;
-#endif
+    os::net_start();
     addrinfo hints{}, *res = nullptr;
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
     if(getaddrinfo(host.c_str(), std::to_string(port).c_str(), &hints, &res) != 0 || !res) { err = "cannot resolve '" + host + "'"; return -1; }
     int fd = -1;
     for(addrinfo* a = res; a && fd < 0; a = a->ai_next) {
-#ifdef _WIN32
-        SOCKET so = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
-        if(so == INVALID_SOCKET) continue;
-        if(socket_connect_within(static_cast<std::intptr_t>(so), a->ai_addr, static_cast<int>(a->ai_addrlen), timeout_ms, keep_going) == 0) fd = static_cast<int>(so);
-        else closesocket(so);
-#else
-        int so = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
-        if(so < 0) continue;
-        if(socket_connect_within(so, a->ai_addr, static_cast<int>(a->ai_addrlen), timeout_ms, keep_going) == 0) fd = so;
-        else ::close(so);
-#endif
+        const os::socket_t so = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
+        if(so == os::invalid_socket) continue;
+        if(os::socket_connect_within(so, a->ai_addr, static_cast<int>(a->ai_addrlen), timeout_ms, keep_going) == 0) fd = static_cast<int>(so);
+        else os::socket_close(so);
     }
     freeaddrinfo(res);
     if(fd < 0) err = "cannot connect to " + host + ":" + std::to_string(port) + " (no answer within " + std::to_string(timeout_ms) + " ms, or refused)";

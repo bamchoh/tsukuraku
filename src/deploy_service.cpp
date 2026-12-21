@@ -19,26 +19,14 @@
 #include "project_archive.hpp"
 #include "util.hpp"
 
-#ifdef _WIN32
-#  ifndef NOMINMAX
-#    define NOMINMAX
-#  endif
-#  include <winsock2.h>
-#  include <ws2tcpip.h>
-using sock_t = SOCKET;
-static const sock_t kInvalidSock = INVALID_SOCKET;
-static void sock_close(sock_t s) { closesocket(s); }
-#else
-#  include <arpa/inet.h>
-#  include <netinet/in.h>
-#  include <sys/select.h>
-#  include <sys/socket.h>
-#  include <sys/stat.h>
-#  include <unistd.h>
-using sock_t = int;
-static const sock_t kInvalidSock = -1;
-static void sock_close(sock_t s) { ::close(s); }
+#include "os/net_sys.hpp"
+#ifndef _WIN32
+#  include <sys/stat.h>                  // (chmod: stage 2 of #1005)
 #endif
+
+using sock_t = hml::os::socket_t;
+static const sock_t kInvalidSock = hml::os::invalid_socket;
+static void sock_close(sock_t s) { hml::os::socket_close(s); }
 
 namespace fs = std::filesystem;
 
@@ -47,14 +35,7 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 
-int wait_readable(sock_t s, int ms)
-{
-    fd_set r;
-    FD_ZERO(&r);
-    FD_SET(s, &r);
-    timeval tv{ ms / 1000, (ms % 1000) * 1000 };
-    return select(static_cast<int>(s) + 1, &r, nullptr, nullptr, &tv);
-}
+using os::wait_readable;
 
 std::string now_text()
 {
@@ -291,21 +272,10 @@ bool DeployService::start(std::string* error)
     if(!enabled_ || dir_.empty()) return false;
     if(thread_.joinable()) thread_.join();
     if(fingerprint().empty()) return fail("the certificate of this device cannot be read or made in " + dir_);
-#ifdef _WIN32
-    WSADATA wsa;
-    WSAStartup(MAKEWORD(2, 2), &wsa);
-#endif
+    os::net_start();
     sock_t s = socket(AF_INET, SOCK_STREAM, 0);
     if(s == kInvalidSock) return fail("cannot create a socket");
-    // (Windows: without SO_EXCLUSIVEADDRUSE a bind to every address works on a port another program holds on one address -
-    // 127.0.0.1 - and connections to that address go to the other program, #733)
-#ifdef _WIN32
-    BOOL excl = TRUE;
-    setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char*>(&excl), sizeof(excl));
-#else
-    int one = 1;
-    setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
-#endif
+    os::set_listen_options(s);                           // (Windows: SO_EXCLUSIVEADDRUSE, #733)
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = htonl(INADDR_ANY);
@@ -314,11 +284,7 @@ bool DeployService::start(std::string* error)
         sock_close(s);
         return fail("port " + std::to_string(port_cfg_) + " is in use");
     }
-#ifdef _WIN32
-    int len = sizeof(addr);
-#else
     socklen_t len = sizeof(addr);
-#endif
     getsockname(s, reinterpret_cast<sockaddr*>(&addr), &len);
     listen_sock_ = static_cast<std::intptr_t>(s);
     port_ = ntohs(addr.sin_port);
@@ -517,11 +483,7 @@ void DeployService::run()
     while(!stop_) {
         if(wait_readable(ls, 200) <= 0) continue;
         sockaddr_in peer{};
-#ifdef _WIN32
-        int len = sizeof(peer);
-#else
         socklen_t len = sizeof(peer);
-#endif
         const sock_t c = ::accept(ls, reinterpret_cast<sockaddr*>(&peer), &len);
         if(c == kInvalidSock) continue;
         char ip[64] = "?";

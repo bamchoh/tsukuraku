@@ -384,6 +384,18 @@ endif()
 # (each compiled it on its own: twice the time of a build). OBJECT, not STATIC: the drivers and widgets register
 # themselves from objects nothing else refers to, and a linker would drop them out of a static library.
 file(GLOB HML_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp)
+# The OS layer (src/os/, issue #1005): os/<part>.hpp is the interface, the file's suffix says which OS it is for:
+#   *_win.cpp Windows; *_posix.cpp Linux and macOS; *_linux.cpp Linux only; *_none.cpp an OS that has not got the part
+#   (it answers "not available": macOS ... for what *_linux.cpp does). A file without one of these is for every OS.
+file(GLOB HML_OS_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/os/*.cpp)
+if(WIN32)
+  list(FILTER HML_OS_SOURCES EXCLUDE REGEX "_(posix|linux|none)\\.cpp$")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  list(FILTER HML_OS_SOURCES EXCLUDE REGEX "_(win|none)\\.cpp$")
+else()
+  list(FILTER HML_OS_SOURCES EXCLUDE REGEX "_(win|linux)\\.cpp$")
+endif()
+list(APPEND HML_SOURCES ${HML_OS_SOURCES})
 set(HML_CORE_SOURCES ${HML_SOURCES})
 list(FILTER HML_CORE_SOURCES EXCLUDE REGEX "/(main|platform_[a-z]+)\\.cpp$")
 set(HML_APP_SOURCES ${HML_SOURCES})

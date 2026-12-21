@@ -40,18 +40,13 @@
 #include "tag.hpp"
 #include "util.hpp"
 #include "write_tag.hpp"
+#include "os/net.hpp"
 
 #if defined(HML_WITH_OPCUA)
 
 #if defined(__GNUC__)
 #  pragma GCC diagnostic push
 #  pragma GCC diagnostic ignored "-Wunused-parameter"
-#endif
-#ifdef _WIN32
-#  include <winsock2.h>
-#  include <ws2tcpip.h>
-#else
-#  include <unistd.h>                 // gethostname
 #endif
 #include <cmath>
 #include <mbedtls/net_sockets.h>
@@ -364,8 +359,8 @@ bool OpcUaServerDriver::own_certificate(UA_ByteString& cert, UA_ByteString& key,
         std::error_code ec;
         if(!std::filesystem::exists(std::filesystem::u8path(cf), ec)) {
             HML_INFO("opcua: making this server's certificate (%s)", app_uri_.c_str());
-            char host[256] = "localhost";
-            gethostname(host, sizeof(host) - 1);
+            std::string host = os::host_name();
+            if(host.empty()) host = "localhost";
             const std::string san_uri = "URI:" + app_uri_, san_host = std::string("DNS:") + host;
             UA_String subject[] = { UA_STRING_STATIC("O=Tsukuraku"), UA_STRING_STATIC("CN=Tsukuraku OPC UA server") };
             UA_String san[] = { UA_STRING(const_cast<char*>(san_uri.c_str())), UA_STRING(const_cast<char*>(san_host.c_str())),
@@ -396,32 +391,7 @@ bool OpcUaServerDriver::own_certificate(UA_ByteString& cert, UA_ByteString& key,
 
 // The port must be free on IPv4: not held by another server, nor by a client that got it as its own
 // port. (open62541 starts when it can bind any address of the host, e.g. only IPv6.)
-static bool port_free_v4(uint16_t port)
-{
-#ifdef _WIN32
-    // SO_REUSEADDR on Windows would take a port over from its holder: ask with SO_EXCLUSIVEADDRUSE
-    mbedtls_net_context init;                                  // (mbedTLS starts Winsock)
-    mbedtls_net_init(&init);
-    mbedtls_net_free(&init);
-    SOCKET s = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if(s == INVALID_SOCKET) return true;                       // (cannot ask: let open62541 try)
-    BOOL one = TRUE;
-    ::setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char*>(&one), sizeof(one));
-    sockaddr_in a{};
-    a.sin_family = AF_INET;
-    a.sin_port = htons(port);
-    a.sin_addr.s_addr = htonl(INADDR_ANY);
-    const bool ok = ::bind(s, reinterpret_cast<sockaddr*>(&a), sizeof(a)) == 0;
-    ::closesocket(s);
-    return ok;
-#else
-    mbedtls_net_context probe;                                 // SO_REUSEADDR, as open62541 binds
-    mbedtls_net_init(&probe);
-    const int r = mbedtls_net_bind(&probe, "0.0.0.0", std::to_string(port).c_str(), MBEDTLS_NET_PROTO_TCP);
-    mbedtls_net_free(&probe);
-    return r == 0;
-#endif
-}
+static bool port_free_v4(uint16_t port) { return os::tcp_port_free_v4(port); }
 
 bool OpcUaServerDriver::start()
 {
