@@ -45,9 +45,10 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_S
 # (project_archive.cpp: the project file format, shared with the runtime)
 # (deploy_link.cpp: deploying without SSH - the certificates and the TLS connection, shared with the runtime)
 # (host/: one file per part of the host - host/host.hpp lists them)
-# (the sockets of deploy_link.cpp: src/os/net*.cpp, those of this OS - the root CMakeLists.txt picks them)
+# (the OS layer of those two: src/os/net*.cpp (sockets) and src/os/fs*.cpp (cache folder, rights of a key file),
+#  those of this OS - the root CMakeLists.txt picks them)
 set(HML_OS_NET_SOURCES ${HML_OS_SOURCES})
-list(FILTER HML_OS_NET_SOURCES INCLUDE REGEX "/os/net(_[a-z]+)?\\.cpp$")
+list(FILTER HML_OS_NET_SOURCES INCLUDE REGEX "/os/(net|fs)(_[a-z]+)?\\.cpp$")
 add_executable(hml_designer WIN32
   host/main.cpp host/bindings.cpp host/project.cpp host/run.cpp host/deploy_ssh.cpp host/deploy_direct.cpp
   host/compare.cpp host/window.cpp host/util.cpp host/save.cpp host/host.hpp

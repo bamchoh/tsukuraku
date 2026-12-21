@@ -7,8 +7,6 @@
 
 namespace hml::os {
 
-bool local_time(std::time_t t, std::tm& out) { return localtime_s(&out, &t) == 0; }
-
 bool system_settings_settable() { return false; }          // information only on the PC
 
 std::uint64_t process_cpu_us()

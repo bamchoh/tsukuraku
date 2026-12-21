@@ -11,12 +11,8 @@
 #include <fstream>
 #include <sstream>
 
+#include "os/fs.hpp"
 #include "os/net_sys.hpp"
-#ifndef _WIN32
-#  include <pwd.h>                       // (the home folder, chmod: stage 2 of #1005)
-#  include <sys/stat.h>
-#  include <unistd.h>
-#endif
 
 using sock_t = hml::os::socket_t;
 static const sock_t kInvalidSock = hml::os::invalid_socket;
@@ -169,15 +165,8 @@ bool fail(std::string* error, const std::string& msg)
 
 std::string default_file()
 {
-#ifdef _WIN32
-    const char* home = std::getenv("USERPROFILE");
-#else
-    const char* home = std::getenv("HOME");
-    if(!home || !*home) {
-        if(struct passwd* pw = getpwuid(getuid())) home = pw->pw_dir;
-    }
-#endif
-    return std::string(home && *home ? home : ".") + "/.ssh/authorized_keys";
+    const std::string home = os::home_dir();
+    return (home.empty() ? std::string(".") : home) + "/.ssh/authorized_keys";
 }
 
 std::vector<std::string> read_lines(const std::string& path)
@@ -201,9 +190,7 @@ bool write_lines(const std::string& path, const std::vector<std::string>& lines,
     if(!dir.empty() && !fs::exists(dir, ec)) {
         fs::create_directories(dir, ec);
         if(ec) return fail(error, "cannot create " + dir.u8string());
-#ifndef _WIN32
-        chmod(dir.c_str(), 0700);
-#endif
+        os::chmod_private_dir(dir);
     }
     fs::path tmp = p;
     tmp += ".hml-tmp";
@@ -214,9 +201,7 @@ bool write_lines(const std::string& path, const std::vector<std::string>& lines,
         f.flush();
         if(!f) return fail(error, "cannot write " + tmp.u8string());
     }
-#ifndef _WIN32
-    chmod(tmp.c_str(), 0600);
-#endif
+    os::chmod_private_file(tmp);
     fs::rename(tmp, p, ec);
     if(ec) { fs::remove(tmp, ec); return fail(error, "cannot replace " + path); }
     return true;

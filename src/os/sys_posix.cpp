@@ -10,8 +10,6 @@
 
 namespace hml::os {
 
-bool local_time(std::time_t t, std::tm& out) { return localtime_r(&t, &out) != nullptr; }
-
 bool system_settings_settable() { return true; }
 
 std::uint64_t process_cpu_us()

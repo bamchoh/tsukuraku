@@ -1,4 +1,5 @@
 #include "datetime_view.hpp"
+#include "os/time.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -114,11 +115,7 @@ std::optional<DateTime> datetime_from_number(double n, DateTimeMode mode)
     if(n > 253402300799.0) return std::nullopt;              // the last second of the year 9999
     const std::time_t tt = static_cast<std::time_t>(n);
     std::tm tm{};
-#ifdef _WIN32
-    if(localtime_s(&tm, &tt) != 0) return std::nullopt;
-#else
-    if(!localtime_r(&tt, &tm)) return std::nullopt;
-#endif
+    if(!os::local_time(tt, tm)) return std::nullopt;
     DateTime t{ tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec };
     if(mode == DateTimeMode::Date) t.hour = t.minute = t.second = 0;
     return datetime_valid(t) ? std::optional<DateTime>(t) : std::nullopt;

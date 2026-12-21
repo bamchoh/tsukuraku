@@ -1,4 +1,5 @@
 #include "script.hpp"
+#include "os/time.hpp"
 #include "sys_tags.hpp"
 #include <algorithm>
 #include <cmath>
@@ -315,11 +316,7 @@ struct ScriptEngine::Impl {
         bool utc = false;
         if(*fmt == '!') { utc = true; fmt++; }
         std::tm tmv{};
-#ifdef _WIN32
-        const bool ok = (utc ? gmtime_s(&tmv, &t) : localtime_s(&tmv, &t)) == 0;
-#else
-        const bool ok = (utc ? gmtime_r(&t, &tmv) : localtime_r(&t, &tmv)) != nullptr;
-#endif
+        const bool ok = utc ? os::utc_time(t, tmv) : os::local_time(t, tmv);
         if(!ok) return luaL_error(L, "date result cannot be represented in this installation");
         if(std::strcmp(fmt, "*t") == 0) {
             lua_createtable(L, 0, 9);

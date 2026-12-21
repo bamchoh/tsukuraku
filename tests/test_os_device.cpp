@@ -15,15 +15,8 @@
 
 using namespace hml;
 
-TEST_CASE("os/sys: local time, the process's CPU time and memory")
+TEST_CASE("os/sys: the process's CPU time and memory")
 {
-    std::tm tm{};
-    REQUIRE(os::local_time(std::time_t(86400 * 365), tm));          // 1971-01-01 00:00 UTC: 1970 or 1971 in any zone
-    CHECK((tm.tm_year == 70 || tm.tm_year == 71));
-    const std::time_t now = std::time(nullptr);
-    REQUIRE(os::local_time(now, tm));
-    CHECK(tm.tm_year >= 126);
-
     const std::uint64_t a = os::process_cpu_us();
     volatile double x = 0;
     for(int i = 0; i < 2000000; i++) x = x + i * 0.5;

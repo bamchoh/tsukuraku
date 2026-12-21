@@ -1,15 +1,11 @@
 #pragma once
-// The device the runtime runs on (issue #1005, stage 3): its clock in local time, the CPU time and memory of this
+// The device the runtime runs on (issue #1005, stage 3): the CPU time and memory of this
 // process, the backlight of its screen, and whether its clock and IP settings are changed by the runtime.
 // os/sys_win.cpp (Windows), os/sys_posix.cpp (Linux and macOS); the backlight: os/sys_linux.cpp (Linux),
 // os/sys_win.cpp, os/sys_none.cpp (others: none).
 #include <cstdint>
-#include <ctime>
 
 namespace hml::os {
-
-// t in local time (localtime_s / localtime_r); false when it cannot be told.
-bool local_time(std::time_t t, std::tm& out);
 
 // Whether System > Date and time and System > Network can change the clock and the IP settings (through timedatectl
 // and nmcli - which may still be missing). False on Windows: they are set in Windows, the pages only show them.

@@ -1,4 +1,5 @@
 #include "system_log.hpp"
+#include "os/time.hpp"
 #include "logdb.hpp"
 #include <atomic>
 #include <chrono>
@@ -29,11 +30,7 @@ std::tm local_tm(int64_t ms)
 {
     std::time_t t = static_cast<std::time_t>(ms / 1000);
     std::tm tm{};
-#if defined(_WIN32)
-    localtime_s(&tm, &t);
-#else
-    localtime_r(&t, &tm);
-#endif
+    os::local_time(t, tm);
     return tm;
 }
 
