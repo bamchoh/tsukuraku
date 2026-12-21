@@ -421,8 +421,9 @@ jobs:
             sleep 30
           done
           exit 1
+      # (-k 0: every file that does not compile is listed, not the first only)
       - name: Build the runtime and the unit tests
-        run: cmake --build build --target hml_runtime hml_tests
+        run: cmake --build build --target hml_runtime hml_tests -- -k 0
       - name: Run the small tests
         run: ctest --test-dir build --output-on-failure -L small
       - name: Upload test log on failure
