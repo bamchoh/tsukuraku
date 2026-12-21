@@ -13,20 +13,7 @@
 #include <cstdlib>
 #include <mutex>
 #include <thread>
-#if defined(__linux__)
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <unistd.h>
-#endif
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-#endif
+#include "os/disk.hpp"
 
 namespace hml {
 
@@ -177,40 +164,7 @@ std::vector<std::string> s_errors;               // the last few error lines
 
 void set_log_quiet(bool quiet) { s_log_quiet = quiet; }
 
-bool cap_log_file(int fd, long long max_bytes)
-{
-#if defined(__linux__)
-    struct stat st;
-    if(fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < max_bytes) return false;
-    // (a file that is not appended to would go on at its old place after it was emptied, behind a hole)
-    const int fl = fcntl(fd, F_GETFL);
-    if(fl < 0 || !(fl & O_APPEND)) return false;
-    char path[4096];
-    const ssize_t n = readlink(("/proc/self/fd/" + std::to_string(fd)).c_str(), path, sizeof path - 1);
-    if(n > 0) {
-        path[n] = 0;
-        // (no link is followed: the copy is a file of the folder the log is in, written as the user the runtime runs as)
-        const int in = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-        const int out = in >= 0 ? open((std::string(path) + ".1").c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644) : -1;
-        if(in >= 0 && out >= 0) {
-            char buf[65536];
-            ssize_t got;
-            while((got = read(in, buf, sizeof buf)) > 0) {
-                ssize_t done = 0;
-                while(done < got) { const ssize_t w = write(out, buf + done, static_cast<size_t>(got - done)); if(w <= 0) { got = -1; break; } done += w; }
-                if(got < 0) break;
-            }
-        }
-        if(in >= 0) close(in);
-        if(out >= 0) close(out);
-    }
-    // (also when the copy could not be written - a full disk: the bound is what counts)
-    return ftruncate(fd, 0) == 0;
-#else
-    (void)fd; (void)max_bytes;
-    return false;
-#endif
-}
+bool cap_log_file(int fd, long long max_bytes) { return os::cap_log_file(fd, max_bytes); }
 
 std::vector<std::string> recent_log_errors()
 {
@@ -288,29 +242,6 @@ std::string vformat(const char* fmt, ...)
     return s;
 }
 
-// The bytes of a file on the disk itself, not only in the cache of the OS (#725). Without it a power cut right after the
-// rename could leave the new name with no data in it: an empty project.local.json, the settings made on the device gone.
-// what: a file, or (Linux) the folder whose entry the rename changed. False when it could not be done (said by the caller).
-static bool flush_to_disk(const std::filesystem::path& what, bool folder)
-{
-#ifdef _WIN32
-    if(folder) return true;                      // (NTFS keeps its folders in its journal)
-    HANDLE h = CreateFileW(what.wstring().c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if(h == INVALID_HANDLE_VALUE) return false;
-    const bool ok = FlushFileBuffers(h) != 0;
-    CloseHandle(h);
-    return ok;
-#elif defined(__linux__)
-    const int fd = ::open(what.c_str(), (folder ? O_RDONLY | O_DIRECTORY : O_WRONLY) | O_CLOEXEC);
-    if(fd < 0) return false;
-    const bool ok = ::fsync(fd) == 0;
-    ::close(fd);
-    return ok;
-#else
-    (void)what; (void)folder;
-    return true;
-#endif
-}
 
 bool write_file_atomic(const std::string& path, const std::string& data, std::string* err, bool owner_only)
 {
@@ -332,11 +263,11 @@ bool write_file_atomic(const std::string& path, const std::string& data, std::st
     // the program, which other users of the PC may be allowed to write)
     if(owner_only && !deploy_owner_only(tmp.u8string())) HML_WARN("'%s': its access rights could not be set to its owner alone", path.c_str());
     // (on the disk before it takes the old file's name: a power cut leaves the old file or the new one, never an empty one)
-    if(!flush_to_disk(tmp, false)) HML_WARN("'%s': could not be written through to the disk (a power cut now could lose it)", path.c_str());
+    if(!os::flush_to_disk(tmp, false)) HML_WARN("'%s': could not be written through to the disk (a power cut now could lose it)", path.c_str());
     fs::rename(tmp, p, ec);                      // replaces the old file in one step
     if(ec) { if(err) *err = "cannot replace '" + path + "': " + ec.message(); fs::remove(tmp, ec); return false; }
     // (the new name itself on the disk; else after a power cut the folder may still name the old file)
-    flush_to_disk(p.has_parent_path() ? p.parent_path() : fs::path("."), true);
+    os::flush_to_disk(p.has_parent_path() ? p.parent_path() : fs::path("."), true);
     return true;
 }
 
