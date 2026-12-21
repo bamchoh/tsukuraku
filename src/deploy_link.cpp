@@ -1,4 +1,5 @@
 #include "deploy_link.hpp"
+#include "os/fs.hpp"
 #include "os/net_sys.hpp"
 
 #include <algorithm>
@@ -19,14 +20,6 @@
 #include "mbedtls/ssl.h"
 #include "mbedtls/x509_crt.h"
 #include "psa/crypto.h"
-
-// (the rights of a key file: stage 2 of #1005)
-#ifdef _WIN32
-#  include <windows.h>
-#  include <aclapi.h>
-#else
-#  include <sys/stat.h>
-#endif
 
 using dsock_t = hml::os::socket_t;
 static const dsock_t kNoSock = hml::os::invalid_socket;
@@ -122,11 +115,7 @@ bool write_text(const fs::path& p, const std::string& data, bool secret)
     {
         std::ofstream f(p, std::ios::binary | std::ios::trunc);
         if(!f) return false;
-#ifndef _WIN32
-        if(secret) ::chmod(p.c_str(), 0600);                       // before the key is in it
-#else
         if(secret) deploy_owner_only(p.u8string());                 // (an empty file yet: before the key is in it)
-#endif
         f.write(data.data(), static_cast<std::streamsize>(data.size()));
         if(!f.good()) return false;
     }
@@ -150,40 +139,7 @@ bool fingerprint_of_pem(const std::string& cert_pem, std::string& out)
 // of the PC could read a private key and pose as this end. Only its owner (and SYSTEM) may now.
 bool deploy_owner_only(const std::string& path)
 {
-#ifdef _WIN32
-    HANDLE tok = nullptr;
-    if(!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &tok)) return false;
-    DWORD need = 0;
-    GetTokenInformation(tok, TokenUser, nullptr, 0, &need);
-    std::vector<unsigned char> buf(need ? need : 1);
-    const bool got = GetTokenInformation(tok, TokenUser, buf.data(), need, &need) != 0;
-    CloseHandle(tok);
-    if(!got) return false;
-    PSID me = reinterpret_cast<TOKEN_USER*>(buf.data())->User.Sid;
-    SID_IDENTIFIER_AUTHORITY nt = SECURITY_NT_AUTHORITY;
-    PSID system = nullptr;
-    if(!AllocateAndInitializeSid(&nt, 1, SECURITY_LOCAL_SYSTEM_RID, 0, 0, 0, 0, 0, 0, 0, &system)) return false;
-    EXPLICIT_ACCESSW ea[2] = {};
-    for(int i = 0; i < 2; i++) {
-        ea[i].grfAccessPermissions = GENERIC_ALL;
-        ea[i].grfAccessMode = SET_ACCESS;
-        ea[i].grfInheritance = NO_INHERITANCE;
-        ea[i].Trustee.TrusteeForm = TRUSTEE_IS_SID;
-        ea[i].Trustee.TrusteeType = TRUSTEE_IS_USER;
-        ea[i].Trustee.ptstrName = static_cast<LPWSTR>(i == 0 ? me : system);
-    }
-    PACL acl = nullptr;
-    bool ok = SetEntriesInAclW(2, ea, nullptr, &acl) == ERROR_SUCCESS;
-    if(ok) {
-        std::wstring w = fs::u8path(path).wstring();
-        ok = SetNamedSecurityInfoW(&w[0], SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, nullptr, nullptr, acl, nullptr) == ERROR_SUCCESS;
-    }
-    if(acl) LocalFree(acl);
-    FreeSid(system);
-    return ok;
-#else
-    return ::chmod(path.c_str(), 0600) == 0;
-#endif
+    return os::set_owner_only(path);
 }
 
 std::string tls_key_pin(const std::string& cert_pem)

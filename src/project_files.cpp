@@ -1,4 +1,5 @@
 #include "project_files.hpp"
+#include "os/fs.hpp"
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
@@ -17,12 +18,10 @@ bool inside(const fs::path& p, const fs::path& root)
 {
     const std::string a = p.generic_u8string(), b = root.generic_u8string();
     if(b.empty() || a.size() <= b.size()) return false;
-#ifdef _WIN32
-    auto lower = [](std::string s) { for(char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); return s; };
-    if(lower(a.substr(0, b.size())) != lower(b)) return false;
-#else
-    if(a.compare(0, b.size(), b) != 0) return false;
-#endif
+    if(os::paths_ignore_case) {
+        auto lower = [](std::string s) { for(char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); return s; };
+        if(lower(a.substr(0, b.size())) != lower(b)) return false;
+    } else if(a.compare(0, b.size(), b) != 0) return false;
     return b.back() == '/' || a[b.size()] == '/';
 }
 } // namespace

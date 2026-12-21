@@ -1,4 +1,5 @@
 #include "project_archive.hpp"
+#include "os/fs.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -248,15 +249,9 @@ fs::path archive_work_dir(const fs::path& archive)
     std::error_code ec;
     fs::path abs = fs::absolute(archive, ec);
     std::string key = ustr(ec ? archive : abs.lexically_normal());
-#ifdef _WIN32
-    std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });   // one file, one folder
-    const char* base = std::getenv("LOCALAPPDATA");
-    fs::path root = base && *base ? fs::u8path(base) / "hml" : fs::temp_directory_path(ec) / "hml";
-#else
-    const char* xdg = std::getenv("XDG_CACHE_HOME");
-    const char* home = std::getenv("HOME");
-    fs::path root = xdg && *xdg ? fs::path(xdg) / "hml" : home && *home ? fs::path(home) / ".cache" / "hml" : fs::temp_directory_path(ec) / "hml";
-#endif
+    if(os::paths_ignore_case)   // one file, one folder
+        std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    const fs::path root = os::user_cache_dir();
     uint64_t h = 1469598103934665603ull;                        // FNV-1a
     for(unsigned char c : key) { h ^= c; h *= 1099511628211ull; }
     char hex[20];
