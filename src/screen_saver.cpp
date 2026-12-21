@@ -5,46 +5,16 @@
 #include <fstream>
 #include <sstream>
 #include "alarm.hpp"
+#include "os/sys.hpp"
 #include "system_settings.hpp"
 #include "tag.hpp"
 #include "users.hpp"
 #include "util.hpp"
-#if defined(__linux__)
-#  include <fcntl.h>
-#  include <linux/fb.h>
-#  include <sys/ioctl.h>
-#  include <unistd.h>
-#endif
 
 namespace hml {
 
 namespace {
 constexpr const char* kTag = "sys.screen.off";
-
-#if defined(__linux__)
-// the first /sys/class/backlight/<x>/bl_power (0 = on, 4 = off) that can be written
-bool sysfs_backlight(bool on)
-{
-    std::error_code ec;
-    for(const auto& e : std::filesystem::directory_iterator("/sys/class/backlight", ec)) {
-        std::ofstream f(e.path() / "bl_power");
-        if(!f) continue;
-        f << (on ? "0" : "4");
-        if(f.good()) return true;
-    }
-    return false;
-}
-// blank the framebuffer (the display controller switches the output off)
-bool fb_blank(bool on)
-{
-    const char* dev = std::getenv("HML_FBDEV");
-    int fd = ::open(dev && *dev ? dev : "/dev/fb0", O_RDWR);
-    if(fd < 0) return false;
-    bool ok = ::ioctl(fd, FBIOBLANK, on ? FB_BLANK_UNBLANK : FB_BLANK_POWERDOWN) == 0;
-    ::close(fd);
-    return ok;
-}
-#endif
 } // namespace
 
 void ScreenSaver::clear()
@@ -94,15 +64,12 @@ void ScreenSaver::update_tag()
 
 void ScreenSaver::backlight(bool on)
 {
-#if defined(__linux__)
-    if(sysfs_backlight(on) || fb_blank(on)) return;
+    if(!os::backlight_switchable()) return;
+    if(os::set_backlight(on)) return;
     if(!backlight_warned_) {
         HML_INFO("screen saver: the backlight cannot be switched here (no writable /sys/class/backlight, framebuffer not blankable): the screen is made black only");
         backlight_warned_ = true;
     }
-#else
-    (void)on;
-#endif
 }
 
 void ScreenSaver::blank()

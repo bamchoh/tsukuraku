@@ -1,14 +1,5 @@
 #include "os/net_sys.hpp"
-// (the serial port: stage 3 of #1005)
-#ifdef _WIN32
-#  include <windows.h>
-#else
-#  include <cerrno>
-#  include <fcntl.h>
-#  include <sys/select.h>
-#  include <termios.h>
-#  include <unistd.h>
-#endif
+#include "os/serial.hpp"
 
 using sock_t = hml::os::socket_t;
 static const sock_t kInvalidSock = hml::os::invalid_socket;
@@ -238,135 +229,20 @@ public:
     std::string describe() const override { return s_.describe(); }
     std::string last_error() const override { return error_; }
 
-#ifdef _WIN32
     bool open() override
     {
         close();
         if(std::string problem = serial_name_problem(s_.device); !problem.empty()) { error_ = problem; return false; }
-        // "\\.\COM10" is needed above COM9 and works for all of them
-        std::string name = s_.device.rfind("\\\\.\\", 0) == 0 ? s_.device : "\\\\.\\" + s_.device;
-        HANDLE h = CreateFileA(name.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
-        if(h == INVALID_HANDLE_VALUE) { error_ = "cannot open " + s_.device + " (error " + std::to_string(GetLastError()) + ")"; return false; }
-        DCB dcb{};
-        dcb.DCBlength = sizeof(dcb);
-        if(!GetCommState(h, &dcb)) { error_ = "not a serial port: " + s_.device; CloseHandle(h); return false; }
-        dcb.BaudRate = static_cast<DWORD>(s_.baud);
-        dcb.ByteSize = static_cast<BYTE>(s_.data_bits);
-        dcb.Parity = s_.parity == 'E' ? EVENPARITY : s_.parity == 'O' ? ODDPARITY : NOPARITY;
-        dcb.fParity = s_.parity != 'N';
-        dcb.StopBits = s_.stop_bits == 2 ? TWOSTOPBITS : ONESTOPBIT;
-        dcb.fBinary = TRUE;
-        dcb.fOutxCtsFlow = dcb.fOutxDsrFlow = FALSE;
-        dcb.fDtrControl = DTR_CONTROL_ENABLE;
-        dcb.fRtsControl = RTS_CONTROL_ENABLE;
-        dcb.fOutX = dcb.fInX = FALSE;
-        dcb.fNull = FALSE;
-        dcb.fAbortOnError = FALSE;
-        if(!SetCommState(h, &dcb)) { error_ = "the port does not accept " + s_.describe(); CloseHandle(h); return false; }
-        h_ = h;
-        discard_input();
-        return true;
+        return port_.open(s_.device, s_.baud, s_.data_bits, s_.parity, s_.stop_bits, s_.describe(), error_);
     }
-    void close() override { if(h_ != INVALID_HANDLE_VALUE) { CloseHandle(h_); h_ = INVALID_HANDLE_VALUE; } }
-    bool is_open() const override { return h_ != INVALID_HANDLE_VALUE; }
-    int read(uint8_t* buf, int max, uint32_t timeout_ms) override
-    {
-        if(h_ == INVALID_HANDLE_VALUE) return -1;
-        // return as soon as something is there, or after timeout_ms with nothing
-        COMMTIMEOUTS to{};
-        to.ReadIntervalTimeout = MAXDWORD;
-        to.ReadTotalTimeoutMultiplier = timeout_ms ? MAXDWORD : 0;
-        to.ReadTotalTimeoutConstant = timeout_ms;
-        to.WriteTotalTimeoutConstant = 1000;
-        SetCommTimeouts(h_, &to);
-        DWORD n = 0;
-        if(!ReadFile(h_, buf, static_cast<DWORD>(max), &n, nullptr)) { error_ = "read failed (error " + std::to_string(GetLastError()) + ")"; return -1; }
-        return static_cast<int>(n);
-    }
-    bool write(const uint8_t* buf, int len) override
-    {
-        DWORD n = 0;
-        if(h_ == INVALID_HANDLE_VALUE || !WriteFile(h_, buf, static_cast<DWORD>(len), &n, nullptr) || n != static_cast<DWORD>(len)) {
-            error_ = "write failed (error " + std::to_string(GetLastError()) + ")";
-            return false;
-        }
-        return true;
-    }
-    void discard_input() override { if(h_ != INVALID_HANDLE_VALUE) PurgeComm(h_, PURGE_RXCLEAR); }
+    void close() override { port_.close(); }
+    bool is_open() const override { return port_.is_open(); }
+    int read(uint8_t* buf, int max, uint32_t timeout_ms) override { return port_.read(buf, max, timeout_ms, error_); }
+    bool write(const uint8_t* buf, int len) override { return port_.write(buf, len, error_); }
+    void discard_input() override { port_.discard_input(); }
 
 private:
-    HANDLE h_ = INVALID_HANDLE_VALUE;
-#else
-    bool open() override
-    {
-        close();
-        if(std::string problem = serial_name_problem(s_.device); !problem.empty()) { error_ = problem; return false; }
-        int fd = ::open(s_.device.c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK);
-        if(fd < 0) { error_ = "cannot open " + s_.device + ": " + std::strerror(errno); return false; }
-        termios t{};
-        if(tcgetattr(fd, &t) != 0) { error_ = "not a serial port: " + s_.device; ::close(fd); return false; }
-        cfmakeraw(&t);
-        speed_t sp = speed_of(s_.baud);
-        if(sp == B0) { error_ = "unsupported baud rate " + std::to_string(s_.baud); ::close(fd); return false; }
-        cfsetispeed(&t, sp);
-        cfsetospeed(&t, sp);
-        t.c_cflag &= ~static_cast<tcflag_t>(CSIZE | PARENB | PARODD | CSTOPB | CRTSCTS);
-        t.c_cflag |= (s_.data_bits == 7 ? CS7 : CS8) | CLOCAL | CREAD;
-        if(s_.parity != 'N') t.c_cflag |= PARENB;
-        if(s_.parity == 'O') t.c_cflag |= PARODD;
-        if(s_.stop_bits == 2) t.c_cflag |= CSTOPB;
-        t.c_cc[VMIN] = 0;
-        t.c_cc[VTIME] = 0;
-        if(tcsetattr(fd, TCSANOW, &t) != 0) { error_ = "the port does not accept " + s_.describe(); ::close(fd); return false; }
-        fd_ = fd;
-        discard_input();
-        return true;
-    }
-    void close() override { if(fd_ >= 0) { ::close(fd_); fd_ = -1; } }
-    bool is_open() const override { return fd_ >= 0; }
-    int read(uint8_t* buf, int max, uint32_t timeout_ms) override
-    {
-        if(fd_ < 0) return -1;
-        fd_set rd;
-        FD_ZERO(&rd);
-        FD_SET(fd_, &rd);
-        timeval tv{ static_cast<time_t>(timeout_ms / 1000), static_cast<suseconds_t>((timeout_ms % 1000) * 1000) };
-        int r = select(fd_ + 1, &rd, nullptr, nullptr, &tv);
-        if(r == 0) return 0;
-        if(r < 0) { if(errno == EINTR) return 0; error_ = std::string("select: ") + std::strerror(errno); return -1; }
-        ssize_t n = ::read(fd_, buf, static_cast<size_t>(max));
-        if(n < 0) { if(errno == EAGAIN || errno == EINTR) return 0; error_ = std::string("read: ") + std::strerror(errno); return -1; }
-        if(n == 0) { error_ = "the port is gone (unplugged?)"; return -1; }     // readable but empty: hang-up
-        return static_cast<int>(n);
-    }
-    bool write(const uint8_t* buf, int len) override
-    {
-        if(fd_ < 0) return false;
-        while(len > 0) {
-            ssize_t n = ::write(fd_, buf, static_cast<size_t>(len));
-            if(n < 0) {
-                if(errno == EAGAIN || errno == EINTR) { usleep(1000); continue; }
-                error_ = std::string("write: ") + std::strerror(errno);
-                return false;
-            }
-            buf += n; len -= static_cast<int>(n);
-        }
-        return true;
-    }
-    void discard_input() override { if(fd_ >= 0) tcflush(fd_, TCIFLUSH); }
-
-private:
-    static speed_t speed_of(int baud)
-    {
-        switch(baud) {
-            case 1200: return B1200;   case 2400: return B2400;   case 4800: return B4800;
-            case 9600: return B9600;   case 19200: return B19200; case 38400: return B38400;
-            case 57600: return B57600; case 115200: return B115200; case 230400: return B230400;
-            default: return B0;
-        }
-    }
-    int fd_ = -1;
-#endif
+    hml::os::SerialPort port_;
     SerialSettings s_;
     std::string    error_;
 };

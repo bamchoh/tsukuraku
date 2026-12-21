@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <map>
+#include "os/sys.hpp"
 #include "util.hpp"
 
 namespace hml {
@@ -38,9 +39,7 @@ public:
         const long more = static_cast<long>(std::count(all.begin(), all.end(), ','));
         return all.substr(0, comma) + vformat("  (+%ld)", more);
     }
-#ifdef _WIN32
-    bool has_apply() const override { return false; }          // information only on the PC
-#endif
+    bool has_apply() const override { return os::system_settings_settable(); }      // information only on the PC
 
     std::vector<SettingField> fields() override
     {
@@ -48,12 +47,12 @@ public:
         auto info = [&](const char* key, const char* label, std::string value) {
             SettingField s; s.key = key; s.label = label; s.type = SettingField::Type::Info; s.value = std::move(value); out.push_back(s);
         };
-#ifdef _WIN32
-        info("host", "Host name", hostname());
-        info("ip", "IP address", local_ip_addresses());
-        info("note", "Note", "IP settings can be changed on Linux (NetworkManager) only");
-        return out;
-#else
+        if(!os::system_settings_settable()) {
+            info("host", "Host name", hostname());
+            info("ip", "IP address", local_ip_addresses());
+            info("note", "Note", "IP settings can be changed on Linux (NetworkManager) only");
+            return out;
+        }
         int rc = 0;
         std::string list = run_command("nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device status", &rc);
         if(rc != 0) {
@@ -106,15 +105,11 @@ public:
         info("current", "Current IP", now.empty() ? "-" : now);
         info("connection", "Connection", con);
         return out;
-#endif
     }
 
     std::string apply(const std::map<std::string, std::string>& values) override
     {
-#ifdef _WIN32
-        (void)values;
-        return "Changing the IP address is only supported on Linux (NetworkManager)";
-#else
+        if(!os::system_settings_settable()) return "Changing the IP address is only supported on Linux (NetworkManager)";
         auto get = [&](const char* k) { auto it = values.find(k); return it == values.end() ? std::string() : it->second; };
         reload_ = false;
         std::string dev = get("interface");
@@ -160,7 +155,6 @@ public:
             return "activation failed: " + trim(out).substr(0, 160);
         }
         return "nmcli: " + trim(direct).substr(0, 160) + " (run sudo ./tools/rpi/install_service.sh --sudoers again in the runtime's folder)";
-#endif
     }
 
     // (another interface: its own settings are shown - every other refusal keeps what was typed)

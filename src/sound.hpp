@@ -25,23 +25,15 @@
 #include <string>
 #include <vector>
 #include "jsonutil.hpp"
+#include "os/sound_types.hpp"          // Pcm, wav_encode, SoundOutput
 
 namespace hml {
-
-struct Pcm {
-    int rate = 22050;
-    int channels = 1;
-    std::vector<int16_t> samples;         // interleaved
-    std::vector<int> pattern;             // a buzzer: on, off, on ... in ms
-    int duration_ms() const { return rate > 0 && channels > 0 ? static_cast<int>(static_cast<int64_t>(samples.size()) / channels * 1000 / rate) : 0; }
-};
 
 constexpr size_t kSoundFileMax = 4u * 1024 * 1024;      // bytes of a sound file
 constexpr int    kSoundMaxMs = 30000;                   // what is longer is cut
 
 // A WAV file as it is on disk -> samples. False with a reason for what is no WAV we can play.
 bool wav_parse(const std::string& bytes, Pcm& out, std::string* err = nullptr);
-std::string wav_encode(const Pcm& pcm);
 // "click", "beep", "alarm"
 bool sound_builtin(const std::string& name, Pcm& out);
 std::vector<std::string> sound_builtin_names();
@@ -49,14 +41,6 @@ void pcm_scale(Pcm& pcm, int volume);                   // 0..100
 // a relative path inside the project folder that ends in .wav
 bool sound_file_name_ok(const std::string& rel);
 
-// Where the sound goes. start() does not wait for the sound to end; a new start() replaces what plays.
-class SoundOutput {
-public:
-    virtual ~SoundOutput() = default;
-    virtual std::string name() const = 0;
-    virtual bool start(const Pcm& pcm, std::string* err) = 0;
-    virtual void stop() = 0;
-};
 std::unique_ptr<SoundOutput> make_audio_output(const std::string& device, std::string* err);
 std::unique_ptr<SoundOutput> make_gpio_output(const std::string& chip, int line, bool active_low, std::string* err);
 
