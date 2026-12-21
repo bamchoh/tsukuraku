@@ -1165,10 +1165,14 @@ TEST_CASE("flow: T14 - rounds that each take most of the limit are never old: th
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
     CHECK(d->count("read 0") >= 4);
-    if(longest < 130) {
-        CHECK(most == 0);
-    } else {
+#ifdef __APPLE__
+    // (only the macOS runners overshoot that much: elsewhere the check always runs, so a skip is never silent)
+    if(longest >= 130) {
         MESSAGE("a sleep of 90 ms took " << longest.load() << " ms here: the rounds were not within the limit");
+    } else
+#endif
+    {
+        CHECK(most == 0);
     }
     d->stop();
 }
