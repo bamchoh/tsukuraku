@@ -78,7 +78,6 @@
 #include "schedule.hpp"
 #include "sound.hpp"
 #include "vnc.hpp"
-#include <csignal>
 #include "deploy_service.hpp"
 #include "device_state.hpp"
 #include "system_access.hpp"
@@ -89,6 +88,7 @@
 #include "users.hpp"
 #include "background_worker.hpp"
 #include "util.hpp"
+#include "os/proc.hpp"
 
 namespace {
 
@@ -498,11 +498,9 @@ int main(int argc, char** argv)
 {
     // Every line out at once, also into a pipe (the designer shows the log of the runtime it started).
     std::setvbuf(stdout, nullptr, _IONBF, 0);
-#ifndef _WIN32
     // A viewer or a designer that goes away while something is being sent to it must not end
     // the runtime (the write fails instead).
-    std::signal(SIGPIPE, SIG_IGN);
-#endif
+    hml::os::ignore_sigpipe();
     // a double click on Windows: no black console beside the HMI; a start that fails says why in a message box
     hml::start_message_begin(hml::start_message_cli(argc, argv));
     // hml_runtime --list-serial-ports: the serial ports of this machine, one per line:
@@ -827,10 +825,7 @@ int main(int argc, char** argv)
     hml::deploy_service().open(hml::device_data_dir(data_dir));
     hml::deploy_service().set_project_dir(info.dir);   // (what an accepted designer may ask for, to compare)
     {   // the program file a runtime sent by a designer would replace (System > Deploy > Runtime)
-        std::string exe = std::filesystem::u8path(argv[0]).filename().u8string();
-#ifdef _WIN32
-        if(exe.size() < 4 || exe.substr(exe.size() - 4) != ".exe") exe += ".exe";
-#endif
+        const std::string exe = hml::os::program_file_name(std::filesystem::u8path(argv[0]).filename().u8string());
         const std::string dir = hml::install_dir();
         if(!dir.empty()) hml::deploy_service().set_runtime_path(dir + "/" + exe);
         // (a runtime sent by a designer: it has started; after a minute of running it is not on trial any more)

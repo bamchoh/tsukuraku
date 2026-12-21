@@ -143,6 +143,7 @@ add_executable(hml_tests
   test_os_net.cpp
   test_os_time.cpp
   test_os_fs.cpp
+  test_os_proc.cpp
 )
 target_include_directories(hml_tests PRIVATE ${doctest_SOURCE_DIR})
 # (for the test sources only: on the runtime's code they kept the compiler cache from sharing what it compiled)

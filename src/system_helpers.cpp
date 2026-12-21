@@ -7,16 +7,7 @@
 #include <sstream>
 
 #include "os/net.hpp"
-
-// (a command of the OS: stage 2 of #1005)
-#ifdef _WIN32
-#  define HML_POPEN _popen
-#  define HML_PCLOSE _pclose
-#else
-#  include <sys/wait.h>
-#  define HML_POPEN popen
-#  define HML_PCLOSE pclose
-#endif
+#include "os/proc.hpp"
 
 namespace hml {
 
@@ -25,16 +16,13 @@ namespace hml {
 std::string run_command(const std::string& cmd, int* exit_code)
 {
     std::string full = cmd + " 2>&1";
-    FILE* p = HML_POPEN(full.c_str(), "r");
+    FILE* p = os::pipe_open(full.c_str(), "r");
     if(!p) { if(exit_code) *exit_code = -1; return ""; }
     std::string out;
     char buf[512];
     size_t n;
     while((n = std::fread(buf, 1, sizeof(buf), p)) > 0) out.append(buf, n);
-    int rc = HML_PCLOSE(p);
-#ifndef _WIN32
-    if(rc != -1 && WIFEXITED(rc)) rc = WEXITSTATUS(rc);
-#endif
+    const int rc = os::exit_code(os::pipe_close(p));
     if(exit_code) *exit_code = rc;
     return out;
 }
