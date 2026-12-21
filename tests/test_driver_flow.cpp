@@ -1122,8 +1122,11 @@ TEST_CASE("flow: T14 - a driver that reads nothing (only \"wo\" rows) is never o
     // writes that keep coming: the round of nothing to read serves them until the queue is empty - for longer than the limit
     uint32_t most = 0;
     std::string advice;
+    // (for 500 ms and at least 15 writes: a sleep of 20 ms took 60 on the macOS machines of the CI)
     const auto t0 = std::chrono::steady_clock::now();
-    for(int v = 1; std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(500); v++) {
+    auto elapsed = [&] { return std::chrono::steady_clock::now() - t0; };
+    for(int v = 1; elapsed() < std::chrono::seconds(3) &&
+                   (elapsed() < std::chrono::milliseconds(500) || rows_named(d->events(), "write ").size() < 15); v++) {
         d->write_tag(*a, v);
         most = std::max(most, d->values_old_ms());
         if(advice.empty()) advice = d->values_old_advice();

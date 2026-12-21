@@ -20,7 +20,11 @@ TEST_CASE("health: the tags are there and a sample fills them - memory held, dis
         CHECK_MESSAGE(tags().find(n) != nullptr, n);
     health_note_pass(1000);
     health_update();
+#if defined(_WIN32) || defined(__linux__)
     CHECK(tags().find("sys.health.memory")->get_number() > 1);         // (the tests hold more than a MB)
+#else
+    CHECK(tags().find("sys.health.memory")->get_number() == 0);        // (not known on macOS: os::process_memory_mb)
+#endif
     CHECK(tags().find("sys.health.disk_free")->get_number() > 0);
     CHECK(tags().find("sys.health.uptime")->get_number() >= 0);
     const double busy = tags().find("sys.health.loop_busy")->get_number();

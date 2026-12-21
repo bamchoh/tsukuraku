@@ -19,6 +19,10 @@
 #include <io.h>
 #include <share.h>
 #include <sys/stat.h>
+#elif defined(__APPLE__)
+#include <fcntl.h>
+#include <sys/param.h>
+#include <unistd.h>
 #endif
 
 using namespace hml;
@@ -59,6 +63,16 @@ bool open_here(const fs::path& p)
     int fd = -1;
     if(_wsopen_s(&fd, p.wstring().c_str(), _O_RDONLY | _O_BINARY, _SH_DENYRW, _S_IREAD) != 0) return true;
     _close(fd);
+    return false;
+#elif defined(__APPLE__)
+    // (no /proc on macOS: the path of each open descriptor is asked for)
+    std::error_code ec;
+    const fs::path want = fs::canonical(p, ec);
+    const int n = getdtablesize();
+    for(int fd = 0; fd < n; fd++) {
+        char path[MAXPATHLEN];
+        if(fcntl(fd, F_GETPATH, path) != -1 && fs::path(path) == want) return true;
+    }
     return false;
 #else
     std::error_code ec;
