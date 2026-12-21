@@ -13,7 +13,11 @@ static void close_sock(tsock_t s) { closesocket(s); }
 #  include <arpa/inet.h>
 #  include <fcntl.h>
 #  include <netinet/in.h>
-#  include <pty.h>
+#  ifdef __APPLE__
+#    include <util.h>   // (openpty: <pty.h> on Linux, <util.h> on macOS)
+#  else
+#    include <pty.h>
+#  endif
 #  include <sys/select.h>
 #  include <sys/socket.h>
 #  include <unistd.h>

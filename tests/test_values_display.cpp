@@ -822,22 +822,23 @@ TEST_CASE("alarm banner and sys.alarm.latest: the most severe first, then an una
     REQUIRE(s != nullptr);
     REQUIRE(ui().show_screen("bn", "none"));
     auto banner = [&] { rt.advance(300); return std::string(lv_label_get_text(lv_obj_get_child(lv_obj_get_child(s, 0), 0))); };
-    auto raise = [&](Tag* x) { x->set_number(1, nullptr); rt.pump(); rt.advance(20); };
+    // (not "raise": doctest calls raise(SIGTRAP) on macOS, which a local lambda of that name hides)
+    auto raise_alarm = [&](Tag* x) { x->set_number(1, nullptr); rt.pump(); rt.advance(20); };
 
-    raise(crit);
-    raise(warn);                                             // newer, less severe: it took the banner
+    raise_alarm(crit);
+    raise_alarm(warn);                                       // newer, less severe: it took the banner
     CHECK(tagstr("sys.alarm.latest") == "Emergency stop");
     CHECK(tagstr("sys.alarm.latest_severity") == "critical");
     CHECK(banner().find("Emergency stop") != std::string::npos);
     CHECK(banner().find("(+1)") != std::string::npos);
-    raise(info);
+    raise_alarm(info);
     CHECK(tagstr("sys.alarm.latest") == "Emergency stop");
     // acknowledged, still active: the most severe stays first
     REQUIRE(alarms().ack("crit", "op"));
     CHECK(tagstr("sys.alarm.latest") == "Emergency stop");
     CHECK(banner().find("Emergency stop") != std::string::npos);
     // of the same severity: the unacknowledged one, then the newest
-    raise(crit2);
+    raise_alarm(crit2);
     CHECK(tagstr("sys.alarm.latest") == "Guard open");
     CHECK(banner().find("Guard open") != std::string::npos);
     REQUIRE(alarms().ack("crit2", "op"));
