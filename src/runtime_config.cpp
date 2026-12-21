@@ -9,9 +9,7 @@
 
 #include <nlohmann/json.hpp>
 
-#ifndef _WIN32
-#  include <unistd.h>
-#endif
+#include "os/proc.hpp"
 
 namespace fs = std::filesystem;
 using json = nlohmann::json;
@@ -87,22 +85,14 @@ std::vector<std::string> apply_runtime_env(const RuntimeConfig& cfg)
     std::vector<std::string> kept;
     for(const auto& [name, value] : cfg.env) {
         if(const char* now = std::getenv(name.c_str()); now) { kept.push_back(name); continue; }
-#ifdef _WIN32
-        _putenv_s(name.c_str(), value.c_str());
-#else
-        setenv(name.c_str(), value.c_str(), 0);
-#endif
+        os::set_env(name, value, false);
     }
     return kept;
 }
 
 void set_env(const std::string& name, const std::string& value)
 {
-#ifdef _WIN32
-    _putenv_s(name.c_str(), value.c_str());
-#else
-    setenv(name.c_str(), value.c_str(), 1);
-#endif
+    os::set_env(name, value, true);
 }
 
 std::string find_default_project(const std::string& home, std::string* from, std::vector<std::string>* looked)
@@ -126,20 +116,22 @@ std::string find_default_project(const std::string& home, std::string* from, std
 std::vector<EnvDefault> default_env(const std::string& run_user, const std::string& x11_dir)
 {
     std::vector<EnvDefault> out;
-#if !defined(_WIN32)
+    // (a system without a user id - Windows - has neither of these)
+    unsigned uid = 0;
+    if(!os::user_id(&uid)) {
+        (void)run_user;
+        (void)x11_dir;
+        return out;
+    }
     std::error_code ec;
     if(!std::getenv("XDG_RUNTIME_DIR")) {
-        const fs::path d = fs::u8path(run_user) / std::to_string(static_cast<unsigned>(getuid()));
+        const fs::path d = fs::u8path(run_user) / std::to_string(uid);
         if(fs::is_directory(d, ec)) out.push_back({ "XDG_RUNTIME_DIR", d.u8string(), "the folder of this user's session" });
     }
     if(!std::getenv("DISPLAY") && !std::getenv("WAYLAND_DISPLAY")) {
         const fs::path x0 = fs::u8path(x11_dir) / "X0";
         if(fs::exists(x0, ec)) out.push_back({ "DISPLAY", ":0", "an X server (or XWayland) is running: " + x0.u8string() });
     }
-#else
-    (void)run_user;
-    (void)x11_dir;
-#endif
     return out;
 }
 

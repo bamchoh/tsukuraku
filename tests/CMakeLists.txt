@@ -143,6 +143,7 @@ add_executable(hml_tests
   test_os_net.cpp
   test_os_time.cpp
   test_os_fs.cpp
+  test_os_proc.cpp
   test_os_device.cpp
 )
 target_include_directories(hml_tests PRIVATE ${doctest_SOURCE_DIR})

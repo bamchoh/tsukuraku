@@ -12,17 +12,10 @@
 #include "jsonutil.hpp"
 #include "project_archive.hpp"
 #include "util.hpp"
+#include "os/disk.hpp"
+#include "os/proc.hpp"
 
-#ifdef _WIN32
-#  ifndef NOMINMAX
-#    define NOMINMAX
-#  endif
-#  include <windows.h>
-#else
-#  include <cstdio>
-#  include <set>
-#  include <unistd.h>
-#endif
+#include <cstdio>
 
 namespace fs = std::filesystem;
 
@@ -120,9 +113,7 @@ bool copy_tree(const fs::path& from, const fs::path& to, const std::atomic<bool>
 } // namespace
 
 namespace { std::string s_archive; }
-#ifndef _WIN32
 namespace { std::vector<UsbVolume> usb_volumes(int* rc_out = nullptr); }   // (below: lsblk)
-#endif
 void transfer_set_archive(const std::string& archive) { s_archive = archive; }
 const std::string& transfer_archive() { return s_archive; }
 
@@ -136,14 +127,12 @@ std::vector<std::string> transfer_locations()
         if(std::find(out.begin(), out.end(), s) == out.end()) out.push_back(s);
     };
     if(const char* env = std::getenv("HML_TRANSFER_DIR"); env && *env) add(fs::u8path(env));
-#ifdef _WIN32
-    const DWORD drives = GetLogicalDrives();
-    for(int i = 0; i < 26; i++) {
-        if(!(drives & (1u << i))) continue;
-        const char root[] = { static_cast<char>('A' + i), ':', '\\', '\0' };
-        if(GetDriveTypeA(root) == DRIVE_REMOVABLE) add(fs::path(root));
+    // Windows: its removable drives
+    std::vector<std::string> roots;
+    if(os::removable_drive_roots(roots)) {
+        for(const std::string& root : roots) add(fs::path(root));
+        return out;
     }
-#else
     // What is mounted of the removable volumes (usb_volumes: a USB device or a card in a slot, never the disk the system
     // runs from). Listing the folders under /media and /mnt showed whatever was mounted there - an internal eMMC too.
     int rc = 0;
@@ -163,7 +152,6 @@ std::vector<std::string> transfer_locations()
             if(!has_sub) add(e.path());
         }
     }
-#endif
     return out;
 }
 
@@ -243,15 +231,14 @@ std::vector<UsbVolume> removable_volumes(const std::vector<BlockDev>& devs)
     return out;
 }
 
-#ifndef _WIN32
 std::string run(const std::string& cmd, int* rc)
 {
     std::string out;
-    FILE* p = popen((cmd + " 2>&1").c_str(), "r");
+    FILE* p = os::pipe_open((cmd + " 2>&1").c_str(), "r");
     if(!p) { if(rc) *rc = -1; return out; }
     char buf[512];
     while(size_t n = fread(buf, 1, sizeof(buf), p)) out.append(buf, n);
-    const int st = pclose(p);
+    const int st = os::pipe_close(p);
     if(rc) *rc = st;
     return out;
 }
@@ -264,7 +251,6 @@ std::vector<UsbVolume> usb_volumes(int* rc_out)
 }
 std::set<std::string>& usb_refused() { static std::set<std::string> s; return s; }    // could not be mounted: said once
 std::set<std::string>& usb_ejected() { static std::set<std::string> s; return s; }    // taken out by the operator
-#endif
 } // namespace
 
 std::vector<UsbVolume> transfer_parse_lsblk(const std::string& json_text)
@@ -292,9 +278,7 @@ std::string transfer_mount_problem(const UsbVolume& v, const std::string& output
 
 std::string transfer_mount_usb()
 {
-#ifdef _WIN32
-    return "";
-#else
+    if(!os::mounts_usb_itself) return "";        // (Windows mounts them)
     std::string problem;
     const std::vector<UsbVolume> vols = usb_volumes();
     // what was unplugged is forgotten: plugged in again it is mounted (and complained about) anew
@@ -316,16 +300,13 @@ std::string transfer_mount_usb()
         HML_WARN("storage: %s", problem.c_str());
     }
     return problem;
-#endif
 }
 
 std::string transfer_eject(const std::string& location)
 {
     if(location.empty()) return "there is no location";
-#ifdef _WIN32
-    return "take the drive out with \"Safely Remove Hardware\" of Windows";
-#else
-    sync();
+    if(!os::mounts_usb_itself) return "take the drive out with \"Safely Remove Hardware\" of Windows";
+    os::sync_all();
     for(const UsbVolume& v : usb_volumes()) {
         if(v.mountpoint != location) continue;
         int rc = 0;
@@ -336,7 +317,6 @@ std::string transfer_eject(const std::string& location)
         return "";
     }
     return "this location is not a removable drive (everything is written out; nothing was unmounted)";
-#endif
 }
 
 std::vector<std::string> transfer_project_files(const std::string& location)

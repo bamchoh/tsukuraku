@@ -20,9 +20,7 @@
 #include "util.hpp"
 
 #include "os/net_sys.hpp"
-#ifndef _WIN32
-#  include <sys/stat.h>                  // (chmod: stage 2 of #1005)
-#endif
+#include "os/proc.hpp"
 
 using sock_t = hml::os::socket_t;
 static const sock_t kInvalidSock = hml::os::invalid_socket;
@@ -78,35 +76,31 @@ std::string deploy_install_runtime(const std::string& staged, const std::string&
     if(!fs::is_regular_file(e, ec)) return refuse("the runtime of this device is not where it is expected (" + exe + ")");
     // (the path goes into a command line: it is this program's own folder, but nothing that a shell reads)
     for(char c : staged) if(c == '"' || c == '$' || c == '`' || c == '%' || c == '&' || c == '^' || c == '!' || c == '\n') return refuse("the folder of the runtime has a name that cannot be used here");
-#ifdef _WIN32
-    const std::string cmd = "\"\"" + s.string() + "\" --help\" >NUL 2>&1";
-#else
-    ::chmod(s.c_str(), 0755);
-    const std::string cmd = "\"" + s.string() + "\" --help >/dev/null 2>&1";
-#endif
+    hml::os::make_executable(s.string());
+    const std::string cmd = hml::os::quiet_command(s.string(), "--help");
     if(std::system(cmd.c_str()) != 0) return refuse("the runtime that was sent does not start on this device (built for another kind of device?)");
     fs::path prev = e;
     prev += ".prev";
     fs::remove(prev, ec);
-#ifdef _WIN32
-    // (a running program cannot be replaced on Windows, only moved aside)
-    fs::rename(e, prev, ec);
-    if(ec) return refuse("the runtime in use cannot be moved aside: " + ec.message());
-    fs::rename(s, e, ec);
-    if(ec) {
-        const std::string why = ec.message();
-        fs::rename(prev, e, ec);
-        return refuse("the new runtime cannot be put in place: " + why);
+    if(!hml::os::can_replace_running_program) {
+        // (a running program cannot be replaced on Windows, only moved aside)
+        fs::rename(e, prev, ec);
+        if(ec) return refuse("the runtime in use cannot be moved aside: " + ec.message());
+        fs::rename(s, e, ec);
+        if(ec) {
+            const std::string why = ec.message();
+            fs::rename(prev, e, ec);
+            return refuse("the new runtime cannot be put in place: " + why);
+        }
+    } else {
+        // The one in use stays as .prev (a second name of the same file), and one rename puts the new one in its place:
+        // there is no moment without a runtime (a power cut there left the device without one)
+        fs::create_hard_link(e, prev, ec);
+        if(ec) { ec.clear(); fs::copy_file(e, prev, fs::copy_options::overwrite_existing, ec); }
+        if(ec) return refuse("the runtime in use cannot be kept as " + prev.filename().u8string() + ": " + ec.message());
+        fs::rename(s, e, ec);
+        if(ec) return refuse("the new runtime cannot be put in place: " + ec.message());
     }
-#else
-    // The one in use stays as .prev (a second name of the same file), and one rename puts the new one in its place:
-    // there is no moment without a runtime (a power cut there left the device without one)
-    fs::create_hard_link(e, prev, ec);
-    if(ec) { ec.clear(); fs::copy_file(e, prev, fs::copy_options::overwrite_existing, ec); }
-    if(ec) return refuse("the runtime in use cannot be kept as " + prev.filename().u8string() + ": " + ec.message());
-    fs::rename(s, e, ec);
-    if(ec) return refuse("the new runtime cannot be put in place: " + ec.message());
-#endif
     // On trial until it has run for a minute (deploy_runtime_trial_passed): the service on a Raspberry Pi puts the one
     // before back when the new one does not start 3 times (tools/rpi/hml.service)
     std::ofstream(fs::u8path(exe + ".trial"), std::ios::binary) << "0\n";
@@ -123,9 +117,8 @@ void deploy_runtime_trial_passed(const std::string& exe)
 const std::string& deploy_rollback_note()
 {
     static const std::string note = [] {
-#ifdef __linux__
-        // (a device updated by Direct deploy keeps its unit: the rollback is in the unit, not in the runtime)
-        if(!std::getenv("INVOCATION_ID")) return std::string();
+        // (a device updated by Direct deploy keeps its unit: the rollback is in the unit, not in the runtime; Linux only)
+        if(!hml::os::started_by_systemd()) return std::string();
         std::ifstream f("/etc/systemd/system/hml.service", std::ios::binary);
         if(!f) return std::string();
         std::stringstream ss;
@@ -133,9 +126,6 @@ const std::string& deploy_rollback_note()
         if(ss.str().find("hml_runtime.trial") != std::string::npos) return std::string();
         return std::string("The service of this device is older than its runtime: a runtime that does not start is not put back. "
                            "Run sudo ./tools/rpi/install_service.sh again (in the runtime's folder).");
-#else
-        return std::string();
-#endif
     }();
     return note;
 }
