@@ -6,17 +6,14 @@
 #include <cstdlib>
 #include <sstream>
 
+#include "os/net.hpp"
+
+// (a command of the OS: stage 2 of #1005)
 #ifdef _WIN32
-#  include <winsock2.h>
-#  include <ws2tcpip.h>
 #  define HML_POPEN _popen
 #  define HML_PCLOSE _pclose
 #else
-#  include <arpa/inet.h>
-#  include <ifaddrs.h>
-#  include <net/if.h>
-#  include <netdb.h>
-#  include <unistd.h>
+#  include <sys/wait.h>
 #  define HML_POPEN popen
 #  define HML_PCLOSE pclose
 #endif
@@ -44,38 +41,7 @@ std::string run_command(const std::string& cmd, int* exit_code)
 
 std::string local_ip_addresses()
 {
-    std::vector<std::string> ips;
-#ifdef _WIN32
-    WSADATA wsa;
-    WSAStartup(MAKEWORD(2, 2), &wsa);
-    char host[256] = "";
-    if(gethostname(host, sizeof(host)) == 0) {
-        addrinfo hints{};
-        hints.ai_family = AF_INET;
-        hints.ai_socktype = SOCK_STREAM;
-        addrinfo* res = nullptr;
-        if(getaddrinfo(host, nullptr, &hints, &res) == 0) {
-            for(addrinfo* ai = res; ai; ai = ai->ai_next) {
-                char txt[INET_ADDRSTRLEN] = "";
-                auto* sin = reinterpret_cast<sockaddr_in*>(ai->ai_addr);
-                if(inet_ntop(AF_INET, &sin->sin_addr, txt, sizeof(txt))) ips.push_back(txt);
-            }
-            freeaddrinfo(res);
-        }
-    }
-#else
-    ifaddrs* list = nullptr;
-    if(getifaddrs(&list) == 0) {
-        for(ifaddrs* a = list; a; a = a->ifa_next) {
-            if(!a->ifa_addr || a->ifa_addr->sa_family != AF_INET) continue;
-            if(a->ifa_flags & IFF_LOOPBACK) continue;
-            char txt[INET_ADDRSTRLEN] = "";
-            auto* sin = reinterpret_cast<sockaddr_in*>(a->ifa_addr);
-            if(inet_ntop(AF_INET, &sin->sin_addr, txt, sizeof(txt))) ips.push_back(std::string(txt) + " (" + a->ifa_name + ")");
-        }
-        freeifaddrs(list);
-    }
-#endif
+    const std::vector<std::string> ips = os::local_ipv4_addresses();
     std::string out;
     for(const std::string& ip : ips) { if(!out.empty()) out += ", "; out += ip; }
     return out.empty() ? "-" : out;
@@ -111,13 +77,9 @@ std::vector<std::string> split(const std::string& s, char sep)
 
 std::string hostname()
 {
-    char host[256] = "";
-#ifdef _WIN32
-    WSADATA wsa;
-    WSAStartup(MAKEWORD(2, 2), &wsa);
-#endif
-    if(gethostname(host, sizeof(host)) != 0) return "-";
-    return host;
+    os::net_start();
+    const std::string host = os::host_name();
+    return host.empty() ? "-" : host;
 }
 
 } // namespace system_detail

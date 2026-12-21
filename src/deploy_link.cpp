@@ -1,5 +1,5 @@
 #include "deploy_link.hpp"
-#include "net_connect.hpp"
+#include "os/net_sys.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -20,32 +20,17 @@
 #include "mbedtls/x509_crt.h"
 #include "psa/crypto.h"
 
+// (the rights of a key file: stage 2 of #1005)
 #ifdef _WIN32
-#  ifndef NOMINMAX
-#    define NOMINMAX
-#  endif
-#  include <winsock2.h>
-#  include <ws2tcpip.h>
 #  include <windows.h>
 #  include <aclapi.h>
-using dsock_t = SOCKET;
-static const dsock_t kNoSock = INVALID_SOCKET;
-static void dsock_close(dsock_t s) { closesocket(s); }
 #else
-#  include <arpa/inet.h>
-#  include <cerrno>
-#  include <fcntl.h>
-#  include <netdb.h>
-#  include <netinet/in.h>
-#  include <netinet/tcp.h>
-#  include <sys/select.h>
-#  include <sys/socket.h>
 #  include <sys/stat.h>
-#  include <unistd.h>
-using dsock_t = int;
-static const dsock_t kNoSock = -1;
-static void dsock_close(dsock_t s) { ::close(s); }
 #endif
+
+using dsock_t = hml::os::socket_t;
+static const dsock_t kNoSock = hml::os::invalid_socket;
+static void dsock_close(dsock_t s) { hml::os::socket_close(s); }
 
 // (a socket the other end has closed must give an error, not end the program: SIGPIPE)
 #ifdef MSG_NOSIGNAL
@@ -89,35 +74,17 @@ std::string tls_error(int rc)
 
 void sockets_init()
 {
-#ifdef _WIN32
-    static const bool once = [] { WSADATA w; return WSAStartup(MAKEWORD(2, 2), &w) == 0; }();
-    (void)once;
-#endif
+    os::net_start();
     static const bool psa = (psa_crypto_init() == PSA_SUCCESS);
     (void)psa;
 }
 
-// > 0 readable, 0 not within the time
-int wait_readable(dsock_t s, int ms)
-{
-    fd_set r;
-    FD_ZERO(&r);
-    FD_SET(s, &r);
-    timeval tv{ ms / 1000, (ms % 1000) * 1000 };
-    return select(static_cast<int>(s) + 1, &r, nullptr, nullptr, &tv);
-}
+using os::wait_readable;      // > 0 readable, 0 not within the time
 
 void set_timeouts(dsock_t s, int send_ms)
 {
-#ifdef _WIN32
-    DWORD v = static_cast<DWORD>(send_ms);
-    setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&v), sizeof(v));
-#else
-    timeval tv{ send_ms / 1000, (send_ms % 1000) * 1000 };
-    setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-#endif
-    int one = 1;
-    setsockopt(s, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&one), sizeof(one));
+    os::set_send_timeout(s, static_cast<unsigned>(send_ms));
+    os::set_nodelay(s);
 }
 
 // A random source for one piece of work.
@@ -473,8 +440,8 @@ std::intptr_t tcp_connect_within(const std::string& host, int port, int timeout_
     if(getaddrinfo(host.c_str(), std::to_string(port).c_str(), &hints, &res) != 0 || !res) { fail(error, "unknown host '" + host + "'"); return -1; }
     dsock_t s = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
     if(s == kNoSock) { freeaddrinfo(res); fail(error, "cannot create a socket"); return -1; }
-    const int err = socket_connect_within(static_cast<std::intptr_t>(s), res->ai_addr, static_cast<int>(res->ai_addrlen), timeout_ms > 0 ? static_cast<unsigned>(timeout_ms) : 0u,
-                                          [cancel] { return !(cancel && cancel->load()); });
+    const int err = os::socket_connect_within(s, res->ai_addr, static_cast<int>(res->ai_addrlen), timeout_ms > 0 ? static_cast<unsigned>(timeout_ms) : 0u,
+                                              [cancel] { return !(cancel && cancel->load()); });
     freeaddrinfo(res);
     if(err != 0) { dsock_close(s); fail(error, "cannot connect to " + host + ":" + std::to_string(port)); return -1; }
     return static_cast<std::intptr_t>(s);

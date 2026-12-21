@@ -1,31 +1,23 @@
-#include "net_connect.hpp"
+#include "os/net_sys.hpp"
+// (the serial port: stage 3 of #1005)
 #ifdef _WIN32
-#  include <winsock2.h>
-#  include <ws2tcpip.h>
 #  include <windows.h>
-using sock_t = SOCKET;
-static const sock_t kInvalidSock = INVALID_SOCKET;
-static void sock_close(sock_t s) { closesocket(s); }
 #else
-#  include <arpa/inet.h>
 #  include <cerrno>
 #  include <fcntl.h>
-#  include <netdb.h>
-#  include <netinet/in.h>
-#  include <netinet/tcp.h>
 #  include <sys/select.h>
-#  include <sys/socket.h>
 #  include <termios.h>
 #  include <unistd.h>
-using sock_t = int;
-static const sock_t kInvalidSock = -1;
-static void sock_close(sock_t s) { close(s); }
 #endif
 
-// connect() that gives up after ms (net_connect.hpp). why: the error.
+using sock_t = hml::os::socket_t;
+static const sock_t kInvalidSock = hml::os::invalid_socket;
+static void sock_close(sock_t s) { hml::os::socket_close(s); }
+
+// connect() that gives up after ms (os/net.hpp). why: the error.
 static bool connect_within(sock_t s, const sockaddr* addr, int len, unsigned ms, int* why)
 {
-    const int err = socket_connect_within(static_cast<std::intptr_t>(s), addr, len, ms);
+    const int err = hml::os::socket_connect_within(s, addr, len, ms);
     if(why) *why = err;
     return err == 0;
 }
@@ -149,14 +141,7 @@ public:
     bool open() override
     {
         close();
-#ifdef _WIN32
-        static bool started = false;
-        if(!started) {
-            WSADATA wsa;
-            if(WSAStartup(MAKEWORD(2, 2), &wsa) != 0) return false;
-            started = true;
-        }
-#endif
+        if(!hml::os::net_start()) return false;
         // no address yet (it may be set on the device, System > Driver): nothing to try (an empty name was looked
         // up and connected to slowly: the stop of the runtime waited 10 s)
         if(host_.empty()) { error_ = "no host is set"; return false; }
@@ -173,31 +158,21 @@ public:
             set_timeouts(s);
             // (at least 1 s: a timeout_ms for the answers of a fast PLC is too short to connect over a slow network. Windows
             // says "refused" only after about 2 s - it tries the SYN again after the RST: with less, a wrong port was
-            // reported as "no answer - check the cable")
-#ifdef _WIN32
-            constexpr uint32_t kMinConnectMs = 2500;
-#else
-            constexpr uint32_t kMinConnectMs = 1000;
-#endif
-            if(connect_within(s, ai->ai_addr, static_cast<int>(ai->ai_addrlen), std::max<uint32_t>(timeout_ms_, kMinConnectMs), &why)) break;
+            // reported as "no answer - check the cable": os::min_connect_ms)
+            if(connect_within(s, ai->ai_addr, static_cast<int>(ai->ai_addrlen), std::max<uint32_t>(timeout_ms_, hml::os::min_connect_ms), &why)) break;
             sock_close(s);
             s = kInvalidSock;
         }
         freeaddrinfo(res);
         // (what to look at on site: "cannot connect" alone said nothing)
         if(s == kInvalidSock) {
-#ifdef _WIN32
-            const bool refused = why == WSAECONNREFUSED, unreachable = why == WSAEHOSTUNREACH || why == WSAENETUNREACH;
-#else
-            const bool refused = why == ECONNREFUSED, unreachable = why == EHOSTUNREACH || why == ENETUNREACH;
-#endif
+            const bool refused = why == hml::os::err_conn_refused, unreachable = why == hml::os::err_host_unreach || why == hml::os::err_net_unreach;
             error_ = refused ? "refused: the device is there, but nothing answers on this port - check the port and that the protocol is enabled in the PLC"
                    : unreachable ? "no route to the device - check the address and the network settings"
                    : "no answer - check the address, the cable, and that the PLC is on";
             return false;
         }
-        int one = 1;
-        setsockopt(s, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&one), sizeof(one));
+        hml::os::set_nodelay(s);
         sock_ = s;
         return true;
     }
@@ -242,17 +217,8 @@ public:
 private:
     void set_timeouts(sock_t s)
     {
-#ifdef _WIN32
-        DWORD tv = timeout_ms_;
-        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&tv), sizeof(tv));
-        setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&tv), sizeof(tv));
-#else
-        timeval tv;
-        tv.tv_sec = timeout_ms_ / 1000;
-        tv.tv_usec = static_cast<suseconds_t>((timeout_ms_ % 1000) * 1000);
-        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-        setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-#endif
+        hml::os::set_recv_timeout(s, timeout_ms_);
+        hml::os::set_send_timeout(s, timeout_ms_);
     }
 
     std::string host_;
@@ -417,14 +383,7 @@ public:
     bool open() override
     {
         close();
-#ifdef _WIN32
-        static bool started = false;
-        if(!started) {
-            WSADATA wsa;
-            if(WSAStartup(MAKEWORD(2, 2), &wsa) != 0) return false;
-            started = true;
-        }
-#endif
+        if(!hml::os::net_start()) return false;
         if(host_.empty()) { error_ = "no host is set"; return false; }
         addrinfo hints{};
         hints.ai_family = AF_UNSPEC;
@@ -488,11 +447,7 @@ public:
             const int n = static_cast<int>(recv(sock_, reinterpret_cast<char*>(buf_.data()), static_cast<int>(buf_.size()), 0));
             if(n < 0) {
                 // (the PLC's address said "nothing on this port" - ICMP - to an earlier datagram)
-#ifdef _WIN32
-                const bool refused = WSAGetLastError() == WSAECONNRESET;
-#else
-                const bool refused = errno == ECONNREFUSED;
-#endif
+                const bool refused = hml::os::last_error() == hml::os::err_udp_refused;
                 error_ = refused ? "refused: the device is there, but nothing answers on this UDP port - check the port and that the protocol (UDP) is enabled in the PLC"
                                  : "receive failed";
                 buf_.clear();
