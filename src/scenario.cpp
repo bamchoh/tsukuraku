@@ -4,6 +4,7 @@
 #include <cmath>
 #include <set>
 #include "alarm.hpp"
+#include "alarm_view.hpp"
 #include "driver.hpp"
 #include "script_pointer.hpp"
 #include "ui.hpp"
@@ -216,6 +217,7 @@ ScenarioResult run_scenario(const json& scenario, const std::function<void(uint3
             const uint32_t hold = jget(s, "hold_ms") ? static_cast<uint32_t>(s["hold_ms"].get<double>()) : 80;
             const std::string what = "press \"" + name + "\"" + (jget(s, "hold_ms") ? " for " + std::to_string(hold) + " ms" : "");
             advance(0);
+            alarm_banners_refresh();                      // (a banner shows an alarm up to 250 ms late: the press found it empty)
             const std::vector<lv_obj_t*> found = ui().named_widgets(name);
             if(found.empty()) { fail(what + ": no widget of that name is shown (screen \"" + ui().current_screen().value_or("") + "\")"); continue; }
             if(found.size() > 1) { fail(what + ": " + std::to_string(found.size()) + " widgets of that name are shown - give each its own name"); continue; }

@@ -782,11 +782,11 @@ usability (3 found; dpi 130 (assumed: set display.dpi to the panel's): press 48 
 
 | Rule | What it finds |
 | --- | --- |
-| `small` | A widget to press smaller than a finger: 9.4 x 15.6 mm (48 x 80 px at 130 dpi) with a text, 9.4 x 9.4 mm with a symbol or a picture only; a `switch`, `checkbox`, `slider`, `arc`, `roller` by its short side |
+| `small` | A widget to press smaller than a finger: 9.4 x 15.6 mm (48 x 80 px at 130 dpi) with a text, 9.4 x 9.4 mm with a symbol or a picture only; a `switch`, `checkbox`, `slider`, `arc`, `roller` by its short side. An `alarm_banner` counts when it has `"ack_on_tap": true` |
 | `close` | Two widgets to press less than 1.5 mm (8 px) apart. Two that one tag never shows together (a Start and a Stop in one place, shown by `visible` / `hidden` on the same tag) are not compared, nor two that do the same when pressed (same `on_click`), nor a layer shown by a `visible` bind over the whole of the other |
 | `danger` | A widget that stops, resets or deletes, less than 4.7 mm (24 px) from another widget to press. Dangerous: `"usability": { "danger": true }` on the widget; else `exit` / `restart`; else a word (stop, reset, delete, clear, 停止, リセット, 削除 ...) with an action that writes a tag. Not when it opens a popup to confirm or acts on a long press only |
 | `colour` | A widget whose colour follows a tag (a lamp, a `bg_color` map) while nothing else on it, in it, over it or beside it (a label in the same panel within 2 mm) shows that tag |
-| `contrast` | A text against what is behind it under 4.5 : 1 (3 : 1 from 24 px) - the WCAG ratio, with each colour of a `map`, a checked button, half-transparent panels as they look. Not a disabled widget. A picture or a gradient behind: "not checked" |
+| `contrast` | A text against what is behind it under 4.5 : 1 (3 : 1 from 24 px) - the WCAG ratio, with each value of a colour `map` (the text and the panels it is in take their colours of that value together), a checked button, half-transparent panels as they look. Not a disabled widget. A picture or a gradient behind: "not checked" |
 | `text` | A font under 2.7 mm (14 px); a text that does not fit its widget in a language (a bound number at its tag's `min` / `max` too) |
 
 - The limits are millimetres, turned into px by `display.dpi` (default 130: the numbers above). Set `display.dpi` to the panel's (a 3.5" 480 x 320 panel: about 165) for real sizes.

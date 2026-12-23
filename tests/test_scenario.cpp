@@ -289,3 +289,15 @@ TEST_CASE("scenario: expect alarm - active or not, at once or within_ms; unknown
     CHECK(has(p, "steps[7]: expect screen: unknown key \"value\""));
     CHECK(has(p, "steps[8]: \"expect\": { \"tag\""));
 }
+
+TEST_CASE("scenario: press on an alarm banner acknowledges the alarm that has just come - no wait is needed before it")
+{
+    Scenario s(R"json({ "start_screen": "main", "screens": [ { "name": "main", "children": [
+          { "type": "alarm_banner", "name": "band", "x": 10, "y": 10, "w": 300, "h": 60, "ack_on_tap": true } ] } ],
+      "tags": [ { "name": "temp", "type": "int" } ],
+      "alarms": { "items": [ { "name": "hot", "tag": "temp", "condition": "ge", "value": 90, "message": "Hot" } ] } })json");
+    const ScenarioResult r = s.run(R"json({ "steps": [
+        { "set": { "temp": 95 } }, { "expect": { "alarm": "hot", "active": true }, "within_ms": 1000 },
+        { "press": "band" }, { "expect": { "tag": "sys.alarm.unacked", "value": 0 }, "within_ms": 1000 } ] })json");
+    CHECK_MESSAGE(r.failed == 0, all(r));
+}

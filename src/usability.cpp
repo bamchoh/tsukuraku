@@ -126,6 +126,7 @@ bool pressable(const BuiltWidget& b, const std::string& type)
     static const std::set<std::string> kinds{ "button", "switch", "checkbox", "slider", "dropdown", "roller", "textarea", "datetime_input" };
     if(kinds.count(type)) return true;
     if(type == "arc") return jbool(b.w, "adjustable", false);
+    if(type == "alarm_banner" && jbool(b.w, "ack_on_tap", false)) return true;
     if(type == "numeric_display" || type == "text_display") return jbool(b.w, "input", false);
     if(type == "password_display") return jbool(b.w, "input", true);
     for(const char* ev : kEvents) if(has_event(b.w, ev)) return true;
@@ -341,8 +342,7 @@ bool is_picture(lv_obj_t* o)
 }
 // What is behind a point of the text, as drawn: the fills under it from the bottom up, each by its opacity. False: a
 // picture or a gradient is there (not checked); why says which.
-struct Override { lv_obj_t* obj = nullptr; lv_color_t color{}; };
-bool behind(lv_obj_t* root, lv_obj_t* text, const Override& ov, lv_color_t& out, std::string& why)
+bool behind(lv_obj_t* root, lv_obj_t* text, lv_color_t& out, std::string& why)
 {
     lv_area_t a;
     lv_obj_get_coords(text, &a);
@@ -362,7 +362,7 @@ bool behind(lv_obj_t* root, lv_obj_t* text, const Override& ov, lv_color_t& out,
         if(lv_obj_get_style_bg_image_src(o, LV_PART_MAIN) && opa_of(o) > 0) { why = "a picture"; return false; }
         if(opa <= 0) { if(o == text) break; continue; }
         if(lv_obj_get_style_bg_grad_dir(o, LV_PART_MAIN) != LV_GRAD_DIR_NONE) { why = "a gradient"; return false; }
-        const lv_color_t f = o == ov.obj ? ov.color : lv_obj_get_style_bg_color(o, LV_PART_MAIN);
+        const lv_color_t f = lv_obj_get_style_bg_color(o, LV_PART_MAIN);
         c = lv_color_mix(f, c, static_cast<lv_opa_t>(std::min(opa, 255)));
         if(o == text) break;
     }
@@ -564,25 +564,37 @@ void UsabilityPass::look(const std::string& screen, const std::string& file, con
             std::vector<lv_obj_t*> undone;
             for(lv_obj_t* p = o; p; p = lv_obj_get_parent(p))
                 if(lv_obj_has_state(p, LV_STATE_DISABLED)) { lv_obj_remove_state(p, LV_STATE_DISABLED); undone.push_back(p); }
-            struct Variant { std::string when; Override ov; std::optional<lv_color_t> text; lv_state_t state = LV_STATE_DEFAULT; };
+            // As it is now, checked, and at each value of a tag that colours it: the text, its widget and what they are in
+            // take the colours of that value together, as on the device. (The text's colour alone was tried on the
+            // background of another value - a wrong warning -, and a panel around it was not tried at all.)
+            struct Variant { std::string when; Tag* tag = nullptr; double num = 0; lv_state_t state = LV_STATE_DEFAULT; };
             std::vector<Variant> vs(1);
-            if(jbool(wb->w, "checkable", false) || wtype == "switch") vs.push_back({ " (checked)", {}, std::nullopt, LV_STATE_CHECKED });
-            for(const Binding* b : scr->bindings) {
-                if(!b->tag || (b->obj != o && b->obj != wobj)) continue;
-                auto each = [&](const ValueMap<std::optional<lv_color_t>>& map, auto put) {
-                    for(const auto& [n, col] : map.by_number) if(col) { Variant v; char nb[32]; std::snprintf(nb, sizeof nb, "%g", n); v.when = " (when \"" + b->tag->name() + "\" is " + nb + ")"; put(v, *col); vs.push_back(v); }
-                };
-                if(b->kind == BindKind::TextColor) each(b->color_map, [](Variant& v, lv_color_t c) { v.text = c; });
-                if(b->kind == BindKind::BgColor) each(b->color_map, [&](Variant& v, lv_color_t c) { v.ov = { b->obj, c }; });
-            }
+            if(jbool(wb->w, "checkable", false) || wtype == "switch") vs.push_back({ " (checked)", nullptr, 0, LV_STATE_CHECKED });
+            std::vector<Binding*> colours;
+            for(Binding* b : scr->bindings)
+                if(b->tag && !b->color_map.empty() && ((b->kind == BindKind::TextColor && (b->obj == o || b->obj == wobj)) ||
+                                                       (b->kind == BindKind::BgColor && contains_obj(b->obj, o)))) colours.push_back(b);
+            const std::vector<Cond> seen_when = visible_conds(*scr, o);
+            for(const Binding* b : colours)
+                for(const auto& m : b->color_map.by_number) {
+                    const double n = m.first;
+                    if(std::any_of(vs.begin(), vs.end(), [&](const Variant& v) { return v.tag == b->tag && v.num == n; })) continue;
+                    if(std::any_of(seen_when.begin(), seen_when.end(), [&](const Cond& c) { return c.tag == b->tag && !holds(c, n); })) continue;
+                    char nb[32];
+                    std::snprintf(nb, sizeof nb, "%g", n);
+                    vs.push_back({ " (when \"" + b->tag->name() + "\" is " + nb + ")", b->tag, n });
+                }
+            auto colour_as = [&](const Tag* tag, const Value& value) { for(Binding* b : colours) if(b->tag == tag) b->on_tag_changed(value, nullptr); };
             for(const Variant& v : vs) {
                 if(v.state) lv_obj_add_state(wobj, v.state);
+                if(v.tag) colour_as(v.tag, Value::number(v.num, v.tag->type()));
                 lv_color_t bg{};
                 std::string why;
-                const bool ok = behind(scr->popup ? root : root, o, v.ov, bg, why);
-                lv_color_t tc = v.text ? *v.text : lv_obj_get_style_text_color(o, LV_PART_MAIN);
+                const bool ok = behind(root, o, bg, why);
+                const lv_color_t tc = lv_obj_get_style_text_color(o, LV_PART_MAIN);
                 const int topa = lv_obj_get_style_text_opa(o, LV_PART_MAIN) * opa_of(o) / 255;
                 if(v.state) lv_obj_remove_state(wobj, v.state);
+                if(v.tag) colour_as(v.tag, v.tag->get());         // (what it shows now, again)
                 if(!ok) {
                     UsabilityFinding f = finding(r, "contrast");
                     f.checked = false;

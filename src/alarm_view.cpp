@@ -678,6 +678,11 @@ lv_obj_t* build_alarm_banner(lv_obj_t* parent, const json& w)
     return obj;
 }
 
+void alarm_banners_refresh()
+{
+    for(BannerCtx* c : BannerCtx::all()) if(c->seen != alarms().generation()) c->refresh();
+}
+
 bool alarm_banner_shows(const std::string& alarm)
 {
     for(const BannerCtx* c : BannerCtx::all()) {
