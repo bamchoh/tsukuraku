@@ -63,7 +63,7 @@ Claude Code, general-purpose agents, Opus 5.6. No agent read anything outside it
 | Requirements met | 11 / 12 | 12 / 12 | 12 / 12 | 12 / 12 |
 | `--check` problems at the end | 0 | 0 | 0 | 0 |
 | Usability advice left on its screen | 2 | 5 | 1 (wrong) | 1 (wrong) |
-| Runtime calls / minutes | 61 / 7.6 | 45 / 9.2 | 10 / 1.3 | 7 / 1.2 |
+| Runtime calls / minutes | 60 / 7.6 | 45 / 9.2 | 9 / 1.3 | 7 / 1.2 |
 | Picture (`results/`) | `oven35_a.png` | `oven35_b.png` | `factory_add_a.png` | `factory_add_b.png` |
 
 - oven35 a misses 9: the alarm band, pressed to acknowledge, is 52 px high.
