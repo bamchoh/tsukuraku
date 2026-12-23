@@ -242,6 +242,60 @@ TEST_CASE("usability: text - a small font; a text that does not fit its button; 
     CHECK(tags().find("count")->get().num == 0);                                    // (the tag's value is shown again after the samples)
 }
 
+TEST_CASE("usability: text - a number without min / max: not a finding, but one line says at which value it would be cut")
+{
+    Runtime rt;
+    rt.tag("ng", TagType::Int, 0);
+    rt.tag("roomy", TagType::Int, 0);
+    rt.tag("bounded", TagType::Int, 0, 0, 99);
+    rt.tag("state", TagType::Int, 0);
+    rt.tag("own", TagType::Int, 0);
+    UsabilityPass::start();
+    json scr = json::parse(R"j({ "name": "s", "scrollable": false, "style": { "pad": 0 }, "children": [
+        { "type": "label", "x": 10, "y": 10, "w": 60, "long_mode": "clip", "bind": { "text": { "tag": "ng", "format": "%d" } }, "style": { "font": 20 } },
+        { "type": "label", "x": 10, "y": 40, "w": 36, "long_mode": "clip", "bind": { "text": { "tag": "ng", "format": "%d" } }, "style": { "font": 20 } },
+        { "type": "label", "x": 10, "y": 70, "w": 200, "long_mode": "clip", "bind": { "text": { "tag": "roomy", "format": "%d" } }, "style": { "font": 20 } },
+        { "type": "label", "x": 10, "y": 100, "w": 36, "long_mode": "clip", "bind": { "text": { "tag": "bounded", "format": "%d" } }, "style": { "font": 20 } },
+        { "type": "label", "x": 10, "y": 130, "w": 36, "long_mode": "clip", "bind": { "text": { "tag": "state", "map": { "0": "a", "1": "b" } } }, "style": { "font": 20 } },
+        { "type": "label", "x": 10, "y": 160, "w": 36, "long_mode": "clip", "bind": { "text": { "tag": "own", "format": "%d" } }, "style": { "font": 20 }, "usability": { "skip": ["text"] } } ] })j");
+    REQUIRE(ui().build_screen(scr, "") != nullptr);
+    REQUIRE(ui().show_screen("s", "none"));
+    UsabilityPass pass{UsabilityLimits{}};
+    pass.look("s", "screens/s.json", "", false);
+    UsabilityPass::stop();
+    CHECK(count_rule(pass.findings(), "text") == 0);
+    // (the narrower of its two labels says it: 999 fits in 36 px, 9999 does not)
+    REQUIRE(pass.unbounded().size() == 1);
+    CHECK(pass.unbounded().count("ng") == 1);
+    CHECK(pass.unbounded().at("ng") == 9999);
+    const std::vector<std::string> lines = usability_lines(pass);
+    CHECK(lines.back() == "  numbers without \"min\" / \"max\" on their tag, looked at with the value they have; cut at: ng 9999");
+    CHECK(usability_json(pass)["unbounded"] == json::parse(R"j([ { "tag": "ng", "cut_at": 9999 } ])j"));
+    CHECK(tags().find("ng")->get().num == 0);                                       // (its own value is shown again)
+}
+
+TEST_CASE("usability: text - many numbers without min / max: the line names eight, the soonest cut first; the JSON has all")
+{
+    Runtime rt;
+    json kids = json::array();
+    for(int i = 0; i < 10; i++) {
+        const std::string n = "n" + std::to_string(i);
+        rt.tag(n, TagType::Int, 0);
+        kids.push_back({ { "type", "label" }, { "x", 10 }, { "y", 4 + 23 * i }, { "w", i == 9 ? 24 : 36 }, { "long_mode", "clip" },
+                         { "bind", { { "text", { { "tag", n }, { "format", "%d" } } } } }, { "style", { { "font", 20 } } } });
+    }
+    UsabilityPass::start();
+    json scr{ { "name", "s" }, { "scrollable", false }, { "children", kids } };
+    REQUIRE(ui().build_screen(scr, "") != nullptr);
+    REQUIRE(ui().show_screen("s", "none"));
+    UsabilityPass pass{UsabilityLimits{}};
+    pass.look("s", "screens/s.json", "", false);
+    UsabilityPass::stop();
+    const std::string last = usability_lines(pass).back();
+    CHECK(last.substr(last.find("cut at: ")) == "cut at: n9 999, n0 9999, n1 9999, n2 9999, n3 9999, n4 9999, n5 9999, n6 9999 and 2 more");
+    CHECK(usability_json(pass)["unbounded"].size() == 10);
+}
+
 TEST_CASE("usability: --check --json form - box, other, rule, language")
 {
     Runtime rt;

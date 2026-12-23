@@ -8,10 +8,12 @@
 //   colour   a widget whose colour follows a tag while nothing near it shows that tag otherwise
 //   contrast a text against what is behind it, under 4.5 : 1 (3 : 1 from 24 px)
 //   text     a font under font_mm; a text that does not fit its widget in a language
+// and one line on numbers without min / max that a larger value would cut.
 // The limits are millimetres, turned into px by display.dpi (130: the issue's 48 x 80 px). Advice only: nothing fails.
 #pragma once
 #include "jsonutil.hpp"
 #include <lvgl.h>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -52,10 +54,14 @@ public:
     // Findings, dangerous ones first, then by screen and place; one widget's together.
     std::vector<UsabilityFinding> findings() const;
     const UsabilityLimits& limits() const { return lim_; }
+    // Number tags without min / max that a text shows -> the first of 9, 99 .. 999999 that would be cut there. Not
+    // findings (nobody said that the tag gets that high): one line under them. A tag that fits at 999999 is not in it.
+    const std::map<std::string, double>& unbounded() const { return unbounded_; }
 
 private:
     UsabilityLimits lim_;
     std::vector<UsabilityFinding> found_;
+    std::map<std::string, double> unbounded_;
     std::set<std::string> said_;          // screen + path + rule (+ lang): said once
     void add(UsabilityFinding f, const std::string& key);
 };

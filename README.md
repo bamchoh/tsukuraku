@@ -792,7 +792,7 @@ usability (3 found; dpi 130 (assumed: set display.dpi to the panel's): press 48 
 - The limits are millimetres, turned into px by `display.dpi` (default 130: the numbers above). Set `display.dpi` to the panel's (a 3.5" 480 x 320 panel: about 165) for real sizes.
 - `"usability"` in project.json changes them: `touch_mm`, `touch_text_mm`, `gap_mm`, `danger_mm`, `font_mm`, `contrast`, `gloves` (`true`: 11 x 18.8 mm, 56 x 96 px at 130 dpi) and `skip` (rules left out: `["contrast"]`).
 - On a widget: `"usability": { "skip": ["small"] }` (a small icon on purpose), `"danger": true` (dangerous, whatever its text says) or `false` (not dangerous).
-- What it cannot see: a text bound to another tag that changes with the colour (`pump_state_text` beside a lamp on `pump_run`) - give the lamp `"skip": ["colour"]`; a number tag without `min` / `max` is checked with the value it has.
+- What it cannot see: a text bound to another tag that changes with the colour (`pump_state_text` beside a lamp on `pump_run`) - give the lamp `"skip": ["colour"]`; a number tag without `min` / `max` is checked with the value it has. When its text would be cut at a larger one (up to 999999), a line under the findings names the tag and that value (`cut at: ng_count 99999`; `usability.unbounded` with `--json`): give the tag its `min` / `max`, or more room.
 - It is not a safety check: `"danger": true` marks a widget for the check, it is no interlock.
 
 ### The equipment of a project (`equipment`)

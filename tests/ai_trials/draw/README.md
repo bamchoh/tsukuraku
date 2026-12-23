@@ -126,6 +126,5 @@ Fixed before these runs: the contrast check takes the colours of one value toget
 - Both changed the setpoint by - / + of 1 degree with a repeat, not by a keypad, because of the gloves.
 - Not faster than stage 2 (20 and 34 calls, 3.8 and 4.5 minutes). Again two runs and one model.
 
-### Next
-
-1. A number without `min` / `max`: say that its longest text was not measured.
+After these runs `--usability` got a line for numbers without `min` / `max` that a larger value would cut. On factory-add d it says
+`cut at: ng_count 99999, shipped_pallets 99999`, the two texts that were missed there. Not tried with fresh agents.

@@ -792,7 +792,7 @@ usability (3 found; dpi 130 (assumed: set display.dpi to the panel's): press 48 
 - 基準は mm で持ち、`display.dpi`（既定 130。上の数字）で px に直します。実際の大きさで測るには、`display.dpi` をパネルの値にしてください（3.5 インチ 480 x 320 なら約 165）。
 - project.json の `"usability"` で変えられます: `touch_mm`、`touch_text_mm`、`gap_mm`、`danger_mm`、`font_mm`、`contrast`、`gloves`（`true`: 11 x 18.8 mm、130 dpi で 56 x 96 px）、`skip`（使わない規則: `["contrast"]`）。
 - 部品では: `"usability": { "skip": ["small"] }`（わざと小さいアイコン）、`"danger": true`（文字によらず危ない）、`false`（危なくない）。
-- 見えないもの: 色と一緒に変わる、別のタグの文字（`pump_run` のランプの隣の `pump_state_text`）。ランプに `"skip": ["colour"]` を付けてください。`min` / `max` のない数値のタグは、今の値で確かめます。
+- 見えないもの: 色と一緒に変わる、別のタグの文字（`pump_run` のランプの隣の `pump_state_text`）。ランプに `"skip": ["colour"]` を付けてください。`min` / `max` のない数値のタグは、今の値で確かめます。もっと大きい値（999999 まで）で文字が切れるときは、指摘の下の行にタグとその値を出します（`cut at: ng_count 99999`。`--json` では `usability.unbounded`）。タグに `min` / `max` を付けるか、場所を広げてください。
 - 安全の点検ではありません。`"danger": true` は点検のための印で、インターロックではありません。
 
 ### プロジェクトの設備（`equipment`）

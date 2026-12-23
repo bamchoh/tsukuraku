@@ -220,6 +220,8 @@ rendered: overview -> C:\...\overview.png
    - **Mark what is dangerous yourself**: a button that stops a machine, resets a counter or deletes gets `"usability": { "danger": true }`
      (a word in its text is only a guess). A confirm popup (`popup` action) or a long press (`on_long_press` only) is a guard.
    - Something you mean (a small icon on purpose): `"usability": { "skip": ["small"] }` on the widget, and say why in your report.
+   - `numbers without "min" / "max" ... cut at: ng_count 99999`: the text is cut from that value on. Can the number get there? Then give it
+     room. If not, give the tag its real `min` / `max` (ask, or say in your report what you assumed).
    - Set `display.dpi` to the panel's when the user names the panel (a 3.5" 480 x 320: about 165): the sizes are millimetres.
    - Advice only: it never makes `--check` fail. When the screen cannot hold the sizes (six tabs on 480 px), say so rather than hide it.
 5. Leave the final pictures in a place where they can be shown to the user (unless told otherwise, the `out` folder **next to** the project folder.

@@ -12,8 +12,10 @@
 - PR #1014 merged (2026-12-24): sizes 64-128 px with a font file - the skill, the designer's list (M.fontSizes), "Resize the
   project", the runtime's message. Stage 3 (oven35 x 2 with that skill): both wrote 104 / 112 px directly, sharp, 12 of 12.
   The list in the open designer was not looked at (Windows).
-- Next, for the user to decide: advice for a number without `min` / `max`; about three more requests, pictures for #813. The
-  `bakery` demo has 26 more contrast lines now (not fixed). Medium tests not run locally (no driver touched).
+- Branch `ai-draw-stage3` (PR: the stage 3 record + the advice): `--usability` says in one line which number tags without min / max
+  would be cut and at which value. One line, not findings: per widget it was 128 finds on one demo (note in usability.cpp).
+- Next, for the user to decide: about three more requests, pictures for #813. The `bakery` demo has 26 more contrast lines (not
+  fixed). Medium tests not run locally (no driver touched).
 - Local build: `build-fbdev` (no SDL2 here); `--check`, `--render`, `--test` work, a live window does not.
 
 ## Before: 2026-12-11 to 12-13

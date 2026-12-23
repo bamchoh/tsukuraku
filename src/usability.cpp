@@ -618,6 +618,7 @@ void UsabilityPass::look(const std::string& screen, const std::string& file, con
         // -- fit, in this language: the text as shown, and the values a bound text can show
         if(!rule_on(r, "text")) continue;
         std::vector<std::pair<Binding*, std::vector<Value>>> samples;
+        std::vector<Binding*> open_ended;                    // numbers whose tag has no min / max
         for(Binding* b : scr->bindings) {
             if(b->kind != BindKind::Text || b->obj != o || !b->tag) continue;
             std::vector<Value> vals;
@@ -628,7 +629,9 @@ void UsabilityPass::look(const std::string& screen, const std::string& file, con
             }
             else if(t == TagType::Int || t == TagType::Float) {
                 if(b->tag->limits(lo, hi)) { vals.push_back(Value::number(lo, t)); vals.push_back(Value::number(hi, t)); }
-                // (without limits nothing is assumed: six digits made 128 finds on one demo project of 3-digit fields)
+                // (without limits nothing is assumed: six digits made 128 finds on one demo project of 3-digit fields.
+                // Where it would be cut goes into one line under the findings; the project cannot set limits on sys.*)
+                else if(b->tag->name().rfind("sys.", 0) != 0) open_ended.push_back(b);
             }
             else if(t == TagType::Bool) { vals.push_back(Value::number(0, TagType::Bool)); vals.push_back(Value::number(1, TagType::Bool)); }
             if(!vals.empty()) samples.emplace_back(b, vals);
@@ -688,7 +691,19 @@ void UsabilityPass::look(const std::string& screen, const std::string& file, con
                 b->on_tag_changed(b->tag->get(), nullptr);
                 if(cut) break;
             }
-        if(!samples.empty()) lv_obj_update_layout(scr->popup ? lv_layer_top() : root);
+        if(!cut)
+            for(Binding* b : open_ended) {
+                std::string ignored;
+                for(double v = 9; v < 1e6; v = v * 10 + 9) {
+                    b->on_tag_changed(Value::number(v, b->tag->type()), nullptr);
+                    if(fits(ignored)) continue;
+                    const auto it = unbounded_.emplace(b->tag->name(), v).first;
+                    it->second = std::min(it->second, v);
+                    break;
+                }
+                b->on_tag_changed(b->tag->get(), nullptr);
+            }
+        if(!samples.empty() || !open_ended.empty()) lv_obj_update_layout(scr->popup ? lv_layer_top() : root);
         if(cut) {
             UsabilityFinding f = finding(r, "text");
             f.lang = lang;
@@ -723,6 +738,16 @@ std::vector<std::string> usability_lines(const UsabilityPass& pass)
         if(head != last) { out.push_back(head + ":"); last = head; }
         out.push_back("    - " + f.text);
     }
+    if(!pass.unbounded().empty()) {
+        std::string l = "  numbers without \"min\" / \"max\" on their tag, looked at with the value they have; cut at: ";
+        std::vector<std::pair<std::string, double>> soonest(pass.unbounded().begin(), pass.unbounded().end());
+        std::stable_sort(soonest.begin(), soonest.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
+        constexpr size_t kNamed = 8;                         // (a screen of a hundred numbers: the JSON has them all)
+        for(size_t i = 0; i < soonest.size() && i < kNamed; i++)
+            l += (i ? ", " : "") + soonest[i].first + " " + std::to_string(static_cast<int>(soonest[i].second));
+        if(soonest.size() > kNamed) l += " and " + std::to_string(soonest.size() - kNamed) + " more";
+        out.push_back(l);
+    }
     return out;
 }
 
@@ -737,10 +762,12 @@ json usability_json(const UsabilityPass& pass)
         if(f.has_other) j["other"] = json{ { "path", f.other_path }, { "widget", f.other_widget }, { "template", f.other_tmpl.empty() ? json() : json(f.other_tmpl) }, { "box", box(f.other_box) } };
         items.push_back(std::move(j));
     }
+    json open = json::array();
+    for(const auto& [tag, v] : pass.unbounded()) open.push_back(json{ { "tag", tag }, { "cut_at", static_cast<int>(v) } });
     const UsabilityLimits& l = pass.limits();
     return json{ { "limits", { { "dpi", l.dpi }, { "dpi_set", l.dpi_set }, { "touch_px", l.px(l.touch_mm) }, { "touch_text_px", l.px(l.touch_text_mm) },
                                { "gap_px", l.px(l.gap_mm) }, { "danger_px", l.px(l.danger_mm) }, { "font_px", l.px(l.font_mm) }, { "contrast", l.contrast } } },
-                 { "items", items } };
+                 { "items", items }, { "unbounded", open } };
 }
 
 } // namespace hml
