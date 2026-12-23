@@ -1,4 +1,15 @@
-# Handoff (2026-12-11, evening)
+# Handoff (2026-12-23)
+
+## Now: AI drawing trials (branch `ai-draw-trials`, not pushed)
+
+- Goal (user, 2026-12-23: "left to you"): measure how well a fresh AI draws with the skill, fix what repeats, measure again.
+  Spec / plan: `docs/superpowers/{specs,plans}/2026-12-23-ai-draw-trials*.md`. No new widgets or drivers.
+- Stage 1 done: 2 requests x 2 runs, results in `tests/ai_trials/draw/README.md` (47 of 48 requirements). Nothing fixed yet, on purpose.
+- Next: the user decides whether to go on. Then: contrast check (wrong warning and miss), acknowledge in a scenario, big digits,
+  the height of a pressed alarm band; then the same requests again.
+- Local build: `build-fbdev` (no SDL2 here); `--check`, `--render`, `--test` work, a live window does not.
+
+## Before: 2026-12-11 to 12-13
 
 ## Done this session (2026-12-11)
 

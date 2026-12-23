@@ -53,3 +53,33 @@ A copy of `projects/factory` (800x480) without `renders/`.
 10. Apart from the way in, the existing screens, tags and scripts are unchanged.
 11. Everything pressed is 48 px high or more.
 12. Nothing is cut or overlaps, at the start values and at large counts (99999).
+
+## Results, 2026-12-23 (stage 1: the skill as in 0.19.0)
+
+Claude Code, general-purpose agents, Opus 5.6. No agent read anything outside its folder. Checked again by hand.
+
+| | oven35 a | oven35 b | factory-add a | factory-add b |
+| --- | --- | --- | --- | --- |
+| Requirements met | 11 / 12 | 12 / 12 | 12 / 12 | 12 / 12 |
+| `--check` problems at the end | 0 | 0 | 0 | 0 |
+| Usability advice left on its screen | 2 | 5 | 1 (wrong) | 1 (wrong) |
+| Runtime calls / minutes | 61 / 7.6 | 45 / 9.2 | 10 / 1.3 | 7 / 1.2 |
+| Picture (`results/`) | `oven35_a.png` | `oven35_b.png` | `factory_add_a.png` | `factory_add_b.png` |
+
+- oven35 a misses 9: the alarm band, pressed to acknowledge, is 52 px high.
+- Both factory-add runs saw in the script that `shipped` counts parts, not pallets, and showed a quarter of it.
+- The live run was not possible for the agents: the runtime was a fbdev build on a PC without access to `/dev/fb0`.
+
+### What repeated
+
+1. **Contrast check, a wrong warning** (factory-add a and b): text and the background of its parent change with the same tag; the check changes
+   the text only and compares it with the background of another state (`src/usability.cpp`, the variants of "contrast").
+2. **Contrast check, a miss** (found while looking at 1, shown with a small project): a parent whose `bg_color` follows a tag is never
+   tried. White text on a panel that turns yellow (1.4 : 1) is reported only when `--set` puts the tag there.
+3. **Acknowledge in a scenario** (oven35 a: 8 failed runs in a row; b: 1): `press` on an `alarm_banner` straight after `expect` alarm
+   active does nothing, as the banner shows the alarm at its next refresh. A `wait` of 100 ms is enough (3 of 3; without it 0 of 3).
+   Neither the skill nor the message of `--test` says so.
+4. **Numbers larger than 48 px** (oven35 a and b): both scaled the 48 px font by 2, by different tricks; the edges are soft.
+5. **An alarm band that is pressed is not measured** (oven35 a 52 px, b 56 px; the limit of that panel is 61 px): `--usability` says nothing.
+
+Two runs each and one model: this shows what repeats, not how often.

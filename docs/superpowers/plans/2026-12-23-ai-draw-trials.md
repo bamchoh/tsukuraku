@@ -23,14 +23,14 @@
 - The project is not clean before the run: `--check --usability` of the start is recorded and taken off the score.
 
 ### Task 1: Requests, requirements, folders
-- [ ] Write `tests/ai_trials/draw/README.md` (how to run, requests, requirements) and commit it.
-- [ ] Build the runtime; `ctest --test-dir build-fbdev -L small` passes.
-- [ ] Make the four folders; the wrapper gives the same output and exit code as the runtime.
+- [x] Write `tests/ai_trials/draw/README.md` (how to run, requests, requirements) and commit it.
+- [x] Build the runtime; `ctest --test-dir build-fbdev -L small` passes.
+- [x] Make the four folders; the wrapper gives the same output and exit code as the runtime.
 
 ### Task 2: Runs
-- [ ] Start the four agents with the text of the designer's AI button and the request.
-- [ ] Score each against the list: run the check again by hand, look at every picture, diff against the start.
+- [x] Start the four agents with the text of the designer's AI button and the request.
+- [x] Score each against the list: run the check again by hand, look at every picture, diff against the start.
 
 ### Task 3: Report
-- [ ] Add the scores, the pictures of the final screens and the repeated failures to the README of the trial; commit.
-- [ ] Update `HANDOFF.md`; report to the user and ask whether to go on.
+- [x] Add the scores, the pictures of the final screens and the repeated failures to the README of the trial; commit.
+- [x] Update `HANDOFF.md`; report to the user and ask whether to go on.
