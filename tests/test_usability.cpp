@@ -192,6 +192,40 @@ TEST_CASE("usability: contrast - grey on grey, a half-transparent panel counted 
     CHECK(text_of(fs, "/children/3", "text") == "");
 }
 
+TEST_CASE("usability: contrast - the text and the panel it is in change with one tag: each value is looked at as it is drawn")
+{
+    Runtime rt;
+    rt.tag("st", TagType::Int, 0);
+    const auto fs = look_at(R"j({ "name": "s", "scrollable": false, "children": [
+        { "type": "panel", "x": 10, "y": 10, "w": 200, "h": 50, "bind": { "bg_color": { "tag": "st", "map": { "0": "#1b5e20", "2": "#f9a825", "default": "#1b5e20" } } }, "children": [
+            { "type": "label", "text": "Both", "bind": { "text_color": { "tag": "st", "map": { "2": "#0e141b", "default": "#ffffff" } } } } ] },
+        { "type": "panel", "x": 10, "y": 80, "w": 200, "h": 50, "bind": { "bg_color": { "tag": "st", "map": { "0": "#1b5e20", "2": "#fdd835" } } }, "children": [
+            { "type": "panel", "w": 150, "h": 30, "style": { "bg_opa": 0, "pad": 0 }, "children": [
+                { "type": "label", "text": "Panel only", "style": { "text_color": "#ffffff" } } ] } ] } ] })j");
+    CHECK(text_of(fs, "/children/0/children/0", "contrast") == "");                   // (dark on yellow, white on green)
+    CHECK(text_of(fs, "/children/1/children/0/children/0", "contrast") == "contrast 1.4 : 1 (#ffffff on #fdd835) (when \"st\" is 2) - 4.5 or more");
+}
+
+TEST_CASE("usability: contrast - a value at which the text is not shown is not looked at")
+{
+    Runtime rt;
+    rt.tag("st", TagType::Int, 0);
+    const auto fs = look_at(R"j({ "name": "s", "scrollable": false, "children": [
+        { "type": "panel", "x": 10, "y": 10, "w": 200, "h": 50, "bind": { "bg_color": { "tag": "st", "map": { "0": "#1b5e20", "2": "#fdd835" } } }, "children": [
+            { "type": "label", "text": "Run", "style": { "text_color": "#ffffff" }, "bind": { "visible": { "tag": "st", "eq": 0 } } } ] } ] })j");
+    CHECK(text_of(fs, "/children/0/children/0", "contrast") == "");
+}
+
+TEST_CASE("usability: small - an alarm banner that acknowledges when pressed is a widget to press; one that only shows is not")
+{
+    Runtime rt;
+    const auto fs = look_at(R"j({ "name": "s", "scrollable": false, "children": [
+        { "type": "alarm_banner", "x": 10, "y": 10, "w": 300, "h": 36, "ack_on_tap": true },
+        { "type": "alarm_banner", "x": 10, "y": 100, "w": 300, "h": 36 } ] })j");
+    CHECK(text_of(fs, "/children/0", "small") == "36 px (7.0 mm) high - 48 px (9.4 mm) to press with a finger");
+    CHECK(text_of(fs, "/children/1", "small") == "");
+}
+
 TEST_CASE("usability: text - a small font; a text that does not fit its button; a bound value at its tag's max")
 {
     Runtime rt;

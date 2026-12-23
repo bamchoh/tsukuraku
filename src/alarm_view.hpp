@@ -38,6 +38,9 @@ lv_obj_t* build_alarm_banner(lv_obj_t* parent, const json& w);
 // An alarm banner that is seen now (on the screen that is shown or an open popup) shows this alarm: the sign in the
 // corner (badge.hpp) does not say "No connection" a second time next to it.
 bool alarm_banner_shows(const std::string& alarm);
+// The banners show the alarms of this moment, not of their last look (every 250 ms). For a scenario's "press" only: it
+// presses at once after an alarm came. On the device a press must never acknowledge an alarm nobody has seen yet.
+void alarm_banners_refresh();
 // The message of an alarm as it is shown now. The runtime's own alarm "No connection: <driver>" (alarm.hpp; its name is
 // "comm.<driver>") gets its words when the alarms are loaded, in the language of the system screens at that moment -
 // and kept it: after "English" was chosen the banner, the list and the history went on saying it in Japanese, the one

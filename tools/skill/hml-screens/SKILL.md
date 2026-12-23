@@ -104,6 +104,8 @@ match the size of the neighbouring widgets (if that is smaller than the minimum,
 
 **Touch**
 - Things to press are at least 48px high, at least 80px wide, at least 8px apart. At least 56px on a site where gloves are worn.
+  An `alarm_banner` with `"ack_on_tap": true` is a thing to press too: the same height, and away from a stop button.
+  These px are for 130 dpi. On a 3.5 inch 480 x 320 panel set `display.dpi` to 165 first: `--usability` then asks for about 61px (gloves: set `"usability": { "gloves": true }` in `project.json`).
 - Keep dangerous operations (stop, reset, delete) away from the other buttons and give them a different colour. If needed, limit the operators with `level`.
   If an existing screen puts a `level` on the same operation, put the same `level` on the new screen too.
 - "Cannot be operated when ..." is `enabled` in `bind`, per widget (`reference/binding-and-actions.md`, "bind"). Whether to disable even the stopping operation is a matter of safety, so

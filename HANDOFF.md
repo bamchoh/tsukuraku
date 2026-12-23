@@ -1,4 +1,18 @@
-# Handoff (2026-12-11, evening)
+# Handoff (2026-12-23)
+
+## Now: AI drawing trials (branch `ai-draw-trials`, not pushed)
+
+- Goal (user, 2026-12-23: "left to you"): measure how well a fresh AI draws with the skill, fix what repeats, measure again.
+  Spec / plan: `docs/superpowers/{specs,plans}/2026-12-23-ai-draw-trials*.md`. No new widgets or drivers.
+- Stages 1 and 2 done: 2 requests x 2 runs before and after the fixes; results in `tests/ai_trials/draw/README.md`. Requirements
+  47 of 48 both times; the dryer screens took about half the time and fewer calls after the fixes.
+- Fixed (bde5e0b0): contrast by the value of a tag, a pressed `alarm_banner` is measured, scenario `press` finds a new alarm.
+- Next, for the user to decide: sizes above 48 px (the runtime can with a font file; only the skill and the designer's list say
+  48); advice for a number without `min` / `max`; then about three more requests, pictures for #813. The `bakery` demo has 26 more
+  contrast lines now (true ones, not fixed). Medium tests not run (no driver touched).
+- Local build: `build-fbdev` (no SDL2 here); `--check`, `--render`, `--test` work, a live window does not.
+
+## Before: 2026-12-11 to 12-13
 
 ## Done this session (2026-12-11)
 
