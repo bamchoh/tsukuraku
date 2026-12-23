@@ -109,7 +109,22 @@ Fixed before these runs: the contrast check takes the colours of one value toget
   size, `--check` accepts it. c tried 128 px and got sharp digits. d believed the list and built the digits from 21 shapes with
   a script and 3 tags - 22 of its 24 pieces of advice are "colour alone", 21 of them on those shapes.
 
-### Next
+## Results, 2026-12-24 (stage 3: the skill says that a font file has sizes above 48 px, oven35 only)
 
-1. Skill (and designer): sizes above 48 px when the project has a font file.
-2. A number without `min` / `max`: say that its longest text was not measured.
+| | oven35 e | oven35 f |
+| --- | --- | --- |
+| Requirements met | 12 / 12 | 12 / 12 |
+| `--check` problems at the end | 0 | 0 |
+| Usability advice left on its screen | 0 | 5 |
+| Runtime calls / minutes | 23 / 8.4 | 11 / 4.8 |
+| Size of the temperature | 112 px | 104 px |
+| Picture (`results/`) | `oven35_e.png` | `oven35_f.png` |
+
+- **Both wrote the size as `font` and got sharp digits**: nothing scaled, nothing built from shapes (3 of the 4 runs before did one
+  of these).
+- Both chose alarms that go away by themselves (`ack: false`), so the acknowledge was not tried this time.
+- Both changed the setpoint by - / + of 1 degree with a repeat, not by a keypad, because of the gloves.
+- Not faster than stage 2 (20 and 34 calls, 3.8 and 4.5 minutes). Again two runs and one model.
+
+After these runs `--usability` got a line for numbers without `min` / `max` that a larger value would cut. On factory-add d it says
+`cut at: ng_count 99999, shipped_pallets 99999`, the two texts that were missed there. Not tried with fresh agents.
