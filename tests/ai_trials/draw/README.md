@@ -83,3 +83,33 @@ Claude Code, general-purpose agents, Opus 5.6. No agent read anything outside it
 5. **An alarm band that is pressed is not measured** (oven35 a 52 px, b 56 px; the limit of that panel is 61 px): `--usability` says nothing.
 
 Two runs each and one model: this shows what repeats, not how often.
+
+## Results, 2026-12-23 (stage 2: 1, 3 and 5 above fixed, the same requests again)
+
+Fixed before these runs: the contrast check takes the colours of one value together, panels around the text included (1, 2);
+`press` in a scenario finds an alarm that has just come (3); a pressed alarm band is measured, and the skill says so with
+`display.dpi` and `gloves` (5). Not changed: numbers larger than 48 px (4).
+
+| | oven35 c | oven35 d | factory-add c | factory-add d |
+| --- | --- | --- | --- | --- |
+| Requirements met | 12 / 12 | 12 / 12 | 12 / 12 | 11 / 12 |
+| `--check` problems at the end | 0 | 0 | 0 | 0 |
+| Usability advice left on its screen | 0 (3 left out by `skip`) | 24 | 0 | 0 |
+| Runtime calls / minutes | 20 / 3.8 | 34 / 4.5 | 7 / 1.6 | 11 / 1.5 |
+| Picture (`results/`) | `oven35_c.png` | `oven35_d.png` | `factory_add_c.png` | `factory_add_d.png` |
+
+- **The requirements met are the same as before: 47 of 48.** What changed is the way there: oven35 took 20 and 34 calls (60 and 45
+  before) and about half the time, no scenario failed at the acknowledge (9 failures before), the wrong contrast warning is gone.
+  Two runs each: chance is not excluded.
+- Both oven35 runs set `gloves` and made a separate button of 72 px to acknowledge. Both factory-add runs reported the white on
+  yellow text of the existing machine popup, which the check did not see before.
+- factory-add d misses 12: "99999 個" and "24999 枚" are cut. The check said nothing: `ng_count` and `shipped` have no `max`, so only
+  the value of the moment is measured.
+- **The 48 px limit is only in the skill** (and in the designer's list): with a font file in the project the runtime draws any
+  size, `--check` accepts it. c tried 128 px and got sharp digits. d believed the list and built the digits from 21 shapes with
+  a script and 3 tags - 22 of its 24 pieces of advice are "colour alone", 21 of them on those shapes.
+
+### Next
+
+1. Skill (and designer): sizes above 48 px when the project has a font file.
+2. A number without `min` / `max`: say that its longest text was not measured.
