@@ -1,6 +1,6 @@
-# Handoff (2026-12-23)
+# Handoff (2026-12-24)
 
-## Now: AI drawing trials (#1013 merged; branch `large-fonts`)
+## Now: AI drawing trials (#1013 and #1014 merged)
 
 - Goal (user, 2026-12-23: "left to you"): measure how well a fresh AI draws with the skill, fix what repeats, measure again.
   Spec / plan: `docs/superpowers/{specs,plans}/2026-12-23-ai-draw-trials*.md`. No new widgets or drivers.
@@ -9,8 +9,9 @@
 - Fixed (bde5e0b0): contrast by the value of a tag, a pressed `alarm_banner` is measured, scenario `press` finds a new alarm.
 - PR #1013 merged (2026-12-24): the trials, the fixes, and no macOS job in the CI (user: no plan to run on macOS). Push over SSH
   (git here has no https login; `gh` is logged in).
-- Branch `large-fonts` (PR of its own): sizes 64-128 px with a font file - the skill, the designer's list
-  (M.fontSizes), "Resize the project", the runtime's message. Not tried again with fresh AIs.
+- PR #1014 merged (2026-12-24): sizes 64-128 px with a font file - the skill, the designer's list (M.fontSizes), "Resize the
+  project", the runtime's message. Stage 3 (oven35 x 2 with that skill): both wrote 104 / 112 px directly, sharp, 12 of 12.
+  The list in the open designer was not looked at (Windows).
 - Next, for the user to decide: advice for a number without `min` / `max`; about three more requests, pictures for #813. The
   `bakery` demo has 26 more contrast lines now (not fixed). Medium tests not run locally (no driver touched).
 - Local build: `build-fbdev` (no SDL2 here); `--check`, `--render`, `--test` work, a live window does not.
