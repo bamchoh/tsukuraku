@@ -42,6 +42,8 @@ const SCHEMA = {
   aligns: ['', 'top_left', 'top_mid', 'top_right', 'left_mid', 'center', 'right_mid', 'bottom_left', 'bottom_mid', 'bottom_right'],
   anims: ['none', 'fade', 'slide_left', 'slide_right', 'slide_top', 'slide_bottom', 'over_left', 'over_right', 'move_left', 'move_right', 'move_top', 'move_bottom'],
   fonts: [12, 14, 16, 18, 20, 24, 28, 32, 40, 48],
+  // offered too when the project has a font file (M.fontSizes): the runtime draws such a font at any size of 6 to 200
+  bigFonts: [64, 80, 96, 128],
   events: ['on_click', 'on_press', 'on_release', 'on_long_press', 'on_long_press_repeat', 'on_change', 'on_ready'],
   tagTypes: ['bool', 'int', 'float', 'string'],
   // project scripts (Lua, src/script.cpp): when a script runs. 'manual' = only from a script action / run()

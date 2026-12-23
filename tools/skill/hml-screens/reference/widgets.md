@@ -100,7 +100,7 @@ Style objects: `style`, `style_pressed`, `style_checked`, `style_disabled`, `sty
 | `text_align` | `left` / `center` / `right` |
 | `text_letter_space` | number |
 | `text_line_space` | number |
-| `font` | 12 / 14 / 16 / 18 / 20 / 24 / 28 / 32 / 40 / 48 (px) |
+| `font` | 12 / 14 / 16 / 18 / 20 / 24 / 28 / 32 / 40 / 48 (px); with a font file in the project (`font.file`) any size from 6 to 200, such as 64 / 80 / 96 / 128 |
 | `pad` | number |
 | `pad_left` | number |
 | `pad_right` | number |

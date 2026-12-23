@@ -128,6 +128,17 @@ TEST_CASE("font_from_json picks the Montserrat size")
     CHECK(font_from_json(nullptr) == LV_FONT_DEFAULT);
 }
 
+TEST_CASE("font_from_json: a size the built-in font has not says that a font file has every size")
+{
+    static std::string said;
+    said.clear();
+    set_log_sink([](LogLevel, const std::string& m) { said = m; });
+    json n96 = 96;
+    CHECK(font_from_json(&n96) == LV_FONT_DEFAULT);
+    set_log_sink(nullptr);
+    CHECK(said == "font size 96 not available (12,14,16,18,20,24,28,32,40,48; any size with a \"font\": { \"file\": ... } in project.json)");
+}
+
 // ================================================================ screens
 
 TEST_CASE("build_screen validates its input")

@@ -315,7 +315,7 @@ const lv_font_t* font_from_json(const json* v)
         case 40: return &lv_font_montserrat_40;
         case 48: return &lv_font_montserrat_48;
         default:
-            HML_WARN("font size %d not available (12,14,16,18,20,24,28,32,40,48)", size);
+            HML_WARN("font size %d not available (12,14,16,18,20,24,28,32,40,48; any size with a \"font\": { \"file\": ... } in project.json)", size);
             return LV_FONT_DEFAULT;
     }
 }
