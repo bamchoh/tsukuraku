@@ -1557,6 +1557,26 @@ test('M duplicateScreen: a copy after the original, with a name and a file of it
   assert.ok(p.tags.some(t => t.name === 'line5_run'));
 });
 
+test('M fontSizes: above 48 px only with a font file in the project (the built-in font ends at 48)', () => {
+  const { M, p } = lineProject();
+  delete p.font;
+  assert.equal(Math.max(...M.fontSizes()), 48);
+  p.font = { file: 'assets/fonts/x.otf' };
+  deq(plain(M.fontSizes().slice(-5)), [48, 64, 80, 96, 128]);
+  p.font = { file: '' };
+  assert.equal(Math.max(...M.fontSizes()), 48);
+});
+
+test('M resizeProject: a large font stays large where the project has a font file, ends at 48 where it has none', () => {
+  for (const [font, want] of [[{ file: 'assets/fonts/x.otf' }, 96], [undefined, 48]]) {
+    const { M, p } = lineProject();
+    if (font) p.font = font; else delete p.font;
+    M.st.screens[0].data.children[3].children[0].style = { font: 48 };
+    assert.equal(M.resizeProject(1600, 960), true);
+    assert.equal(M.st.screens[0].data.children[3].children[0].style.font, want);
+  }
+});
+
 test('M resizeProject: positions, sizes, fonts and spacings for another display; percentages stay', () => {
   const { M, p, SCHEMA } = lineProject();
   assert.equal(M.resizeProject(800, 480), false, 'the same size: nothing to do');

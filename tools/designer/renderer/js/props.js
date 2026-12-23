@@ -82,7 +82,7 @@ const Props = {
       }
       case 'font': {
         // (a number in the file: the select gave "14")
-        return this.editor(obj, k, { t: 'select', o: [''].concat(SCHEMA.fonts), conv: x => (x === '' ? undefined : Number(x)) }, fk);
+        return this.editor(obj, k, { t: 'select', o: [''].concat(M.fontSizes()), conv: x => (x === '' ? undefined : Number(x)) }, fk);
       }
       case 'anim': return this.editor(obj, k, { t: 'select', o: [''].concat(SCHEMA.anims) }, fk);
       case 'screen': return this.editor(obj, k, { t: 'select', o: [''].concat(M.screenNames()) }, fk);

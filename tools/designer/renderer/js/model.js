@@ -153,6 +153,11 @@ const M = {
   },
 
   screen() { const s = this.st.screens[this.st.cur]; return s ? s.data : null; },
+  // The font sizes to choose from: the built-in font ends at 48 px, a font file of the project has every size.
+  fontSizes() {
+    const f = this.st.project && this.st.project.font;
+    return f && typeof f.file === 'string' && f.file ? SCHEMA.fonts.concat(SCHEMA.bigFonts) : SCHEMA.fonts;
+  },
   screenNames() { return this.st.screens.map(s => s.data.name); },
   // The ways from one screen to another: every goto / popup action of every widget.
   // -> [{ from: index of the screen, to: name, kind: 'goto' | 'popup', path, ev, text, missing }]
@@ -644,7 +649,7 @@ const M = {
   // Positions, sizes, fonts and spacings of one widget tree for a display sx times as wide and sy
   // times as high. Percentages and "content" stay; a font becomes the nearest size there is.
   scaleWidget(w, sx, sy) {
-    const s = Math.min(sx, sy), fonts = SCHEMA.fonts;
+    const s = Math.min(sx, sy), fonts = this.fontSizes();
     const px = (v, f) => (typeof v === 'number' && isFinite(v) ? Math.round(v * f) : v);
     const visit = o => {
       if (!o || typeof o !== 'object') return;
@@ -676,7 +681,7 @@ const M = {
       for (const s of st.screens) this.scaleWidget(s.data, sx, sy);
       st.project.display = Object.assign({}, st.project.display, { width, height });
       // the text size of the theme too (what a widget without its own font is written in)
-      const th = st.project.theme, fonts = SCHEMA.fonts;
+      const th = st.project.theme, fonts = this.fontSizes();
       if (th && typeof th.font === 'number') { const want = th.font * Math.min(sx, sy); th.font = fonts.reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a), fonts[0]); }
     });
     return true;

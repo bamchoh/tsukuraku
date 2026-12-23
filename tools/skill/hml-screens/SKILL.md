@@ -113,6 +113,8 @@ match the size of the neighbouring widgets (if that is smaller than the minimum,
 
 **Text and colour**
 - `font` only in the sizes in `reference/widgets.md`. Body text 16, headings 24, main numbers 32 to 48. Do not use less than 14
+  **A number to read from a distance may be larger** (64, 80, 96, 128) when the project has a font file (`font.file`): write the size as `font`,
+  it is drawn sharp. Do not enlarge a small text with `zoom` (soft edges) or build digits from shapes. Without a font file 48 is the largest: put one in (below). Symbols (`LV_SYMBOL_*`) stay at 48.
   (in a project with a small screen, if the existing screens use 12 for headings and units, text with the same role may match it. Text on places to press is 14 or more).
 - Give values a unit (`"format": "%.1f °C"`, `unit` of `numeric_display`, put right after the number as written: `" rpm"` with its space). Symbols such as `°` may not be in
   the project's font. Match how the existing screens write them, and for a new symbol check in the picture that it has not become □.

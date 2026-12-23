@@ -3204,7 +3204,7 @@ A rectangle, an ellipse, a polygon or a pie slice drawn by ThorVG, for plant pic
 `border_opa`, `outline_width`, `outline_color`, `radius`, `shadow_width`, `shadow_color`, `shadow_opa`,
 `text_color`, `text_opa`, `text_align` (`left`/`center`/`right`), `text_letter_space`, `text_line_space`,
 `bg_image`, `bg_image_opa`, `bg_image_tiled`,
-`font` (12/14/16/18/20/24/28/32/40/48), `pad`, `pad_left/right/top/bottom`, `pad_row`, `pad_column`, `pad_gap`,
+`font` (12/14/16/18/20/24/28/32/40/48; with `font.file` any size from 6 to 200), `pad`, `pad_left/right/top/bottom`, `pad_row`, `pad_column`, `pad_gap`,
 `margin`, `opa`, `line_color`, `line_width`, `line_rounded`, `arc_color`, `arc_width`, `arc_rounded`,
 `image_recolor`, `width`, `height`, `max_height`
 
