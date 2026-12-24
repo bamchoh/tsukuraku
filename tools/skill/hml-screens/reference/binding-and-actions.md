@@ -329,6 +329,9 @@ colours of `alarm_list`, the history rows, the write button of `recipe_table`) c
   The columns line up (each is as wide as its widest cell); `message` takes the rest.
   `mode`: `current` (when omitted. Active and unacknowledged) / `history` (history. `days`: that many times 24 hours back from now, not from midnight - `1` is "the last 24 hours", so do not head it "today"). `rows` is the upper limit of rows shown
   (when omitted 50, for history 20), `row_height` is 40 when omitted. `ack_on_tap` is true when omitted (pressing a row acknowledges it).
+- One touch from a short list to the alarm screen: `"ack_on_tap": false` and `"on_click": { "action": "goto", ... }` on the `alarm_list` itself (a tap on a row runs it; no panel over the list is needed).
+  A tap that acknowledges does not run `on_click`.
+- The row shows how severe an alarm is by its colour only: with alarms of more than one severity put `severity` into `columns` (`--usability` says so).
 - `order` of the current list: `newest` (when omitted: the newest first) / `severity` (the most severe first, the newest first among equals). With `newest` a critical alarm goes down with every
   newer warning and out of sight when the rows do not fit: use `"order": "severity"` unless the newest first was asked for, and then make the list high enough for all alarms of the project
   or show the most severe one in an `alarm_banner` above it.

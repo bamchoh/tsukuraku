@@ -3715,6 +3715,7 @@ The numbers of `kpis` (for the span chosen; alarms with `"ack": false` are messa
 | `rows`         | `current`: the maximum number of rows shown (default 50, the rest as "+N more"). `history`: the rows of one page (default 20) |
 | `order`        | `current`: `newest` (default: the newest first) / `severity` (the most severe first, the newest first among equals: a critical alarm stays on top when newer warnings come) |
 | `row_height`   | The height of a row (default 40 px. A height that is easy to press with a finger)                      |
+| `on_click`     | Runs when the list or a row of it is tapped (a `goto` to the alarm screen). A tap that acknowledges, or opens the shelving times, does only that: `"ack_on_tap": false` for a list that only leads on |
 | `columns`      | Chosen and ordered from `time` / `severity` / `equipment` / `message` / `state` (default `time, message, state`). The columns line up: each is as wide as its widest cell |
 | `ack_on_tap`   | `current`: a tap on a row acknowledges that alarm (default `true`). For the banner the default is `false` |
 | `severity`     | Shows that severity only                                                                               |

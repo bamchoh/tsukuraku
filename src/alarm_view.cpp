@@ -427,9 +427,13 @@ struct ListCtx {
         if(idx < 0 || static_cast<size_t>(idx) >= c->row_names.size()) return;
         std::string name = c->row_names[static_cast<size_t>(idx)];   // (the list may be redrawn by the acknowledge)
         const auto st = alarms().status(name);
-        if(st && st->shelved) { if(c->shelve_on_hold) open_shelve_dialog(name); return; }
-        if(c->ack_on_tap) ack_alarms_as_operator(name);
+        // (a tap that does something with the alarm is not the on_click of the list too: on_body_click)
+        if(st && st->shelved) { if(c->shelve_on_hold) { lv_event_stop_bubbling(e); open_shelve_dialog(name); } return; }
+        if(c->ack_on_tap && st && !st->acked) { lv_event_stop_bubbling(e); ack_alarms_as_operator(name); }
     }
+    // A tap on a row (it comes up from the row) or under the rows is a tap on the list: its "on_click" runs. The body took
+    // it, and a list that leads to the alarm screen did nothing. (Only the click: a row can go while it is pressed.)
+    static void on_body_click(lv_event_t* e) { lv_obj_send_event(static_cast<ListCtx*>(lv_event_get_user_data(e))->obj, LV_EVENT_CLICKED, lv_event_get_param(e)); }
     static void on_row_hold(lv_event_t* e)
     {
         ListCtx* c = static_cast<ListCtx*>(lv_event_get_user_data(e));
@@ -624,6 +628,7 @@ lv_obj_t* build_alarm_list(lv_obj_t* parent, const json& w)
     lv_obj_set_style_pad_row(c->body, 3, 0);
     lv_obj_set_scrollable(c->body, true);
     lv_obj_set_scroll_dir(c->body, LV_DIR_VER);
+    lv_obj_add_event_cb(c->body, &ListCtx::on_body_click, LV_EVENT_CLICKED, c);
 
     if(c->history) {
         lv_obj_t* foot = lv_obj_create(obj);

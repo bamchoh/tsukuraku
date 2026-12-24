@@ -1,5 +1,6 @@
 // Usability check (#368): see usability.hpp and docs/superpowers/specs/2026-12-13-usability-check-design.md.
 #include "usability.hpp"
+#include "alarm.hpp"
 #include "project.hpp"
 #include "ui_internal.hpp"
 #include "src/misc/lv_text_private.h"
@@ -547,6 +548,17 @@ void UsabilityPass::look(const std::string& screen, const std::string& file, con
             add(std::move(f), key(*r, "colour"));
         }
     }
+
+    // ---- ... and a list of alarms of more than one severity without the word for it: critical and warning are red and amber
+    if(!texts_only && alarms().severities().size() > 1)
+        for(const Rec& r : recs) {
+            if(r.type != "alarm_list" || r.b->from_template || !rule_on(r, "colour") || !jstr(r.b->w, "severity", "").empty()) continue;
+            const json* cols = jget(r.b->w, "columns");
+            if(cols && cols->is_array() && std::find(cols->begin(), cols->end(), json("severity")) != cols->end()) continue;
+            UsabilityFinding f = finding(r, "colour");
+            f.text = "how severe an alarm is shows only in the colour of its row - add \"severity\" to \"columns\"";
+            add(std::move(f), key(r, "colour"));
+        }
 
     // ---- texts: the labels of the JSON and the text of a button (contrast, font, fit)
     for(lv_obj_t* o : order) {
