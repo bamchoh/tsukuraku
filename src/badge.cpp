@@ -148,6 +148,16 @@ bool covered(lv_obj_t* slot)
     return false;
 }
 
+// What is seen of a "comm_badge" widget (in its panels and on the display) has room for the symbol: one of 56 x 12 px, or
+// one that lies mostly outside its panel, showed a strip of it (#969).
+bool room_for_symbol(lv_obj_t* slot)
+{
+    constexpr int32_t kSide = 24;
+    lv_area_t a;
+    lv_obj_get_coords(slot, &a);
+    return lv_obj_area_is_visible(slot, &a) && lv_area_get_width(&a) >= kSide && lv_area_get_height(&a) >= kSide;
+}
+
 // The place of the screen that is shown (one of the runtime's own), or nullptr.
 lv_obj_t* slot_shown()
 {
@@ -157,7 +167,7 @@ lv_obj_t* slot_shown()
         // (a "comm_badge" widget hidden - by a "visible" bind, in a hidden panel - or scrolled out of sight is no place:
         // the sign goes to the corner then; it must be seen)
         // ... nor one under a popup or another window of the top layer
-        if(s_widget_slots.count(s) && (!lv_obj_is_visible(s) || covered(s))) continue;
+        if(s_widget_slots.count(s) && (!lv_obj_is_visible(s) || !room_for_symbol(s) || covered(s))) continue;
         return s;
     }
     return nullptr;
@@ -260,7 +270,7 @@ void render()
         const int32_t h = lv_obj_get_height(s_lines), w = lv_obj_get_width(s_lines);
         const int32_t gap = std::max<int32_t>(4, around);
         int32_t y = s.y2 + 1 + gap;
-        if(y + h > dh && s.y1 - gap - h >= 0) y = s.y1 - gap - h;
+        if(y + h > dh) y = s.y1 - gap - h >= 0 ? s.y1 - gap - h : std::max<int32_t>(0, dh - h);     // (no room at either side: on the display all the same, #969)
         const int32_t right = std::clamp<int32_t>(s.x2, w - 1, dw - 1);
         lv_obj_align(s_lines, LV_ALIGN_TOP_LEFT, right - w + 1, y);
     }

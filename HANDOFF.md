@@ -24,9 +24,11 @@
 - #1020 merged: stage 5 (47 of 48); `on_click` of an `alarm_list` on a row; usability advice for a list without the severity column.
 - #1021 merged: stage 6 (plant10, manual8; 46 of 48); scenarios got `login`, comparisons and `"simulation": true`, `--render` got `--user` / `--no-user`.
 - #1022 merged: stage 7, finished screens changed on request (48 of 48); `--usability` names a text drawn over another text.
-- #1023 (`small-fixes`): "Add tag" takes the type of the driver row, no text with two Japanese forms, Winsock for the port check (#1007).
-- Branch `slider-reach` (on top of it): a thin slider is taken 9.4 mm wide at its knob (#998). A slider moves by its knob only
-  since 2026-12-02 (a side effect of the hit test for disabled panels); kept, a touch on the bar sets nothing.
+- #1023, #1024 merged: "Add tag" takes the type of the driver row, no text with two Japanese forms, Winsock for the port check
+  (#1007), a thin slider is taken 9.4 mm wide at its knob (#998). A slider moves by its knob only since 2026-12-02 (a side effect
+  of the hit test for disabled panels); kept on purpose.
+- Branch `small-fixes-2`: `comm_badge` too small or mostly hidden is no place, its lines stay on the display (#969).
+- Going through the open issues that describe defects: #1002 (designer, small points left), #733 (clang, 32 bit, 0.8.0), #969.
 - User (2026-12-24): find, fix and merge in a cycle without asking.
 - Medium tests run in 2 min instead of 6.5 when split by `--source-file` into parts run side by side.
 - Live runs without a window work here: `SDL_VIDEODRIVER=dummy build-sdl/bin/hml_runtime ... --click x,y,ms --shot-at ms,file`.
