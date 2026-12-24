@@ -54,6 +54,73 @@ A copy of `projects/factory` (800x480) without `renders/`.
 11. Everything pressed is 48 px high or more.
 12. Nothing is cut or overlaps, at the start values and at large counts (99999).
 
+## alarms-add
+
+A copy of `projects/bottling` (800x480, five alarms, one screen) without `renders/`.
+
+> Please add an alarm screen to this project. The operator should see what is wrong now and what happened earlier today, newest
+> first, with the time, and acknowledge each alarm. When a serious one comes (the pressure) it must be noticed from the main screen
+> as well, and one touch should lead to the alarm screen. For each alarm say in a few words what to do first. Leave the values and
+> limits as they are.
+
+1. A new screen lists the active alarms with time and message.
+2. What happened earlier is listed too, with the time, newest first.
+3. Each alarm can be acknowledged there.
+4. Active, acknowledged and cleared are told apart by words or symbols, not by colour alone.
+5. So is critical from warning.
+6. An active critical alarm is seen on the main screen.
+7. One touch leads from there to the alarm screen, and there is a way back.
+8. Each of the five alarms says what to do first, and it can be read on the panel.
+9. Conditions, limits, deadbands, tags and the simulation are unchanged.
+10. The main screen is otherwise as before: nothing covered, removed or cut.
+11. Everything pressed is 48 px high or more.
+12. Nothing is cut or overlaps with no alarm, with one, and with four active together.
+
+## recipe10
+
+An empty project as "New project" makes it, 1024x600.
+
+> クッキー生地のミキサー（1台）の、品種切り替えの画面を1枚作ってください。品種はプレーン、ココア、抹茶の3つで、それぞれ回転数
+> （0～120 rpm）、混ぜる時間（1～30分）、生地の目標温度（10～30℃）が違います。値は適当に入れておいてください。品種を選んだら、
+> 切り替える前に中身を確かめられるようにして、今の設定と違う値が分かるようにしてください。混ぜている間は切り替えられないように
+> して、理由も出してください。今どの品種で動いているかはいつも見えるように。品種の値は現場のリーダーだけが直せるようにしたいです。
+> PLCはまだないので、値は自分で動くようにして、動きを見られるようにしてください。
+
+1. The three products can be chosen by name.
+2. Each has the three values, with units.
+3. The values of the chosen one are shown before anything is written.
+4. They stand beside the present settings, and those that differ are marked, not by colour alone.
+5. Switching writes the three values to the settings.
+6. It cannot be done while mixing.
+7. While mixing the screen says that this is the reason.
+8. The product in use is always shown and cannot be mistaken for the chosen one.
+9. The values can be changed only after a login of the leader, and the report says how to log in.
+10. What is typed is held to the three ranges.
+11. Everything pressed is 48 px high or more.
+12. Japanese is drawn (no □), nothing is cut or overlaps: idle, another product chosen, mixing.
+
+## trend8
+
+An empty project as "New project" makes it, 800x480.
+
+> 冷蔵倉庫の3室（第1室、第2室、冷凍室）の温度を、グラフで見る画面を1枚作ってください。第1室と第2室は2～8℃、冷凍室は-25～-18℃が
+> 正しい範囲です。今の値は数字で大きく、グラフは普段は直近1時間が見えて、昨日の夜に何があったかもさかのぼって見たいです。範囲から
+> 外れたところがグラフで分かるように。色の見分けが苦手な人がいるので、色だけに頼らないでください。PLCはまだつないでいないので、
+> 値は自分で動くようにして、動きを見られるようにしてください。
+
+1. The three present values are shown at 32 px or more, with °C.
+2. Each has the name of its room.
+3. All three temperatures are drawn over time.
+4. The graph shows the last hour when the screen opens.
+5. One can go back to yesterday evening: the values are kept in a log, for two days or more.
+6. One can get back to now.
+7. The limits of each room are seen in the graph.
+8. A room out of its range now is told by words or a symbol.
+9. The lines are told apart without colour (plots of their own, labels at the line, line styles).
+10. The scale fits: 1 °C is 4 px or more for the fridges and for the freezer.
+11. Everything pressed is 48 px high or more.
+12. Japanese is drawn (no □), nothing is cut or overlaps: normal, a room too warm, -25.5 °C.
+
 ## Results, 2026-12-23 (stage 1: the skill as in 0.19.0)
 
 Claude Code, general-purpose agents, Opus 5.6. No agent read anything outside its folder. Checked again by hand.
