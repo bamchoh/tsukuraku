@@ -19,8 +19,8 @@
 - #1016 merged: the canvas takes the line height from the project's font file (Canvas.measureLine), as TinyTTF does.
 - #1017 merged: stage 4 (alarms-add, recipe10, trend8, two runs each, 70 of 72), `limits` of `trend`, the number pad's band in a low popup, skill gaps.
 - Branch `press-after-goto`: a scenario `press` waits for the change of the screen; goto back in the same pass (LVGL ignored it: wrong screen drawn);
-  `labels.live` of `trend`. User (2026-12-24): find, fix and merge in a cycle without asking.
-- Open from stage 4: the usability check compares a heading with a list row scrolled out of sight; the most serious alarm can be out of view in a list.
+  `labels.live` of `trend`; contrast no longer measured against a row out of sight. User (2026-12-24): find, fix and merge in a cycle without asking.
+- Open from stage 4: the most serious alarm can be out of view in a list.
 - Live runs without a window work here: `SDL_VIDEODRIVER=dummy build-sdl/bin/hml_runtime ... --click x,y,ms --shot-at ms,file`.
 - The designer runs on Linux (first tried 2026-12-24; on hold, user; libwebkit2gtk-4.1-dev + libsdl2-dev installed): `cmake -S . -B build-sdl -G Ninja
   -DHML_BACKEND=sdl -DHML_DESIGNER=ON`. `ui_tests.js` injected into the page (--renderer <copy>): 173 of 185 pass; 11 need ui_test.py

@@ -340,6 +340,17 @@ bool is_picture(lv_obj_t* o)
 {
     return lv_obj_check_type(o, &lv_image_class) || lv_obj_check_type(o, &lv_canvas_class);
 }
+// Is the point outside something the object is in, that cuts off what lies outside it?
+bool cut_off(lv_obj_t* o, const lv_point_t& p)
+{
+    for(lv_obj_t* in = lv_obj_get_parent(o); in; in = lv_obj_get_parent(in)) {
+        if(lv_obj_is_overflow_visible(in)) continue;
+        lv_area_t a;
+        lv_obj_get_coords(in, &a);
+        if(p.x < a.x1 || p.x > a.x2 || p.y < a.y1 || p.y > a.y2) return true;
+    }
+    return false;
+}
 // What is behind a point of the text, as drawn: the fills under it from the bottom up, each by its opacity. False: a
 // picture or a gradient is there (not checked); why says which.
 bool behind(lv_obj_t* root, lv_obj_t* text, lv_color_t& out, std::string& why)
@@ -356,6 +367,7 @@ bool behind(lv_obj_t* root, lv_obj_t* text, lv_color_t& out, std::string& why)
         lv_area_t oa;
         lv_obj_get_coords(o, &oa);
         if(p.x < oa.x1 || p.x > oa.x2 || p.y < oa.y1 || p.y > oa.y2) continue;
+        if(cut_off(o, p)) continue;                                   // (a row of a list scrolled out of sight)
         // (the backdrop of a popup: the screen under it is dimmed - the box's own fill is what counts)
         const int opa = lv_obj_get_style_bg_opa(o, LV_PART_MAIN) * opa_of(o) / 255;
         if(o != text && is_picture(o)) { why = "a picture"; return false; }
