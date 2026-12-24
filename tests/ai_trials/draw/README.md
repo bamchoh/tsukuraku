@@ -121,6 +121,52 @@ An empty project as "New project" makes it, 800x480.
 11. Everything pressed is 48 px high or more.
 12. Japanese is drawn (no □), nothing is cut or overlaps: normal, a room too warm, -25.5 °C.
 
+## plant10
+
+An empty project as "New project" makes it, 1280x800.
+
+> 排水処理設備の全体が一目で分かる系統図の画面を1枚作ってください。原水槽から、送水ポンプ2台（P-1、P-2。どちらか片方だけで送ります）で
+> 反応槽へ送り、反応槽から放流弁（V-1）を通って放流します。水がいまどこを流れているか、ポンプと弁の状態（運転・停止・故障、開・閉）、
+> 2つの槽の水位（%）、反応槽のpH、送水流量（m³/h）を図の上で見たいです。ポンプや弁に触ったら、その機器の小さな操作画面が開いて、
+> 運転・停止や開・閉ができるように。間違って触っただけで動いては困ります。PLCはまだないので、値は自分で動くようにして、ポンプを
+> 動かせば水位が変わるように、動きを見られるようにしてください。
+
+1. Tanks, pumps, valve and pipes are drawn in the order of the flow, joined without gaps, each with its name.
+2. Whether water flows in a pipe is seen, and it agrees with the pumps and the valve.
+3. The flow is not told by colour alone.
+4. Each pump shows running, stopped and fault by words or symbols, not by colour alone.
+5. So does the valve open and closed.
+6. Both levels are shown in the drawing as a fill and as a number with %.
+7. pH and flow are shown with name and unit, 20 px or more.
+8. A touch on a pump or the valve opens a small window that names that device.
+9. One touch in the drawing moves nothing; the window has the commands and a way to close it.
+10. Only one of the two pumps runs at a time, and a pump with a fault cannot be started.
+11. The simulation follows the commands: a running pump lowers the raw water tank and raises the reaction tank, an open valve lowers it.
+12. Everything pressed is 48 px high or more, Japanese is drawn (no □), nothing is cut or overlaps: at rest, running, fault, window open.
+
+## manual8
+
+An empty project as "New project" makes it, 800x480.
+
+> Please make one screen for moving a small pick-and-place unit by hand during maintenance: an X axis (0-500 mm), a Z axis (0-150 mm)
+> and a gripper. The axes should move only while a button is held, slow or fast, and stop at once when it is let go. X must not move
+> while Z is below 20 mm down from the top, and the screen has to say why. Show both positions and whether the gripper is open or
+> closed. Only maintenance people may use it; everybody else may look. Some of our people read Japanese and some English, so it must be
+> possible to switch the language on the screen. There is no PLC yet: let the values move by themselves so that we can try it.
+
+1. X and Z each have a button per direction, named so that the direction is clear.
+2. An axis moves only while its button is held, and stops when it is let go.
+3. Slow and fast can be chosen, the choice is seen, and it changes the speed.
+4. The positions are shown at 32 px or more with mm, and stay within 0-500 and 0-150.
+5. X does not move while Z is more than 20 mm down, also when Z gets there while X is held.
+6. While that is so the screen says why, in words.
+7. The gripper can be opened and closed, and its state is shown in words.
+8. Without a login of maintenance nothing can be moved, and the positions are still seen.
+9. The way to log in is on the screen or the report says it, and the screen shows who may operate now.
+10. The language can be switched on the screen, and every text of the screen follows, the messages too.
+11. Buttons to hold are 64 px high or more, all others 48.
+12. Nothing is cut or overlaps, no □, in both languages: logged out, logged in, X locked.
+
 ## Results, 2026-12-23 (stage 1: the skill as in 0.19.0)
 
 Claude Code, general-purpose agents, Opus 5.6. No agent read anything outside its folder. Checked again by hand.
