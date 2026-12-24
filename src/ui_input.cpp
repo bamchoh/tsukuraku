@@ -822,7 +822,13 @@ void Ui::Impl::place_keyboard(Screen* scr, lv_obj_t* ta)
     if(lv_display_t* d = lv_obj_get_display(kb)) {
         const int32_t dw = lv_display_get_horizontal_resolution(d), dh = lv_display_get_vertical_resolution(d);
         const int32_t dx = a.x1 < 0 ? -a.x1 : a.x2 >= dw ? std::max<int32_t>(dw - 1 - a.x2, -a.x1) : 0;
-        const int32_t dy = a.y1 < 0 ? -a.y1 : a.y2 >= dh ? std::max<int32_t>(dh - 1 - a.y2, -a.y1) : 0;
+        int32_t dy = a.y1 < 0 ? -a.y1 : a.y2 >= dh ? std::max<int32_t>(dh - 1 - a.y2, -a.y1) : 0;
+        // The band has room above the keys or below them (put_band); in a low popup with the keyboard a few px from its
+        // bottom it had neither, and was cut at the edge: the keys go down by what is missing above them.
+        lv_area_t s;
+        lv_obj_get_coords(scr->obj, &s);
+        const int32_t bh = band_height(scr), above = a.y1 + dy - s.y1, below = std::min(s.y2, dh - 1) - (a.y2 + dy);
+        if(above < bh && below < bh && above + below >= bh) dy += bh - above;
         // (x / y may be a percent - "y": "80%": px added to it broke it; the place in px is what moves)
         if(dx || dy) {
             const int32_t sx = lv_obj_get_style_x(kb, LV_PART_MAIN), sy = lv_obj_get_style_y(kb, LV_PART_MAIN);

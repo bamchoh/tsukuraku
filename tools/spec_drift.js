@@ -68,7 +68,7 @@ const PROJECT_FILES = {
   usability: { shared: ['usability.cpp'] }, widget_usability: { shared: ['usability.cpp'] },     // (the usability check only: #368)
   transfers: { own: ['data_transfer.cpp'] }, 'transfers.when': { own: ['data_transfer.cpp'] }, sound: { own: ['sound.cpp'], shared: ['sound_output.cpp'] }, schedules: { own: ['schedule.cpp'] },
   // objects inside a widget
-  bind: { shared: ['ui_binding.cpp', 'ui_input.cpp'] }, 'chart.series': { shared: ['ui_widget.cpp'] }, 'trend.tags': { own: ['trend_view.cpp'] },
+  bind: { shared: ['ui_binding.cpp', 'ui_input.cpp'] }, 'chart.series': { shared: ['ui_widget.cpp'] }, 'trend.tags': { own: ['trend_view.cpp'] }, 'trend.limits': { own: ['trend_view.cpp'] },
   'xy_chart.series': { own: ['xy_chart_view.cpp'] }, 'table.columns': { own: ['table_view.cpp'] }, 'table.cell': { own: ['table_view.cpp'], shared: ['ui_binding.cpp'] },
   'meter.zones': { own: ['meter_view.cpp'] }, held_feedback: { own: ['held_feedback.cpp'] }, 'alarm_list.labels': { own: ['alarm_view.cpp'] }, 'alarm_summary.labels': { own: ['alarm_summary_view.cpp'] },
   'recipe_table.labels': { own: ['recipe_view.cpp'] }, 'trend.labels': { own: ['trend_view.cpp'] },

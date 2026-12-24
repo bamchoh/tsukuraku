@@ -232,4 +232,9 @@ After these runs `--usability` got a line for numbers without `min` / `max` that
   read. In a popup of 536 px (recipe10 b) it is right. `--check --usability` says nothing.
 - Contrast, a wrong line (alarms-add a): a heading was compared with a row of the list that is scrolled out of sight behind it.
 
+### Fixed after stage 4
+
+Points 1 to 4 (but for "(live)") and the band of the number pad: `trend` has `limits`, the skill names the key, says what `days` is and what
+`-` / `+` do. The screens above were not drawn again. Open: "(live)", 5 and 6, the heading compared with a row out of sight.
+
 Two runs each and one model: this shows what repeats, not how often.

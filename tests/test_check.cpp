@@ -679,6 +679,27 @@ TEST_CASE("check: what a bug hunt found the runtime took silently")
     CHECK_FALSE(has(l, "columns: \"equipment\""));      // the runtime shows it (#560)
 }
 
+TEST_CASE("check: the limits of a trend - a value, inside min and max, the keys, the colour, the text id")
+{
+    Proj p;
+    p.write("project.json", R"json({ "start_screen": "a", "tags": [ { "name": "n", "type": "float" } ], "languages": ["en"], "texts": { "hi": { "en": "High" } },
+      "data_log": { "groups": [ { "name": "g", "trigger": "interval", "tags": ["n"] } ] }, "screens": [ "screens/a.json" ] })json");
+    p.write("screens/a.json", R"json({ "name": "a", "children": [
+      { "type": "trend", "group": "g", "min": 0, "max": 10, "limits": [ { "value": 8, "label": "@hi", "color": "#ffc107" }, { "value": 12 }, { "label": "x" }, 5,
+        { "value": 2, "colour": "red" }, { "value": 3, "color": "nocolour" }, { "value": 4, "label": "@nosuch" } ] },
+      { "type": "trend", "group": "g", "limits": [ { "value": 500 } ] }, { "type": "trend", "group": "g", "limits": { "value": 5 } } ] })json");
+    const auto l = p.check();
+    for(const auto& x : l) MESSAGE(x);
+    CHECK(has(l, "limits[1]: value 12 is not between min and max"));
+    CHECK(has(l, "limits[2]: no \"value\""));
+    CHECK(has(l, "limits[3]: no \"value\""));
+    CHECK(has(l, "\"colour\""));
+    CHECK(has(l, "limits[5].color: \"nocolour\" is not a colour"));
+    CHECK(has(l, "limits[6].label: \"@nosuch\" is not an id"));
+    CHECK(has(l, "limits is a list"));
+    CHECK_FALSE(has(l, "limits[0]"));                   // (a good one; and 500 on a scale that adapts)
+}
+
 TEST_CASE("check: a tag name with a dot (or not a name) is reported")
 {
     Proj p;

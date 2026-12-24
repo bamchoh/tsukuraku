@@ -3503,6 +3503,7 @@ It shows a group of the data log as lines, for a chosen window of time.
 | `group`      | The group of the data log                                                        |
 | `tags`       | The tags to show (omitted: all tags of the group, up to 8 lines). `{ "tag", "color", "label" }` gives the color and the name in the legend too (`label` may be `"@ID"` of `texts`) |
 | `legend`     | `false`: no legend under the chart (default `true`). A legend that does not fit next to the buttons goes on a row of its own |
+| `limits`     | Dashed lines across the chart, such as an upper and a lower limit, up to 8: `[{ "value": 80, "label": "High", "color": "#ffc107" }]`. Without `label` the line shows its value. The automatic vertical range has room for them; one outside `min` / `max` is not drawn |
 | `range_s`    | The period to show (default 3600 seconds). `−` / `+` make it double / half (1 minute to 1 year) |
 | `min` / `max`| The range of the vertical axis (omitted: fitted to the data)                     |
 | `buckets`    | The number of points across (default 200). Each point becomes two lines, the minimum and the maximum of its interval |

@@ -364,3 +364,53 @@ TEST_CASE("trend widget: draws, moves, zooms, shows values at a touch")
     rt.advance(300);
     trend_wait_idle();
 }
+
+TEST_CASE("trend widget: limits are dashed lines at their value, and the automatic range has room for them")
+{
+    Runtime rt;
+    TempDir t;
+    const int64_t now = LogDb::now_ms();
+    fill(t.base() + "/data.db", [&](auto add) {
+        for(int i = 0; i < 360; i++) add(now - 3600000 + int64_t(i) * 10000, json{ { "temp", 10 } }.dump());
+    });
+    REQUIRE(open_log(rt, t) == 1);
+    json scr = { { "name", "tl" }, { "scrollable", false }, { "children", json::parse(R"~([
+        { "type": "trend", "group": "g", "w": 300, "h": 230, "tags": ["temp"], "min": 0, "max": 100,
+          "limits": [{ "value": 75, "color": "#ff0000", "label": "High" }, { "value": 150, "color": "#00ff00" }, "x", { "color": "#0000ff" }] },
+        { "type": "trend", "group": "g", "y": 240, "w": 300, "h": 230, "tags": ["temp"], "limits": [{ "value": 50 }, { "value": -20 }] } ])~") } };
+    lv_obj_t* s = ui().build_screen(scr, "/base");
+    REQUIRE(s);
+    REQUIRE(ui().show_screen("tl", "none"));
+    rt.advance(150); trend_wait_idle(); rt.advance(150);
+    lv_obj_update_layout(s);
+    auto chart_of = [&](int i) { return lv_obj_get_child(lv_obj_get_child(lv_obj_get_child(s, i), 2), 1); };
+    lv_area_t a;
+    lv_obj_get_content_coords(chart_of(0), &a);
+    lv_draw_buf_t* snap = lv_snapshot_take(s, LV_COLOR_FORMAT_XRGB8888);
+    REQUIRE(snap);
+    const int32_t right = std::min<int32_t>(a.x2, static_cast<int32_t>(snap->header.w) - 1), width = right - a.x1 + 1;
+    REQUIRE(a.y2 < static_cast<int32_t>(snap->header.h));
+    const int32_t y75 = a.y1 + lv_area_get_height(&a) / 4;
+    int on_line = 0, all = 0, outside = 0;
+    for(int32_t y = a.y1; y <= a.y2; y++) {
+        const auto* row = reinterpret_cast<const lv_color32_t*>(static_cast<const uint8_t*>(snap->data) + static_cast<size_t>(y) * snap->header.stride);
+        int red = 0;
+        for(int32_t x = a.x1; x <= right; x++) {
+            red += row[x].red > 200 && row[x].green < 60 && row[x].blue < 60;
+            outside += row[x].green > 200 && row[x].red < 60 && row[x].blue < 60;
+        }
+        all += red;
+        if(std::abs(y - y75) <= 1) on_line = std::max(on_line, red);
+    }
+    lv_draw_buf_destroy(snap);
+    CHECK(on_line > width / 3);                                // a line at 75 of 0..100
+    CHECK(on_line < width * 9 / 10);                           // ... dashed: not taken for a value
+    CHECK(all > on_line * 2);                                  // ... and its name
+    CHECK(outside == 0);                                       // 150 is not on a scale that ends at 100
+    lv_obj_t* axis = lv_obj_get_child(lv_obj_get_child(lv_obj_get_child(s, 1), 2), 0);
+    CHECK(std::stod(lv_label_get_text(lv_obj_get_child(axis, 0))) > 50);       // all values are 10: the limits are seen all the same
+    CHECK(std::stod(lv_label_get_text(lv_obj_get_child(axis, 1))) < -20);
+    ui().unload_all();
+    rt.advance(300);
+    trend_wait_idle();
+}

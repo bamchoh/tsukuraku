@@ -5,6 +5,7 @@
 //     "legend": true,                 // the names under the chart (label, else the tag name); false: none
 //     "range_s": 3600,                // the window (default 1 hour); - / + halve and double it
 //     "min": 0, "max": 100,           // y axis (default: from the data)
+//     "limits": [{ "value": 80, "label": "High", "color": "#ffc107" }],   // dashed lines across the chart, at most 8
 //     "buckets": 200,                 // points across the chart (each = min..max of its slice)
 //     "refresh_ms": 2000,             // while following "now"
 //     "labels": { "now": "Now" } }
@@ -66,11 +67,19 @@ std::string num(double v)
 
 constexpr int32_t kScale = 10000;      // chart values are 0..kScale of the y range
 
+struct Limit {                         // a line across the chart at a value
+    double      value = 0;
+    std::string label;                 // "": the value
+    lv_color_t  color{};
+};
+
 struct TrendCtx {
     std::string group;
     std::vector<std::string> tags;
     std::vector<std::string> names;                            // what the legend and the readout call them
     std::vector<lv_color_t> colors;
+    std::vector<Limit> limits;
+    bool        ranged = false;        // lo / hi are those of the chart (nothing is drawn before)
     lv_obj_t*   obj = nullptr;
     lv_obj_t*   chart = nullptr;
     lv_obj_t*   range_label = nullptr;
@@ -152,11 +161,17 @@ struct TrendCtx {
                 if(!any) { a = t.min; b = t.max; any = true; }
                 a = std::min(a, t.min); b = std::max(b, t.max);
             }
+            // (a limit is seen however far the values are from it)
+            for(const Limit& l : limits) {
+                if(!any) { a = b = l.value; any = true; }
+                a = std::min(a, l.value); b = std::max(b, l.value);
+            }
             if(!any) { a = 0; b = 1; }
             const double pad = (b - a) * 0.05;
             lo = a - pad; hi = b + pad;
             if(hi - lo < 1e-9) { lo -= 1; hi += 1; }
         }
+        ranged = true;
         lv_label_set_text(ymax_label, num(hi).c_str());
         lv_label_set_text(ymin_label, num(lo).c_str());
         lv_label_set_text(range_label, (short_time(shown_from) + "  -  " + short_time(shown_to) + (live ? "  (live)" : "")).c_str());
@@ -172,6 +187,42 @@ struct TrendCtx {
         lv_chart_refresh(chart);
         if(live) lv_obj_add_state(now_btn, LV_STATE_CHECKED); else lv_obj_remove_state(now_btn, LV_STATE_CHECKED);
     }
+
+    // The limits, over the lines of the tags: dashed, so that none is taken for a value, each with its name above it at
+    // the left (below it where there is no room above).
+    void draw_limits(lv_layer_t* layer) const
+    {
+        if(!ranged || limits.empty()) return;
+        lv_area_t a;
+        lv_obj_get_content_coords(chart, &a);
+        const int32_t h = lv_area_get_height(&a);
+        const lv_font_t* font = lv_obj_get_style_text_font(chart, LV_PART_MAIN);
+        const int32_t text_h = lv_font_get_line_height(font);
+        for(const Limit& l : limits) {
+            if(l.value < lo || l.value > hi) continue;            // (not on this scale: --check says so)
+            const int32_t y = a.y2 - static_cast<int32_t>(std::lround((l.value - lo) / (hi - lo) * (h - 1)));
+            lv_draw_line_dsc_t line;
+            lv_draw_line_dsc_init(&line);
+            line.color = l.color;
+            line.width = 2;
+            line.dash_width = 8;
+            line.dash_gap = 6;
+            line.p1.x = a.x1; line.p2.x = a.x2;
+            line.p1.y = line.p2.y = y;
+            lv_draw_line(layer, &line);
+            const std::string text = l.label.empty() ? num(l.value) : l.label;
+            lv_draw_label_dsc_t t;
+            lv_draw_label_dsc_init(&t);
+            t.color = l.color;
+            t.font = font;
+            t.text = text.c_str();
+            t.text_local = 1;                                     // (drawn later: LVGL keeps a copy)
+            lv_area_t at{ a.x1 + 4, y - 2 - text_h, a.x2, y - 3 };
+            if(at.y1 < a.y1) { at.y1 = y + 2; at.y2 = at.y1 + text_h - 1; }
+            lv_draw_label(layer, &t, &at);
+        }
+    }
+    static void on_draw(lv_event_t* e) { ctx(e)->draw_limits(lv_event_get_layer(e)); }
 
     // the values at a bucket, as text
     std::string readout(int k) const
@@ -273,6 +324,12 @@ lv_obj_t* build_trend(lv_obj_t* parent, const json& w)
         c->names.push_back(n);
         c->colors.push_back(lv_palette_main(kPalette[c->colors.size() % 8]));
     }
+    if(const json* ll = jget(w, "limits"); ll && ll->is_array()) for(const json& l : *ll) {
+        const json* v = l.is_object() ? jget(l, "value") : nullptr;
+        if(!v || !v->is_number() || c->limits.size() >= 8) continue;
+        const std::string label = jstr(l, "label", "");
+        c->limits.push_back({ v->get<double>(), label.empty() ? "" : texts().resolve(label), parse_color(jstr(l, "color", ""), lv_palette_main(LV_PALETTE_AMBER)) });
+    }
     c->range_ms = std::clamp(static_cast<int64_t>(jnum(w, "range_s", 3600) * 1000), int64_t(60000), int64_t(366) * 86400000);
     c->buckets = std::clamp(static_cast<int>(jnum(w, "buckets", 200)), 10, 1000);
     c->refresh_ms = static_cast<uint32_t>(std::clamp(jnum(w, "refresh_ms", 2000), 250.0, 600000.0));
@@ -330,6 +387,8 @@ lv_obj_t* build_trend(lv_obj_t* parent, const json& w)
     c->cursor = lv_chart_add_cursor(c->chart, lv_palette_main(LV_PALETTE_GREY), LV_DIR_VER);
     lv_obj_add_event_cb(c->chart, &TrendCtx::on_press, LV_EVENT_PRESSED, c);
     lv_obj_add_event_cb(c->chart, &TrendCtx::on_press, LV_EVENT_PRESSING, c);
+
+    if(!c->limits.empty()) lv_obj_add_event_cb(c->chart, &TrendCtx::on_draw, LV_EVENT_DRAW_MAIN_END, c);
 
     lv_obj_t* foot = lv_obj_create(obj);
     lv_obj_remove_style_all(foot);

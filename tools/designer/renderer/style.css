@@ -360,6 +360,10 @@ select.add-event { flex: 1; }
 .lv-image img { display: block; transform-origin: center; }
 .lv-img-ph { border: 1px dashed var(--lv-muted); color: var(--lv-muted); padding: 8px 12px; font-size: 12px; white-space: nowrap; }
 .lv-trend { background: var(--lv-card); border: 1px solid var(--lv-border); border-radius: 6px; padding: 6px; display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
+.lv-tr-box { flex: 1; min-height: 0; position: relative; display: flex; }
+.lv-tr-limit { position: absolute; left: 0; right: 0; height: 0; border-top: 2px dashed; }
+.lv-tr-limit span { position: absolute; left: 4px; bottom: 2px; line-height: 1.2; white-space: nowrap; }
+.lv-tr-limit.below span { bottom: auto; top: 2px; }
 .lv-tr-svg { flex: 1; width: 100%; min-height: 0; border: 1px solid rgba(158,158,158,.3); border-radius: 4px; }
 .lv-popup-back { background-image: linear-gradient(rgba(0,0,0,.5), rgba(0,0,0,.5)) !important; }
 .lv-popup-back.nodim { background-image: none !important; }

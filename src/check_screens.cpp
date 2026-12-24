@@ -463,7 +463,7 @@ void Checker::check_widget(const json& w, const std::string& path, bool screen)
             if(l && l->is_array()) for(size_t i = 0; i < l->size(); i++) unknown_keys(where, (*l)[i], place, std::string(key) + "[" + std::to_string(i) + "]");
         };
         if(type == "chart") rows("series", "chart.series");
-        if(type == "trend") rows("tags", "trend.tags");
+        if(type == "trend") { rows("tags", "trend.tags"); rows("limits", "trend.limits"); }
         if(type == "table") rows("columns", "table.columns");
         if(type == "meter") rows("zones", "meter.zones");
         const std::set<std::string>& labels = known_keys((type == "alarm_banner" ? std::string("alarm_list") : type) + ".labels");
@@ -546,6 +546,20 @@ void Checker::check_widget(const json& w, const std::string& path, bool screen)
             }
     }
     if(type == "trend") {
+        if(const json* ll = jget(w, "limits"); ll && !ll->is_array()) add(where, "limits is a list of { \"value\", \"label\", \"color\" }");
+        else if(ll) for(size_t i = 0; i < ll->size(); i++) {
+            const json& l = (*ll)[i];
+            const std::string at = "limits[" + std::to_string(i) + "]";
+            const json* v = l.is_object() ? jget(l, "value") : nullptr;
+            if(!v || !v->is_number()) { add(where, at + ": no \"value\" (a number): no line is drawn"); continue; }
+            check_colours(where, type, l, at + ".", false);
+            if(const json* t = jget(l, "label")) text_id(where, at + ".label", *t);
+            // (one of min / max alone is not used: the range is that of the data and the limits)
+            const json *lo = jget(w, "min"), *hi = jget(w, "max");
+            if(lo && hi && lo->is_number() && hi->is_number() && hi->get<double>() > lo->get<double>()
+               && (v->get<double>() < lo->get<double>() || v->get<double>() > hi->get<double>()))
+                add(where, at + ": value " + json_text(*v) + " is not between min and max: no line is drawn");
+        }
         const std::string g = jstr(w, "group", "");
         auto it = groups.find(g);
         if(it == groups.end()) add(where, g.empty() ? "no \"group\" (a data log group)" : "unknown data log group \"" + g + "\"");
