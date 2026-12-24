@@ -8,7 +8,7 @@
 //     "limits": [{ "value": 80, "label": "High", "color": "#ffc107" }],   // dashed lines across the chart, at most 8
 //     "buckets": 200,                 // points across the chart (each = min..max of its slice)
 //     "refresh_ms": 2000,             // while following "now"
-//     "labels": { "now": "Now" } }
+//     "labels": { "now": "Now", "live": "live" } }    // live: after the period while it follows the newest data
 //
 // Each time slice gives two points of one line, its smallest and its largest value (in the
 // order the value moved: the one nearer to the last value of the slice comes second), so that
@@ -75,6 +75,7 @@ struct Limit {                         // a line across the chart at a value
 
 struct TrendCtx {
     std::string group;
+    std::string live_text;                                     // after the period while the newest data is followed ("": nothing)
     std::vector<std::string> tags;
     std::vector<std::string> names;                            // what the legend and the readout call them
     std::vector<lv_color_t> colors;
@@ -174,7 +175,7 @@ struct TrendCtx {
         ranged = true;
         lv_label_set_text(ymax_label, num(hi).c_str());
         lv_label_set_text(ymin_label, num(lo).c_str());
-        lv_label_set_text(range_label, (short_time(shown_from) + "  -  " + short_time(shown_to) + (live ? "  (live)" : "")).c_str());
+        lv_label_set_text(range_label, (short_time(shown_from) + "  -  " + short_time(shown_to) + (live && !live_text.empty() ? "  (" + live_text + ")" : "")).c_str());
         auto y = [&](double v) { return static_cast<int32_t>(std::lround(std::clamp((v - lo) / (hi - lo), -0.05, 1.05) * kScale)); };
         for(size_t i = 0; i < tags.size() && i < shown.size(); i++) {
             for(int k = 0; k < buckets && k < static_cast<int>(shown[i].size()); k++) {
@@ -336,7 +337,11 @@ lv_obj_t* build_trend(lv_obj_t* parent, const json& w)
     c->fixed_y = jhas(w, "min") && jhas(w, "max") && jnum(w, "max", 1) > jnum(w, "min", 0);
     c->ymin = jnum(w, "min", 0); c->ymax = jnum(w, "max", 100);
     std::string now_label = sys_text("Now");                  // (in the language of the system screens)
-    if(const json* l = jget(w, "labels"); l && l->is_object()) now_label = texts().resolve(jstr(*l, "now", now_label));
+    c->live_text = sys_text("live");
+    if(const json* l = jget(w, "labels"); l && l->is_object()) {
+        now_label = texts().resolve(jstr(*l, "now", now_label));
+        c->live_text = texts().resolve(jstr(*l, "live", c->live_text));
+    }
 
     lv_obj_t* obj = lv_obj_create(parent);
     c->obj = obj;

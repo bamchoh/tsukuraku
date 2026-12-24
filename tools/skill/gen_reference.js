@@ -39,7 +39,7 @@ function fieldType(f, S) {
 const jsonValue = v => code(JSON.stringify(v));
 // keys the runtime takes that the designer edits elsewhere (or only as JSON)
 const EXTRA = {
-  trend: '`labels` (`{ "now" }`)',
+  trend: '`labels` (`{ "now", "live" }`)',
   alarm_list: '`labels` (object of texts)', alarm_banner: '`labels` (object of texts)', recipe_table: '`labels` (object of texts)',
 };
 

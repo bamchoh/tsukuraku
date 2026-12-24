@@ -3510,7 +3510,7 @@ It shows a group of the data log as lines, for a chosen window of time.
 | `refresh_ms` | The update period while "now" is shown (default 2000)                            |
 
 - Each point is an interval of time and draws the **minimum and maximum** of that interval, so short peaks do not disappear even when a long period is shown.
-- `◀` `▶` move by half a window, and "Now" returns to the latest (it updates automatically while the latest is shown). Touching the chart
+- `◀` `▶` move by half a window, and "Now" returns to the latest (it updates automatically while the latest is shown, with "(live)" after the period; `"labels": { "now", "live" }` change the two words, `"live": ""` shows none). Touching the chart
   shows the values at that time (minimum..maximum if the interval has a width).
 - While recording, the data log also writes a **summary for every minute** (the minimum, maximum and last value of each tag, table `minute`).
   A long period where one interval is 1 minute or more reads this summary, and reads the records themselves only for the parts that have no summary yet (the current minute, and periods recorded by an earlier version).

@@ -76,6 +76,15 @@ bool Ui::Impl::close_popup(const std::string& name)
     return true;
 }
 
+// Before going to <target>: a change to another screen that was asked for in this same pass has not begun yet - the
+// target is still the active screen, LVGL took the change to it for done and drew the other one, while the runtime was
+// on the target (a screen_show script that goes back at once). It begins now, so that the way back is a change too.
+static void begin_pending_change(lv_obj_t* target)
+{
+    lv_obj_t* loading = lv_display_get_screen_loading(lv_obj_get_display(target));
+    if(loading && loading != target && lv_screen_active() == target) lv_anim_refr_now();
+}
+
 bool Ui::Impl::show_screen(const std::string& name, const std::string& anim, bool replace)
 {
     Screen* scr = find_screen(name);
@@ -111,6 +120,7 @@ bool Ui::Impl::show_screen(const std::string& name, const std::string& anim, boo
     set_shown(idx);                                          // before it is drawn
     bool animated = !anim.empty() && !iequals(anim, "none");
     // The previous screen is deleted only when it is not one of ours (the blank screen from unload_all).
+    begin_pending_change(scr->obj);
     lv_screen_load_anim(scr->obj, parse_anim(anim), animated ? 250 : 0, 0, !prev_is_ours);
     // screen_hide / screen_show scripts; they may navigate again, so nothing of ours is touched after this
     std::string shown = name;
@@ -609,6 +619,7 @@ bool Ui::back()
     m.current = idx;
     m.ensure_built(*m.screens[static_cast<size_t>(idx)]);
     m.set_shown(idx);
+    begin_pending_change(m.screens[static_cast<size_t>(idx)]->obj);
     lv_screen_load_anim(m.screens[static_cast<size_t>(idx)]->obj, LV_SCREEN_LOAD_ANIM_MOVE_RIGHT, 250, 0, false);
     if(!left.empty()) scripts().on_screen(left, false);
     scripts().on_screen(shown, true);

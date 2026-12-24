@@ -282,6 +282,7 @@
 { "Unknown user.", "そのユーザーはいません。" },
 { "(none)", "(なし)" },
 { "Now", "現在" },
+{ "live", "更新中" },
 { "PIN: 4 to 8 digits", "PIN は 4〜8 桁の数字です" },
 { "a new user needs a PIN (4 to 8 digits)", "新しいユーザーには PIN（4〜8 桁の数字）が要ります" },
 { "name: 1 to 16 letters, digits, _ - . or spaces", "名前は 1〜16 文字（英数字、_ - . 、空白）です" },

@@ -301,3 +301,38 @@ TEST_CASE("scenario: press on an alarm banner acknowledges the alarm that has ju
         { "press": "band" }, { "expect": { "tag": "sys.alarm.unacked", "value": 0 }, "within_ms": 1000 } ] })json");
     CHECK_MESSAGE(r.failed == 0, all(r));
 }
+
+TEST_CASE("scenario: press right after a goto waits for the change of the screen - forward, and back again")
+{
+    // (the two buttons at different places: what is under the finger is another widget until the new screen is there)
+    Scenario s(R"json({ "start_screen": "main", "tags": [ { "name": "n", "type": "int" } ], "screens": [
+        { "name": "main", "children": [ { "type": "button", "name": "go", "text": "Go", "x": 10, "y": 10, "w": 70, "h": 40, "on_click": { "action": "goto", "screen": "sub" } },
+                                        { "type": "button", "name": "one", "text": "1", "x": 200, "y": 100, "w": 70, "h": 40, "on_click": { "action": "inc", "tag": "n", "by": 1 } } ] },
+        { "name": "sub", "children": [ { "type": "button", "name": "ten", "text": "10", "x": 100, "y": 60, "w": 70, "h": 40, "on_click": { "action": "inc", "tag": "n", "by": 10 } },
+                                       { "type": "button", "name": "back", "text": "Back", "x": 10, "y": 150, "w": 70, "h": 40, "on_click": { "action": "goto", "screen": "main", "anim": "slide_left" } } ] } ] })json");
+    const ScenarioResult r = s.run(R"json({ "steps": [
+        { "press": "go" }, { "expect": { "screen": "sub" } }, { "press": "ten" }, { "expect": { "tag": "n", "value": 10 } },
+        { "press": "back" }, { "expect": { "screen": "main" } }, { "press": "one" }, { "expect": { "tag": "n", "value": 11 } },
+        { "press": "go" }, { "press": "ten" }, { "expect": { "tag": "n", "value": 21 } } ] })json");
+    CHECK_MESSAGE(r.failed == 0, all(r));
+}
+
+TEST_CASE("goto: a script that goes back as the screen opens - the screen drawn is the one the runtime says")
+{
+    Scenario s(R"json({ "start_screen": "main", "tags": [ { "name": "n", "type": "int" } ], "screens": [
+        { "name": "main", "children": [ { "type": "label", "name": "m", "text": "main" } ] }, { "name": "sub", "children": [ { "type": "label", "name": "s", "text": "sub" } ] } ],
+        "scripts": [ { "name": "guard", "trigger": "screen_show", "screen": "sub", "code": "goto_screen('main')" } ] })json");
+    s.rt.advance(400);
+    lv_obj_t* const main_obj = lv_screen_active();
+    REQUIRE(ui().show_screen("sub", "fade"));
+    s.rt.advance(600);
+    REQUIRE(ui().current_screen().value_or("") == "main");
+    CHECK(lv_screen_active() == main_obj);
+    // ... and by "back", in the same pass
+    REQUIRE(ui().add_screen(json::parse(R"json({ "name": "third", "children": [] })json"), ""));
+    REQUIRE(ui().show_screen("third", "fade"));
+    REQUIRE(ui().back());
+    s.rt.advance(600);
+    REQUIRE(ui().current_screen().value_or("") == "main");
+    CHECK(lv_screen_active() == main_obj);
+}

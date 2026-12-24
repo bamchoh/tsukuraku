@@ -264,7 +264,7 @@ Like `--check`, it opens no window, connects to no equipment and writes nothing 
 & "<designer folder>\hml_runtime.exe" "<project>\project.json" --test "<project>\tests\start_stop.json"
 ```
 
-- `set`: what the PLC gives. `press`: the widget of that `"name"`, pressed at its middle as a finger (`"hold_ms"` to keep it down).
+- `set`: what the PLC gives. `press`: the widget of that `"name"`, pressed at its middle as a finger (`"hold_ms"` to keep it down). It waits by itself while the screen is changing: no `wait` is needed after a `goto`.
   `wait`: ms. `expect`: a `tag` and its `value`, a `screen`, a `popup` (`""`: none open), an `alarm` and `active`; `"within_ms"` waits for it.
 - **Give each widget the scenario presses a `"name"` of its own** (two of one name, or none, is a `FAIL`).
 - One line a step: `ok   2 press "start_btn"`, `FAIL 3 expect line_running = true: it is false`. Exit code 0 if every step passes.
