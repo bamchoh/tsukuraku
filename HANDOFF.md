@@ -12,11 +12,16 @@
 - PR #1014 merged (2026-12-24): sizes 64-128 px with a font file - the skill, the designer's list (M.fontSizes), "Resize the
   project", the runtime's message. Stage 3 (oven35 x 2 with that skill): both wrote 104 / 112 px directly, sharp, 12 of 12.
   The list in the open designer was not looked at (Windows).
-- Branch `ai-draw-stage3` (PR: the stage 3 record + the advice): `--usability` says in one line which number tags without min / max
+- #1015 merged (stage 3 record + the advice): `--usability` says in one line which number tags without min / max
   would be cut and at which value. One line, not findings: per widget it was 128 finds on one demo (note in usability.cpp).
 - Next, for the user to decide: about three more requests, pictures for #813. The `bakery` demo has 26 more contrast lines (not
   fixed). Medium tests not run locally (no driver touched).
-- Local build: `build-fbdev` (no SDL2 here); `--check`, `--render`, `--test` work, a live window does not.
+- Branch `canvas-line-height`: the canvas takes the line height from the project's font file (Canvas.measureLine), as TinyTTF does.
+- The designer runs on Linux (first tried 2026-12-24; libwebkit2gtk-4.1-dev + libsdl2-dev installed): `cmake -S . -B build-sdl -G Ninja
+  -DHML_BACKEND=sdl -DHML_DESIGNER=ON`. `ui_tests.js` injected into the page (--renderer <copy>): 173 of 185 pass; 11 need ui_test.py
+  (WebView2 only), 1 fails on Linux only: "points of a line" (no handles after the click; also before this branch). Not looked at:
+  Save, Deploy, Run by hand. A locked screen paints nothing (no pictures, no requestAnimationFrame).
+- Local builds: `build-fbdev` (`--check`, `--render`, `--test`), `build-sdl` (window, designer).
 
 ## Before: 2026-12-11 to 12-13
 

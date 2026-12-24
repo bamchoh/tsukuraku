@@ -3135,6 +3135,29 @@
     }
   });
 
+  // (the canvas took 1.2 x the size for a line; the runtime takes what the font file says - 1.448 x for the Japanese font
+  // that comes with the designer: a 104 px number stood 11 px lower on the canvas than on the device, cut by its panel)
+  await test('the canvas gives a line of text the height it has on the device: from the project\'s font file, else as before', async () => {
+    Panels.showView('screen');
+    const before = M.st.project.font;
+    const heights = async () => {
+      App.doRefresh(); await frame();
+      const base = M.screen().children.length - 3;
+      return [0, 1, 2].map(i => el(String(base + i)).offsetHeight);
+    };
+    const near = (got, want, what) => ok(got.every((h, i) => Math.abs(h - want[i]) <= 1), what + ': ' + JSON.stringify(got) + ', the runtime ' + JSON.stringify(want));
+    M.mutate(() => { for (const f of [28, 48, 104]) M.screen().children.push({ type: 'label', x: 0, y: 0, text: '0', style: { font: f } }); });
+    try {
+      M.mutate(() => { M.st.project.font = { file: 'assets/fonts/NotoSansJP-subset.otf' }; });
+      App.doRefresh();
+      for (let i = 0; i < 60 && !Canvas.fontReady; i++) await new Promise(r => setTimeout(r, 50));
+      ok(Canvas.fontReady, 'the font file is read');
+      near(await heights(), [40, 69, 150], 'with the Japanese font');       // (measured on hml_runtime --render)
+      M.mutate(() => { delete M.st.project.font; });
+      near(await heights(), [34, 58, 125], 'without a font file');
+    } finally { M.mutate(() => { if (before) M.st.project.font = before; else delete M.st.project.font; }); App.doRefresh(); }
+  });
+
   await test('security: a file dropped where the designer takes no drop does nothing; a text dragged into a field goes in; the canvas takes the palette (SEC4)', async () => {
     App.select([1]); await frame();
     const file = new DataTransfer(); file.items.add(new File(['<script>hml_quit()<' + '/script>'], 'evil.html', { type: 'text/html' }));
