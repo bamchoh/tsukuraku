@@ -130,9 +130,7 @@ int socket_connect_within(socket_t s, const void* addr, int addrlen, unsigned ti
 bool tcp_port_free_v4(std::uint16_t port)
 {
     // SO_REUSEADDR on Windows would take a port over from its holder: ask with SO_EXCLUSIVEADDRUSE
-    mbedtls_net_context init;                                  // (mbedTLS starts Winsock)
-    mbedtls_net_init(&init);
-    mbedtls_net_free(&init);
+    net_start();                                               // (mbedtls_net_init does not start Winsock: nothing was asked, #1007)
     SOCKET s = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if(s == INVALID_SOCKET) return true;                       // (cannot ask: let open62541 try)
     BOOL one = TRUE;

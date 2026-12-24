@@ -810,7 +810,7 @@ const Props = {
       const sel = U.el('select', { title: 'what happens', dataset: { fk: fk + '.' + i + '.action' }, onchange: e => { const kind = e.target.value; commit(() => { for (const x of Object.keys(a)) delete a[x]; a.action = kind; }); } });
       for (const x of Object.keys(SCHEMA.actions)) sel.append(U.el('option', { value: x, selected: x === a.action }, I18N.action(x)));
       const del = U.el('button', { class: 'mini danger', title: 'remove this action', onclick: () => commit(() => acts.splice(i, 1)) }, '×');
-      const up = U.el('button', { class: 'mini', title: 'earlier', disabled: i === 0, onclick: () => commit(() => acts.splice(i - 1, 0, acts.splice(i, 1)[0])) }, '↑');
+      const up = U.el('button', { class: 'mini', title: 'earlier (runs first)', disabled: i === 0, onclick: () => commit(() => acts.splice(i - 1, 0, acts.splice(i, 1)[0])) }, '↑');
       const head = U.el('div', { class: 'row act-head' }, U.el('span', { class: 'act-no' }, String(i + 1)), sel, acts.length > 1 ? up : null, del);
       // (the value a "set" writes: kept as the tag takes it - false, 0 as a bool and a number, not as text)
       const fields = (SCHEMA.actions[a.action] || []).map(f => a.action === 'set' && f.k === 'value' ? Object.assign({}, f, { forTag: a.tag || '' }) : f).map(f =>

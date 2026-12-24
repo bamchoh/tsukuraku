@@ -5565,3 +5565,20 @@ test('problems: a float tag on a Modbus register read as a 16-bit integer is adv
   assert.match(I18N.t(said[0].text), /16 ビットの整数/);
   assert.equal(I18N.t('uint16 (default)'), 'uint16（既定）');
 });
+
+test('problems: "Add tag" for a tag a row of a driver\'s map names takes the type of the row, and says that the row connects it (#1002)', () => {
+  // (the "+" beside the row did; the list of problems made an int of a coil)
+  const { M } = load();
+  M.newProject('T');
+  M.st.project.drivers = [{ type: 'modbus_tcp', map: [{ tag: 'c1', area: 'coil', addr: 0 }, { tag: 'f1', addr: 1, dtype: 'float' }, { tag: 'h1', addr: 5 }] },
+    { type: 'slmp', map: [{ tag: 's1', addr: 'D100', dtype: 'string', length: 8 }] }];
+  M.st.screens[0].data.children = [{ type: 'numeric_display', bind: 'c1' }, { type: 'switch', bind: 'h1' }, { type: 'switch', bind: 'free' }];
+  const add = name => { const a = M.problems().find(p => p.addTag && p.addTag.name === name).addTag; return a.type + (a.mapped ? ' mapped' : ''); };
+  deq(['c1', 'f1', 'h1', 's1', 'free'].map(add), ['bool mapped', 'float mapped', 'bool mapped', 'string mapped', 'bool']);
+});
+
+test('i18n_check: a text with two different Japanese forms is named (the later one wins, unseen)', () => {
+  const { doubles } = require('../../i18n_check.js');
+  deq(doubles("'A': 'あ', 'B': 'い',\n'A': 'あ',\n'B': 'う'"), [['B', 'い', 'う']]);
+  deq(doubles(fs.readFileSync(path.join(JS_DIR, 'i18n_ja.js'), 'utf8')), []);
+});

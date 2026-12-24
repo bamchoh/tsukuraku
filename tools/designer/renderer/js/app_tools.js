@@ -97,7 +97,7 @@ Object.assign(App, {
     const opt = Object.assign({ what: 'tags', find: '', replace: '', whole: false, matchCase: true, scope: 'screen', createTags: false, definitions: false }, preset);
     const sel = (id, options, v) => { const s = U.el('select', { id }); for (const [val, text] of options) s.append(U.el('option', { value: val, selected: val === v }, I18N.t(text))); return s; };
     const chk = (id, text, v) => { const box = U.el('input', { type: 'checkbox', id, checked: !!v }); const l = U.el('label', { class: 'rep-chk' }, box, ' ' + I18N.t(text)); l.box = box; return l; };
-    const what = sel('rep-what', [['tags', 'Tag names'], ['texts', 'Texts']], opt.what);
+    const what = sel('rep-what', [['tags', 'Tag names'], ['texts', 'Words shown']], opt.what);
     const scope = sel('rep-scope', [['screen', 'This screen'], ['screens', 'All screens'], ['project', 'The whole project']], opt.scope);
     const find = U.el('input', { type: 'text', id: 'rep-find', value: opt.find, placeholder: 'Find' });
     const repl = U.el('input', { type: 'text', id: 'rep-with', value: opt.replace, placeholder: 'Replace with' });
@@ -139,7 +139,7 @@ Object.assign(App, {
     const body = U.el('div', null, U.el('div', { class: 'rep-count' }, msg), U.el('div', { class: 'prob-list', id: 'rep-problems' },
       ...r.newProblems.slice(0, 200).map(pr => U.el('div', { class: 'item' }, U.el('div', null, I18N.t(pr.text)), U.el('div', { class: 'where' }, this.whereText(pr))))));
     this.modal({ title: I18N.f('Replaced - but there are {0} new problem(s)', r.newProblems.length), body,
-                 buttons: [{ label: 'Undo the replacement', onclick: () => { M.undo(); this.toast('Undone.', 2000); } }, { label: 'Keep it', primary: true, cancel: true }] });
+                 buttons: [{ label: 'Undo the replacement', onclick: () => { M.undo(); this.toast('Undone.', 2000); } }, { label: 'Keep the replacement', primary: true, cancel: true }] });
   },
   // The whole project for a display of another size.
   resizeDialog() {
@@ -243,7 +243,7 @@ Object.assign(App, {
       const where = this.whereText(pr);
       // (a tag that is used but not defined: made here, without going to the Tags tab)
       const add = pr.addTag ? U.el('button', { class: 'mini', onclick: e => { e.stopPropagation(); close(); M.addNamedTag(pr.addTag.name, pr.addTag.type);
-        this.toast(I18N.f('Tag "{0}" was added ({1}). To connect it to a device, map it in the Drivers tab', pr.addTag.name, pr.addTag.type), 4000); } }, I18N.f('Add tag "{0}"', pr.addTag.name)) : null;
+        this.toast(I18N.f(pr.addTag.mapped ? 'Tag "{0}" was added ({1}), connected by its row in the Drivers tab' : 'Tag "{0}" was added ({1}). To connect it to a device, map it in the Drivers tab', pr.addTag.name, pr.addTag.type), 4000); } }, I18N.f('Add tag "{0}"', pr.addTag.name)) : null;
       // (a misspelled name: the tag it is close to, first - "Add tag" made a second tag that never changes. round 6, H4)
       const to = pr.useTag ? closeTag(pr.useTag.from) : '';
       const use = to ? U.el('button', { class: 'mini', onclick: e => { e.stopPropagation(); close();
