@@ -334,6 +334,19 @@ TEST_CASE("trend widget: draws, moves, zooms, shows values at a touch")
     lv_obj_send_event(lv_obj_get_child(foot, 1), LV_EVENT_CLICKED, nullptr);
     rt.advance(150); trend_wait_idle(); rt.advance(150);
     CHECK(std::string(lv_label_get_text(range)).find("(live)") != std::string::npos);
+    // the word for "follows the newest data" is a text of the widget as "Now" is; "" shows none
+    {
+        json n = { { "name", "tr3" }, { "children", json::parse(R"~([
+            { "type": "trend", "group": "g", "w": 400, "h": 300, "labels": { "live": "newest" } }, { "type": "trend", "group": "g", "w": 400, "h": 300, "labels": { "live": "" } } ])~") } };
+        lv_obj_t* s3 = ui().build_screen(n, "/base");
+        REQUIRE(ui().show_screen("tr3", "none"));
+        rt.advance(150); trend_wait_idle(); rt.advance(150);
+        CHECK(std::string(lv_label_get_text(lv_obj_get_child(lv_obj_get_child(s3, 0), 0))).find("  (newest)") != std::string::npos);
+        const std::string none = lv_label_get_text(lv_obj_get_child(lv_obj_get_child(s3, 1), 0));
+        CHECK(none.find("  -  ") != std::string::npos);
+        CHECK(none.find('(') == std::string::npos);
+        REQUIRE(ui().show_screen("tr", "none"));
+    }
     // the legend has the tag names
     CHECK(std::string(lv_label_get_text(lv_obj_get_child(foot, 5))) == "temp");
     CHECK(std::string(lv_label_get_text(lv_obj_get_child(foot, 6))) == "run");

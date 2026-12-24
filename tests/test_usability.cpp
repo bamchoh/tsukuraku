@@ -192,6 +192,22 @@ TEST_CASE("usability: contrast - grey on grey, a half-transparent panel counted 
     CHECK(text_of(fs, "/children/3", "text") == "");
 }
 
+TEST_CASE("usability: contrast - what a container cuts off is not behind a text beside it")
+{
+    // a list whose second row lies below its edge, under the heading that follows (not drawn there); the same row in a
+    // panel that lets it out is drawn, and counts
+    Runtime rt;
+    const auto fs = look_at(R"j({ "name": "s", "scrollable": false, "style": { "bg_color": "#ffffff" }, "children": [
+        { "type": "panel", "x": 10, "y": 10, "w": 120, "h": 50, "style": { "pad": 0, "border_width": 0, "bg_color": "#ffffff" }, "children": [
+            { "type": "panel", "x": 0, "y": 50, "w": 120, "h": 50, "style": { "bg_color": "#000000", "border_width": 0 } } ] },
+        { "type": "label", "x": 20, "y": 70, "text": "Earlier", "style": { "text_color": "#000000" } },
+        { "type": "panel", "x": 150, "y": 10, "w": 120, "h": 50, "overflow": 60, "scrollable": false, "style": { "pad": 0, "border_width": 0, "bg_color": "#ffffff" }, "children": [
+            { "type": "panel", "x": 0, "y": 50, "w": 120, "h": 50, "style": { "bg_color": "#000000", "border_width": 0 } } ] },
+        { "type": "label", "x": 160, "y": 70, "text": "Over", "style": { "text_color": "#000000" } } ] })j");
+    CHECK(text_of(fs, "/children/1", "contrast") == "");
+    CHECK(text_of(fs, "/children/3", "contrast").rfind("contrast 1.0 : 1", 0) == 0);
+}
+
 TEST_CASE("usability: contrast - the text and the panel it is in change with one tag: each value is looked at as it is drawn")
 {
     Runtime rt;

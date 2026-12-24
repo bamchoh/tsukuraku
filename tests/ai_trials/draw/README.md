@@ -234,7 +234,9 @@ After these runs `--usability` got a line for numbers without `min` / `max` that
 
 ### Fixed after stage 4
 
-Points 1 to 4 (but for "(live)") and the band of the number pad: `trend` has `limits`, the skill names the key, says what `days` is and what
-`-` / `+` do. The screens above were not drawn again. Open: "(live)", 5 and 6, the heading compared with a row out of sight.
+Points 1 to 5 and the band of the number pad: `trend` has `limits`, the skill names the key, says what `days` is and what
+`-` / `+` do. The screens above were not drawn again. Point 5: the display takes
+no touch while a screen changes (250 ms), a `press` of a scenario now waits for it. The heading is no longer compared with a
+row out of sight. Open: 6.
 
 Two runs each and one model: this shows what repeats, not how often.

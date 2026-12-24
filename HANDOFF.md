@@ -14,12 +14,13 @@
   The list in the open designer was not looked at (Windows).
 - #1015 merged (stage 3 record + the advice): `--usability` says in one line which number tags without min / max
   would be cut and at which value. One line, not findings: per widget it was 128 finds on one demo (note in usability.cpp).
-- Next, for the user to decide: the two points left from stage 4 (below); pictures for #813. The `bakery` demo has 26 more contrast lines (not
+- Next: what is open from stage 4 (below); for the user to decide: pictures for #813. The `bakery` demo has 26 more contrast lines (not
   fixed). Medium tests not run locally (no driver touched).
 - #1016 merged: the canvas takes the line height from the project's font file (Canvas.measureLine), as TinyTTF does.
-- Branch `ai-draw-fixes` (on top of stage 4: alarms-add, recipe10, trend8, two runs each, 70 of 72): `limits` of `trend` (dashed lines), the band of the
-  number pad whole in a low popup, three gaps in the skill (the word on the OK key, `days`, what - / + do). User: PR, merge when CI is green.
-- Not done from stage 4: "(live)" of `trend` is fixed English; a scenario `press` right after a change of the screen fails (cause not looked into).
+- #1017 merged: stage 4 (alarms-add, recipe10, trend8, two runs each, 70 of 72), `limits` of `trend`, the number pad's band in a low popup, skill gaps.
+- Branch `press-after-goto`: a scenario `press` waits for the change of the screen; goto back in the same pass (LVGL ignored it: wrong screen drawn);
+  `labels.live` of `trend`; contrast no longer measured against a row out of sight. User (2026-12-24): find, fix and merge in a cycle without asking.
+- Open from stage 4: the most serious alarm can be out of view in a list.
 - Live runs without a window work here: `SDL_VIDEODRIVER=dummy build-sdl/bin/hml_runtime ... --click x,y,ms --shot-at ms,file`.
 - The designer runs on Linux (first tried 2026-12-24; on hold, user; libwebkit2gtk-4.1-dev + libsdl2-dev installed): `cmake -S . -B build-sdl -G Ninja
   -DHML_BACKEND=sdl -DHML_DESIGNER=ON`. `ui_tests.js` injected into the page (--renderer <copy>): 173 of 185 pass; 11 need ui_test.py

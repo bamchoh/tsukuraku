@@ -293,7 +293,7 @@ const SCHEMA = {
                           'unshelved_event', 'suppressed_event', 'flood', 'flood_event', 'flood_end_event', 'first_out'],
     'alarm_summary.labels': ['empty', 'alarm', 'count', 'time', 'day', 'week', 'month', 'all', 'by_count', 'by_time'],
     'recipe_table.labels': ['write', 'read', 'save_as', 'delete', 'item', 'recipe', 'current', 'ok', 'cancel', 'name', 'confirm_write', 'confirm_delete', 'confirm_read'],
-    'trend.labels': ['now'],
+    'trend.labels': ['now', 'live'],
   },
   // ---- What the keys of projectKeys take (see the top of this file): place -> key -> { d, min, max ... }. "log_db" is
   // what every log takes (alarms, data_log, operation_log; the system log has its own); a log's own entry goes on top.

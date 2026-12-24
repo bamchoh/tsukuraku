@@ -357,8 +357,9 @@ colours of `alarm_list`, the history rows, the write button of `recipe_table`) c
   (`color` is optional, `"@ID"` works in `label`; without `label` the line shows its value). They follow the scale and the size of the widget: do not lay a `line` or a `panel` over the
   graph for them. Without `min` and `max` the scale has room for them; a limit outside `min` / `max` is not drawn (`--check` says so).
 - The buttons under the graph: ◀ ▶ move by half the period shown, `−` shows a period twice as long, `+` half as long (`range_s` is the one it opens with), "Now" goes back to the newest
-  values and keeps the length. They cannot be renamed except "Now"; if the operators may not know `−` / `+`, say it in a `label` near the graph.
-- `labels`: `now` (text of the "back to now" button. `Now` when omitted).
+  values and keeps the length. Only the text of "Now" can be set (`labels`); if the operators may not know `−` / `+`, say it in a `label` near the graph.
+- `labels`: `now` (text of the "back to now" button. `Now` when omitted) and `live` (the word in brackets after the period while the graph follows the newest values; `""` shows none).
+  When omitted both are in the language of the project if it is English, German, Japanese or Chinese (現在 / 更新中).
 
 ### `bar_chart`
 

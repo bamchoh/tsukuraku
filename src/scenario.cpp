@@ -217,6 +217,12 @@ ScenarioResult run_scenario(const json& scenario, const std::function<void(uint3
             const uint32_t hold = jget(s, "hold_ms") ? static_cast<uint32_t>(s["hold_ms"].get<double>()) : 80;
             const std::string what = "press \"" + name + "\"" + (jget(s, "hold_ms") ? " for " + std::to_string(hold) + " ms" : "");
             advance(0);
+            // (a person presses what is there: while a screen changes - 250 ms - the display takes no touch)
+            auto changing = [] {
+                lv_display_t* d = lv_display_get_default();
+                return lv_display_get_screen_loading(d) || lv_display_get_screen_prev(d);
+            };
+            for(uint32_t waited = 0; changing() && waited < 2000; waited += 10) advance(10);
             alarm_banners_refresh();                      // (a banner shows an alarm up to 250 ms late: the press found it empty)
             const std::vector<lv_obj_t*> found = ui().named_widgets(name);
             if(found.empty()) { fail(what + ": no widget of that name is shown (screen \"" + ui().current_screen().value_or("") + "\")"); continue; }

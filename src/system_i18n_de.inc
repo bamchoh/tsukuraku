@@ -104,6 +104,7 @@
 { "off", "aus" },
 { "done", "erledigt" },
 { "Now", "Jetzt" },
+{ "live", "live" },
 { "(none)", "(keine)" },
 { "nothing sent yet", "noch nichts gesendet" },
 { "No transfers", "keine Übertragungen" },

@@ -104,6 +104,7 @@
 { "off", "关" },
 { "done", "已完成" },
 { "Now", "现在" },
+{ "live", "实时" },
 { "(none)", "（无）" },
 { "nothing sent yet", "尚未发送" },
 { "No transfers", "没有数据传输" },
