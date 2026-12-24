@@ -20,10 +20,12 @@
 
 namespace hml {
 
+constexpr double kFingerMm = 9.4;         // what a finger needs to press: 48 px at 130 dpi (the runtime takes a thin slider this wide)
+
 struct UsabilityLimits {
     double dpi = 130;
     bool   dpi_set = false;               // display.dpi is in the project (else 130 is assumed - said once)
-    double touch_mm = 9.4, touch_text_mm = 15.6, gap_mm = 1.5, danger_mm = 4.7, font_mm = 2.7, contrast = 4.5;
+    double touch_mm = kFingerMm, touch_text_mm = 15.6, gap_mm = 1.5, danger_mm = 4.7, font_mm = 2.7, contrast = 4.5;
     bool   gloves = false;
     std::set<std::string> skip;           // rules not looked at in this project
     int    px(double mm) const;

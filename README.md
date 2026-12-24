@@ -783,7 +783,7 @@ usability (3 found; dpi 130 (assumed: set display.dpi to the panel's): press 48 
 
 | Rule | What it finds |
 | --- | --- |
-| `small` | A widget to press smaller than a finger: 9.4 x 15.6 mm (48 x 80 px at 130 dpi) with a text, 9.4 x 9.4 mm with a symbol or a picture only; a `switch`, `checkbox`, `slider`, `arc`, `roller` by its short side. An `alarm_banner` counts when it has `"ack_on_tap": true` |
+| `small` | A widget to press smaller than a finger: 9.4 x 15.6 mm (48 x 80 px at 130 dpi) with a text, 9.4 x 9.4 mm with a symbol or a picture only; a `switch`, `checkbox`, `slider`, `arc`, `roller` by its short side (a `slider` with what a finger takes around its bar). An `alarm_banner` counts when it has `"ack_on_tap": true` |
 | `close` | Two widgets to press less than 1.5 mm (8 px) apart. Two that one tag never shows together (a Start and a Stop in one place, shown by `visible` / `hidden` on the same tag) are not compared, nor two that do the same when pressed (same `on_click`), nor a layer shown by a `visible` bind over the whole of the other |
 | `danger` | A widget that stops, resets or deletes, less than 4.7 mm (24 px) from another widget to press. Dangerous: `"usability": { "danger": true }` on the widget; else `exit` / `restart`; else a word (stop, reset, delete, clear, 停止, リセット, 削除 ...) with an action that writes a tag. Not when it opens a popup to confirm or acts on a long press only |
 | `colour` | A widget whose colour follows a tag (a lamp, a `bg_color` map) while nothing else on it, in it, over it or beside it (a label in the same panel within 2 mm) shows that tag. An `alarm_list` without the `severity` column when the alarms have more than one severity |
@@ -3089,7 +3089,7 @@ A `slider` or an `arc` bound to a tag writes the value **the finger lets go at**
 While it is dragged nothing is written: a speed or a valve position does not go through values nobody chose. An arc goes
 where it is touched (a tap at the top of a 0 - 100 arc writes 50). Keys and an encoder write each step. A slider taken off
 the screen while it is held (another screen) writes nothing. `"write_on": "change"` writes every value on the way, as
-0.16.0 and before did (one drag wrote about 20 values), for a dimmer or a jog that should follow the finger.
+0.16.0 and before did (one drag wrote about 20 values), for a dimmer or a jog that should follow the finger. A slider is moved by its knob: a touch on the bar elsewhere sets nothing. A thin one is taken 9.4 mm wide (48 px at 130 dpi) around its bar, where no other widget to press is and inside its panel.
 
 #### Showing what sticks out of a panel (`overflow`)
 

@@ -481,8 +481,33 @@ void UsabilityPass::look(const std::string& screen, const std::string& file, con
             std::string text;
             if(short_side.count(r->type)) {
                 const int need = lim_.px(lim_.touch_mm);
-                if(std::min(w, h) < need)
-                    text = px_mm(std::min(w, h), dpi) + (w < h ? " wide" : " high") + " - " + px_mm(need, dpi) + " to press with a finger";
+                int side = std::min(w, h);
+                const char* around = "";
+                // (a slider is taken around its bar too, up to a finger's width: not outside its panel, nor on a widget beside it)
+                if(r->type == "slider" && side < lim_.px(kFingerMm)) {
+                    const bool upright = w < h;
+                    int before = (lim_.px(kFingerMm) - side + 1) / 2, after = before;
+                    const lv_area_t& a = r->box;
+                    for(lv_obj_t* p = lv_obj_get_parent(r->obj); p; p = lv_obj_get_parent(p)) {
+                        lv_area_t c;
+                        lv_obj_get_coords(p, &c);
+                        before = std::min<int>(before, upright ? a.x1 - c.x1 : a.y1 - c.y1);
+                        after = std::min<int>(after, upright ? c.x2 - a.x2 : c.y2 - a.y2);
+                    }
+                    for(const Rec* o : press) {
+                        const lv_area_t& c = o->box;
+                        if(o == r || contains_obj(o->obj, r->obj) || covers(c, a)) continue;
+                        if(upright ? c.y2 < a.y1 || c.y1 > a.y2 : c.x2 < a.x1 || c.x1 > a.x2) continue;
+                        const int up = (upright ? a.x1 - c.x2 : a.y1 - c.y2) - 1, down = (upright ? c.x1 - a.x2 : c.y1 - a.y2) - 1;
+                        const int part = o->type == "slider" ? 2 : 1;                 // (between two sliders: half each)
+                        if(up >= 0) before = std::min(before, up / part);
+                        if(down >= 0) after = std::min(after, down / part);
+                    }
+                    side += std::max(0, before) + std::max(0, after);
+                    around = " with the space around it";
+                }
+                if(side < need)
+                    text = px_mm(side, dpi) + (w < h ? " wide" : " high") + around + " - " + px_mm(need, dpi) + " to press with a finger";
             }
             else {
                 // with a text (a word), or a symbol / a picture only
