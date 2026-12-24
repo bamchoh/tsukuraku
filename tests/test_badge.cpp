@@ -924,6 +924,57 @@ TEST_CASE("badge: a popup closed with its keyboard open gives the badge back (Cl
 
 } // TEST_SUITE
 
+TEST_CASE("badge: a \"comm_badge\" too small for the symbol, or mostly outside its panel, is no place: the sign is in the corner (#969)")
+{
+    Runtime rt;
+    Clean clean;
+    Display display(480, 320);
+    drivers().stop_all();
+    badge_reset();
+    const auto in_corner = [&](const char* widgets) {
+        REQUIRE(ui().build_screen(json::parse(std::string(R"json({ "name": "p", "scrollable": false, "children": [ )json") + widgets + " ] }"), ""));
+        REQUIRE(ui().show_screen("p", "none"));
+        rt.advance(50);
+        badge_reset();
+        uint32_t now = 5000;
+        badge_set(BadgeSource::Comm, { { "No connection: plc", "No connection: plc" } }, { "plc" }, now);
+        badge_poll(now += 100);
+        badge_poll(now += kBadgeOwnScreenMs);
+        if(badge_lines()) lv_obj_send_event(badge_lines(), LV_EVENT_CLICKED, nullptr);     // (the corner's stay open)
+        REQUIRE(badge_symbol() != nullptr);
+        const bool corner = lv_obj_get_parent(badge_symbol()) == lv_layer_top();
+        ui().unload_all();
+        return corner;
+    };
+    CHECK_FALSE(in_corner(R"json({ "type": "comm_badge", "x": 10, "y": 10, "w": 30, "h": 28 })json"));
+    CHECK(in_corner(R"json({ "type": "comm_badge", "x": 10, "y": 10, "w": 56, "h": 12 })json"));
+    CHECK(in_corner(R"json({ "type": "comm_badge", "x": 10, "y": 10, "w": 10, "h": 44 })json"));
+    CHECK(in_corner(R"json({ "type": "comm_badge", "x": -48, "y": 10, "w": 56, "h": 44 })json"));
+    CHECK(in_corner(R"json({ "type": "panel", "x": 10, "y": 10, "w": 100, "h": 40, "style": { "pad": 0, "border_width": 0 },
+        "children": [ { "type": "comm_badge", "x": 0, "y": 30, "w": 56, "h": 44 } ] })json"));
+}
+
+TEST_CASE("badge: the lines under a \"comm_badge\" stay on the display when there is room neither below nor above it (#969)")
+{
+    Runtime rt;
+    Clean clean;
+    Display display(480, 320);
+    drivers().stop_all();
+    badge_reset();
+    REQUIRE(ui().build_screen(json::parse(R"json({ "name": "mid", "children": [ { "type": "comm_badge", "x": 10, "y": 150, "w": 56, "h": 44 } ] })json"), ""));
+    REQUIRE(ui().show_screen("mid", "none"));
+    rt.advance(50);
+    std::vector<BadgeLine> lines;
+    for(int i = 0; i < 5; i++) lines.push_back({ "No connection: " + std::string(60, static_cast<char>('a' + i)), "No connection" });
+    badge_set(BadgeSource::Comm, lines, { "plc" }, 5000);
+    badge_poll(5100);
+    REQUIRE(badge_lines() != nullptr);
+    const lv_area_t l = area(badge_lines());
+    CHECK(lv_obj_get_height(badge_lines()) > 130);                // (more than there is under or over the widget)
+    CHECK(l.y1 >= 0);
+    CHECK(l.y2 <= 319);
+}
+
 TEST_CASE("badge: a \"comm_badge\" widget is the place of the sign on a project's screen - the corner stays free (#722)")
 {
     Runtime rt;
