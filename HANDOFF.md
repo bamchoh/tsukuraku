@@ -27,8 +27,11 @@
 - #1023, #1024 merged: "Add tag" takes the type of the driver row, no text with two Japanese forms, Winsock for the port check
   (#1007), a thin slider is taken 9.4 mm wide at its knob (#998). A slider moves by its knob only since 2026-12-02 (a side effect
   of the hit test for disabled panels); kept on purpose.
-- Branch `small-fixes-2`: `comm_badge` too small or mostly hidden is no place, its lines stay on the display (#969).
-- Going through the open issues that describe defects: #1002 (designer, small points left), #733 (clang, 32 bit, 0.8.0), #969.
+- #1025, #1026 merged: `comm_badge` too small or mostly hidden is no place (#969); clang links open62541 (#733).
+- Decided by the user (2026-12-24): a slider moves by its knob only; the CSV form stays the same everywhere (no decimal comma,
+  #733); no clang job in CI (#734).
+- Going through the open issues that describe defects: left are small points of #1002 and #969, and of #733 the way back to
+  0.8.0 and 32 bit.
 - User (2026-12-24): find, fix and merge in a cycle without asking.
 - Medium tests run in 2 min instead of 6.5 when split by `--source-file` into parts run side by side.
 - Live runs without a window work here: `SDL_VIDEODRIVER=dummy build-sdl/bin/hml_runtime ... --click x,y,ms --shot-at ms,file`.

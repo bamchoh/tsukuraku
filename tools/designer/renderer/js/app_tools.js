@@ -277,6 +277,7 @@ Object.assign(App, {
       Panels.showView('project');
     } else {
       if (pr.view === 'drivers' && pr.index !== undefined) Panels.driverSel = pr.index;
+      Panels.drvMoreFor = M.foldedField(pr) ? pr.index : -1;
       if (pr.view === 'scripts' && pr.index !== undefined) Panels.scriptSel = pr.index;
       Panels.showView(pr.view);
     }
@@ -284,6 +285,8 @@ Object.assign(App, {
     // the row of the problem into view: a tag, a row of a driver's map (review 5, Z12)
     if (pr.view === 'tags' && pr.index !== undefined) Panels.showRow('tags', pr.index);
     if (pr.view === 'drivers' && pr.row !== undefined) Panels.showRow('map', pr.row);
+    const folded = pr.screen === undefined ? M.foldedField(pr) : '';
+    if (folded) { const f = document.querySelector('[data-fk="drv.' + pr.index + '.' + folded + '"]'); if (f) { f.scrollIntoView({ block: 'center' }); f.focus(); } }
     // the widget of the problem into view (it may be on another screen, or outside this one)
     if (pr.screen !== undefined && pr.path) setTimeout(() => {
       const el = document.querySelector('#canvas [data-path="' + U.pathStr(pr.path) + '"]');

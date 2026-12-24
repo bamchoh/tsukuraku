@@ -279,12 +279,13 @@ const M = {
   // a keyboard is not in the flow - the runtime makes it floating - so its place counts)
   flexIgnores(w) { return w && Array.isArray(w.children) ? w.children.filter(c => c && c.type !== 'keyboard' && (c.align !== undefined || c.x !== undefined || c.y !== undefined)).length : 0; },
   // A child of a flex panel has no x / y of its own: the layout places it, by its order (n of the panel's children in the
-  // flow). A keyboard is not in the flow (the runtime makes it floating): its x / y / align place it, as elsewhere.
+  // flow, as they stand on the screen). A keyboard is not in the flow (the runtime makes it floating): its x / y / align place it, as elsewhere.
   flexPlace(path) {
     const par = path && path.length ? this.parent(path) : null, w = par && par.flex ? this.get(path) : null;
     if (!w || w.type === 'keyboard') return null;
     const flow = par.children.filter(c => c && c.type !== 'keyboard');
-    return { n: flow.indexOf(w) + 1, of: flow.length };
+    const i = flow.indexOf(w);
+    return { n: /_reverse$/.test(par.flex) ? flow.length - i : i + 1, of: flow.length };      // (reversed: the last one is drawn first)
   },
   isContainer(w) { return !!w && (w.type === 'panel' || w.type === 'container' || w.type === 'obj' || w.type === undefined); },
   // What a click takes whole, as one: a group (made by "Group into a panel"), and a button with widgets in it (an icon
