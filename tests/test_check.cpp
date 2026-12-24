@@ -651,7 +651,7 @@ TEST_CASE("check: what a bug hunt found the runtime took silently")
       { "type": "trend", "group": "g", "min": 10, "max": 0, "range_s": 10 },
       { "type": "numeric_display", "input": true, "bind": "n", "min": 0, "max": -5 },
       { "type": "bar_chart", "group": "g", "tag": "n", "bars": 100, "bucket_s": 5 },
-      { "type": "alarm_list", "mode": "past", "columns": ["time", "who"] },
+      { "type": "alarm_list", "mode": "past", "order": "oldest", "columns": ["time", "who"] },
       { "type": "alarm_list", "columns": ["time", "severity", "equipment", "message", "state"] },
       { "type": "alarm_list", "mode": "history", "columns": ["equipment", "message"] },
       { "type": "alarm_summary", "sort": "name", "days": -3 },
@@ -670,7 +670,7 @@ TEST_CASE("check: what a bug hunt found the runtime took silently")
             "bind.visible: one condition only (2 given", "format: \"%10000d\": a width of 10000", "on_click (set): value: \"abc\" is not a number",
             "on_click (set): value: \"maybe\" is not true or false", "on_click (call): unknown fn \"no.such\"", "data_log.sample: unknown data log group \"nogroup\"",
             "on_click (close): \"a\" is a screen, not a popup", "on_click (popup): set.n: \"x\" is not a number", "(trend): max has to be above min", "(numeric_display): max has to be above min",
-            "(trend): range_s 10: 60 or more", "(bar_chart): bars 100: 1 .. 48", "(bar_chart): bucket_s 5: 60 .. 86400", "(alarm_list): mode \"past\" is not one of current, history",
+            "(trend): range_s 10: 60 or more", "(bar_chart): bars 100: 1 .. 48", "(bar_chart): bucket_s 5: 60 .. 86400", "(alarm_list): mode \"past\" is not one of current, history", "(alarm_list): order \"oldest\" is not one of newest, severity",
             "(alarm_list): columns: \"who\" is not one of time, severity, equipment, message, state", "(alarm_summary): sort \"name\" is not one of count, time", "(alarm_summary): days -3: 1 or more",
             "(log_view): min_level \"fatal\" is not one of info, warn, error" }) {
         CAPTURE(want);

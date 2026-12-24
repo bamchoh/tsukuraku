@@ -218,6 +218,7 @@ struct ListCtx {
     bool        shelve_on_hold = true;                   // holding a row offers to shelve it
     bool        procedure = true;                        // a mark on the rows of alarms with a procedure (a tap opens it)
     std::string severity;
+    bool        by_severity = false;                     // "order": "severity" (current mode)
     int         days = 0;
     std::vector<std::string> columns{ "time", "message", "state" };
     std::vector<std::string> severities;                 // of the history's dropdown ("" = all)
@@ -278,6 +279,9 @@ struct ListCtx {
                 const int a = Alarms::severity_rank(x.severity), b = Alarms::severity_rank(y.severity);
                 return a != b ? a > b : x.raised_ms != y.raised_ms ? x.raised_ms < y.raised_ms : x.seq < y.seq;
             });
+        // (newer warnings pushed the one critical alarm below the edge of the list)
+        else if(by_severity)
+            std::stable_sort(list.begin(), list.end(), [](const AlarmStatus& x, const AlarmStatus& y) { return Alarms::severity_rank(x.severity) > Alarms::severity_rank(y.severity); });
         // the shelved ones after the alarms (they are not alarms now, but they are not hidden either)
         std::stable_partition(list.begin(), list.end(), [](const AlarmStatus& a) { return !a.shelved; });
         if(flood) {
@@ -595,6 +599,7 @@ lv_obj_t* build_alarm_list(lv_obj_t* parent, const json& w)
     c->shelve_on_hold = jbool(w, "shelve_on_hold", true);
     c->procedure = jbool(w, "procedure", true);
     c->severity = jstr(w, "severity", "");
+    c->by_severity = iequals(jstr(w, "order", "newest"), "severity");
     c->days = std::max(0, static_cast<int>(jnum(w, "days", 0)));
     c->labels.load(w);
     c->colors.load(w);

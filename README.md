@@ -3713,6 +3713,7 @@ The numbers of `kpis` (for the span chosen; alarms with `"ack": false` are messa
 | -------------- | ------------------------------------------------------------------------------------------------------ |
 | `mode`         | `current` (default: the active and the unacknowledged alarms, newest first) / `history` (the records, newest first. With paging and a severity filter) |
 | `rows`         | `current`: the maximum number of rows shown (default 50, the rest as "+N more"). `history`: the rows of one page (default 20) |
+| `order`        | `current`: `newest` (default: the newest first) / `severity` (the most severe first, the newest first among equals: a critical alarm stays on top when newer warnings come) |
 | `row_height`   | The height of a row (default 40 px. A height that is easy to press with a finger)                      |
 | `columns`      | Chosen and ordered from `time` / `severity` / `equipment` / `message` / `state` (default `time, message, state`). The columns line up: each is as wide as its widest cell |
 | `ack_on_tap`   | `current`: a tap on a row acknowledges that alarm (default `true`). For the banner the default is `false` |

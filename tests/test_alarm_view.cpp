@@ -509,6 +509,28 @@ TEST_CASE("alarm list: the equipment column, colours per severity, the words of 
 
 // ================================================================ performance efficiency
 
+TEST_CASE("alarm list: order - severity puts the most severe on top, the newest first among equals; the newest first otherwise")
+{
+    Runtime rt;
+    TempDir t;
+    for(const char* n : { "a", "b", "c", "d" }) rt.tag(n, TagType::Bool, 0);
+    json cfg = J(R"~({ "items": [
+        { "name": "crit", "tag": "a", "message": "Pressure", "severity": "critical" }, { "name": "w1", "tag": "b", "message": "Syrup", "severity": "warning" },
+        { "name": "info", "tag": "c", "message": "Note", "severity": "info" }, { "name": "w2", "tag": "d", "message": "Water", "severity": "warning" } ] })~");
+    REQUIRE(alarms().load(&cfg, t.base()) == 4);
+    lv_obj_t* s = show("or", J(R"~([ { "type": "alarm_list", "columns": ["message"], "order": "severity" }, { "type": "alarm_list", "columns": ["message"] } ])~"));
+    for(const char* n : { "a", "b", "c", "d" }) { tags().find(n)->set_number(1, nullptr); rt.advance(300); }
+    auto rows = [&](int list) {
+        lv_obj_t* b = body_of(lv_obj_get_child(s, list));
+        std::string out;
+        for(uint32_t i = 0; i < lv_obj_get_child_count(b); i++) out += text_of_row(lv_obj_get_child(b, static_cast<int32_t>(i))) + " ";
+        return out;
+    };
+    CHECK(rows(0) == "Pressure Water Syrup Note ");
+    CHECK(rows(1) == "Water Note Syrup Pressure ");
+    ui().unload_all();
+}
+
 TEST_CASE("alarm list: 1000 alarms, 200 active - redrawing stays quick")
 {
     Runtime rt;
