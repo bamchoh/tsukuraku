@@ -195,3 +195,41 @@ Fixed before these runs: the contrast check takes the colours of one value toget
 
 After these runs `--usability` got a line for numbers without `min` / `max` that a larger value would cut. On factory-add d it says
 `cut at: ng_count 99999, shipped_pallets 99999`, the two texts that were missed there. Not tried with fresh agents.
+
+## Results, 2026-12-24 (stage 4: three more requests)
+
+| | alarms-add a | alarms-add b | recipe10 a | recipe10 b | trend8 a | trend8 b |
+| --- | --- | --- | --- | --- | --- | --- |
+| Requirements met | 11 / 12 | 11 / 12 | 12 / 12 | 12 / 12 | 12 / 12 | 12 / 12 |
+| `--check` problems at the end | 0 | 0 | 0 | 0 | 0 | 0 |
+| Usability advice left | 0 | 0 | 0 | 0 | 0 | 0 |
+| Runtime calls / minutes | 33 / 3.5 | 13 / 2.2 | 17 / 4.5 | 22 / 3.2 | 9 / 5.8 | 12 / 2.8 |
+| Picture (`results/`) | `alarms_add_a.png` | `alarms_add_b.png` | `recipe10_a.png` | `recipe10_b.png` | `trend8_a.png` | `trend8_b.png` |
+
+- alarms-add a misses 12: with four alarms the pressure, the serious one, is below the edge of the list, and the short list of the main
+  screen cuts "Water level low: Check the ...". alarms-add b misses 5: critical and warning differ by colour alone on the alarm screen.
+- Checked by hand on the desktop runtime without a window (`SDL_VIDEODRIVER=dummy`, `--click`, `--shot-at`), which the agents could not:
+  the login with the PIN and the number pad (recipe10 a, b), the line of the graph against the limits (trend8 b).
+- The agents had a fbdev runtime and no `/dev/fb0`. trend8 a wrote a stand-in for the framebuffer inside its folder and ran a copy with
+  made-up history; its picture shows that history. The other five said that they had not seen the screen move.
+
+### What repeated
+
+1. **`trend` has no limit lines** (trend8 a, b): both laid dashed lines and bands over the graph at places measured in a picture. They are
+   wrong as soon as the size or the scale changes, and the limits stand in two or three places.
+2. **The end of typing is called "OK"** (recipe10 a, b): both wrote "press OK" on a Japanese screen, where the key says 確定. The skill
+   says "OK" and does not name the key in the other languages.
+3. **`days` of a history list** (alarms-add a, b): it is the last 24 hours, not "today". The skill says "Period with `days`"; both reported
+   that they could not tell, and both wrote "Earlier today" over it.
+4. **What the buttons of `trend` do** (trend8 a, b): `-` / `+` (longer / shorter) are not explained in the skill, and "(live)" cannot be translated.
+5. **`press` right after a change of the screen** (alarms-add a, b) fails: "another widget is pressed there", or nothing happens. A wait
+   helped; neither the skill nor the message says so. The cause was not looked into.
+6. **The most serious alarm can be out of sight** (alarms-add a, b): newest first was asked for, and four alarms do not fit.
+
+### Seen once
+
+- **The band of the number pad is cut in a low popup** (recipe10 a, 400 px high; `recipe10_a_keypad.png`): what is typed and the range cannot be
+  read. In a popup of 536 px (recipe10 b) it is right. `--check --usability` says nothing.
+- Contrast, a wrong line (alarms-add a): a heading was compared with a row of the list that is scrolled out of sight behind it.
+
+Two runs each and one model: this shows what repeats, not how often.
