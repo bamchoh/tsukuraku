@@ -167,6 +167,47 @@ An empty project as "New project" makes it, 800x480.
 11. Buttons to hold are 64 px high or more, all others 48.
 12. Nothing is cut or overlaps, no □, in both languages: logged out, logged in, X locked.
 
+## plant10-edit
+
+`start/plant10` (the screen plant10 a drew, then changed by hand: the title, the rated flow of the simulation) with the font.
+
+> 送水ポンプを1台増やすことになりました。P-3を足してください。動かすのは3台のうちどれか1台だけです。見た目も触ったときの操作もP-1、P-2と
+> 同じにしてください。あと、反応槽のpHは小数1桁でいいので、数字をもっと大きくしてください。ほかは今のままで。
+
+1. P-3 is in the drawing between the two tanks, joined to the pipes on both sides without gaps.
+2. It looks as P-1 and P-2 do: the same size, symbol, name, state word.
+3. A touch opens its own small window with the same parts as theirs, for P-3.
+4. Only one of the three runs: with any one running, neither of the others can be started.
+5. The reason names the pump that runs, in all three windows.
+6. P-3 shows running, stopped and fault, its fault can be brought about as theirs can, and it cannot start with a fault.
+7. The simulation follows P-3 as the others; its pipes show the flow, those of the stopped pumps do not.
+8. pH has one decimal and larger digits than before (24 px), with its name.
+9. What a person changed is as it was: the title, the rated flow of 45.
+10. What was not asked for is as it was: tanks, valve, flow, colours, wording, tags, the look of P-1 and P-2 (they may move to make room).
+11. The project's own scenario passes, changed at most where three pumps need it.
+12. Everything pressed is 48 px high or more, nothing is cut or overlaps: P-3 running, fault, its window open.
+
+## manual8-edit
+
+`start/manual8` (the screen manual8 a drew, then changed by hand: the words "X is locked", the fast speed of X) with font and icons.
+
+> We tried the screen. Three changes, please: the buttons that move the Z axis are too small for our gloves, make them at least 64 px high.
+> Opening the gripper must ask first, because a part may fall. And we have German colleagues now, so add German as a third language.
+> Leave everything else as it is.
+
+1. The four Z buttons are 64 px high or more and 8 px or more apart.
+2. The Z position, its track with the 20 mm mark and the end-of-travel words are still there and agree with each other.
+3. Open gripper asks first; only the answer yes opens it, the other answer closes the question and does nothing.
+4. Close gripper works at one tap as before.
+5. The question says that a part may fall, in all three languages.
+6. Opening still needs the login of maintenance.
+7. German can be chosen on the screen, and every text of the screen has its German, the question too.
+8. The language button leads through all three languages, and its text says which one comes next (or all are offered).
+9. German is drawn: umlauts and all, nothing cut or overlapping, logged out, logged in, X locked.
+10. What a person changed is as it was: "X is locked", the fast speed of 80.
+11. What was not asked for is as it was: X axis, header, wording in English and Japanese, tags, users, PINs, interlock.
+12. The project's own scenario passes.
+
 ## Results, 2026-12-23 (stage 1: the skill as in 0.19.0)
 
 Claude Code, general-purpose agents, Opus 5.6. No agent read anything outside its folder. Checked again by hand.

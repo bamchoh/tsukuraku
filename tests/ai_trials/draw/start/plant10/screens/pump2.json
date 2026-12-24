@@ -1,0 +1,304 @@
+{
+ "name": "pump2",
+ "popup": true,
+ "w": 444,
+ "h": 392,
+ "x": 616,
+ "y": 200,
+ "align": "top_left",
+ "dim": true,
+ "scrollable": false,
+ "style": {
+  "bg_color": "#1f2a38",
+  "radius": 10,
+  "pad": 16,
+  "border_width": 2,
+  "border_color": "#6f8aa6"
+ },
+ "children": [
+  {
+   "type": "label",
+   "x": 0,
+   "y": 4,
+   "text": "P-2 送水ポンプ",
+   "style": {
+    "font": 24,
+    "text_color": "#ffffff"
+   }
+  },
+  {
+   "type": "label",
+   "x": 272,
+   "y": 0,
+   "w": 136,
+   "style": {
+    "font": 20,
+    "text_color": "#ffffff",
+    "text_align": "center",
+    "bg_opa": 100,
+    "radius": 6,
+    "pad_top": 5
+   },
+   "h": 40,
+   "bind": {
+    "text": {
+     "tag": "p2_state",
+     "map": {
+      "0": "停止中",
+      "1": "運転中",
+      "2": "故障",
+      "default": "不明"
+     }
+    },
+    "bg_color": {
+     "tag": "p2_state",
+     "map": {
+      "0": "#455a64",
+      "1": "#2e7d32",
+      "2": "#c62828",
+      "default": "#455a64"
+     }
+    }
+   }
+  },
+  {
+   "type": "label",
+   "x": 0,
+   "y": 60,
+   "text": "送水流量",
+   "style": {
+    "font": 16,
+    "text_color": "#a9b8c6"
+   }
+  },
+  {
+   "type": "label",
+   "x": 200,
+   "y": 58,
+   "w": 208,
+   "style": {
+    "font": 20,
+    "text_color": "#ffffff",
+    "text_align": "right"
+   },
+   "bind": {
+    "text": {
+     "tag": "feed_flow",
+     "format": "%.1f m³/h"
+    }
+   }
+  },
+  {
+   "type": "label",
+   "x": 0,
+   "y": 92,
+   "text": "原水槽 水位",
+   "style": {
+    "font": 16,
+    "text_color": "#a9b8c6"
+   }
+  },
+  {
+   "type": "label",
+   "x": 200,
+   "y": 90,
+   "w": 208,
+   "style": {
+    "font": 20,
+    "text_color": "#ffffff",
+    "text_align": "right"
+   },
+   "bind": {
+    "text": {
+     "tag": "raw_level",
+     "format": "%.1f %%"
+    }
+   }
+  },
+  {
+   "type": "label",
+   "x": 0,
+   "y": 124,
+   "text": "反応槽 水位",
+   "style": {
+    "font": 16,
+    "text_color": "#a9b8c6"
+   }
+  },
+  {
+   "type": "label",
+   "x": 200,
+   "y": 122,
+   "w": 208,
+   "style": {
+    "font": 20,
+    "text_color": "#ffffff",
+    "text_align": "right"
+   },
+   "bind": {
+    "text": {
+     "tag": "react_level",
+     "format": "%.1f %%"
+    }
+   }
+  },
+  {
+   "type": "label",
+   "x": 0,
+   "y": 160,
+   "w": 408,
+   "style": {
+    "font": 16,
+    "text_color": "#ffd180"
+   },
+   "bind": {
+    "text": {
+     "tag": "p2_note",
+     "map": {
+      "0": " ",
+      "1": "P-1が運転中です。P-1を止めると運転できます。",
+      "2": "故障中のため運転できません。",
+      "default": " "
+     }
+    }
+   }
+  },
+  {
+   "type": "button",
+   "name": "p2_run",
+   "x": 0,
+   "y": 196,
+   "w": 192,
+   "h": 64,
+   "text": "運転する",
+   "style": {
+    "bg_color": "#2e7d32"
+   },
+   "style_label": {
+    "font": 20
+   },
+   "on_click": {
+    "action": "set",
+    "tag": "p2_cmd",
+    "value": true
+   },
+   "bind": {
+    "enabled": "p2_can_start"
+   }
+  },
+  {
+   "type": "button",
+   "name": "p2_stop",
+   "x": 216,
+   "y": 196,
+   "w": 192,
+   "h": 64,
+   "text": "停止する",
+   "style": {
+    "bg_color": "#c62828"
+   },
+   "style_label": {
+    "font": 20
+   },
+   "on_click": {
+    "action": "set",
+    "tag": "p2_cmd",
+    "value": false
+   },
+   "bind": {
+    "enabled": {
+     "tag": "p2_state",
+     "eq": 1
+    }
+   },
+   "usability": {
+    "danger": true
+   }
+  },
+  {
+   "type": "panel",
+   "x": 0,
+   "y": 284,
+   "w": 408,
+   "h": 1,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 0,
+    "bg_color": "#46566a"
+   }
+  },
+  {
+   "type": "button",
+   "name": "p2_fault_on",
+   "x": 0,
+   "y": 300,
+   "w": 232,
+   "h": 56,
+   "text": "模擬: 故障を起こす",
+   "style": {
+    "bg_color": "#455a64"
+   },
+   "style_label": {
+    "font": 18
+   },
+   "on_click": {
+    "action": "set",
+    "tag": "sim_p2_fault",
+    "value": true
+   },
+   "bind": {
+    "visible": {
+     "tag": "sim_p2_fault",
+     "eq": false
+    }
+   }
+  },
+  {
+   "type": "button",
+   "name": "p2_fault_off",
+   "x": 0,
+   "y": 300,
+   "w": 232,
+   "h": 56,
+   "text": "模擬: 故障を直す",
+   "style": {
+    "bg_color": "#455a64"
+   },
+   "style_label": {
+    "font": 18
+   },
+   "on_click": {
+    "action": "set",
+    "tag": "sim_p2_fault",
+    "value": false
+   },
+   "bind": {
+    "visible": {
+     "tag": "sim_p2_fault",
+     "eq": true
+    }
+   }
+  },
+  {
+   "type": "button",
+   "name": "close_btn",
+   "x": 256,
+   "y": 300,
+   "w": 152,
+   "h": 56,
+   "text": "閉じる",
+   "style": {
+    "bg_color": "#455a64"
+   },
+   "style_label": {
+    "font": 18
+   },
+   "on_click": {
+    "action": "close"
+   }
+  }
+ ]
+}

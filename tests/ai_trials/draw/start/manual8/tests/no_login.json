@@ -1,0 +1,29 @@
+{
+  "name": "nobody logged in: can look and switch the language",
+  "steps": [
+    {
+      "expect": {
+        "tag": "sys.user.level",
+        "value": 0
+      }
+    },
+    {
+      "press": "lang_btn"
+    },
+    {
+      "expect": {
+        "tag": "sys.lang",
+        "value": "ja"
+      }
+    },
+    {
+      "press": "lang_btn"
+    },
+    {
+      "expect": {
+        "tag": "sys.lang",
+        "value": "en"
+      }
+    }
+  ]
+}
