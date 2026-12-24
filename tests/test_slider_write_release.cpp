@@ -149,3 +149,35 @@ TEST_CASE("arc: a tap goes where it is touched and writes that value once - not 
     CHECK(plc->writes[0] == doctest::Approx(50).epsilon(0.06));
     CHECK(lv_arc_get_value(arc) == static_cast<int32_t>(plc->writes[0]));
 }
+
+TEST_CASE("slider: a finger takes the knob of a thin one, 9.4 mm wide around the bar; not the bar elsewhere, nor what is beside it (#998)")
+{
+    Runtime rt;
+    Done done;
+    // (every value 50: the knobs are in the middle, x = 150)
+    lv_obj_t* s = ui().build_screen(json::parse(R"j({ "name": "w", "scrollable": false, "children": [
+        { "type": "panel", "x": 0, "y": 0, "w": 400, "h": 300 },
+        { "type": "slider", "x": 50, "y": 100, "w": 200, "h": 12, "value": 50 },
+        { "type": "button", "x": 140, "y": 120, "w": 60, "h": 40, "text": "Stop" },
+        { "type": "slider", "x": 330, "y": 50, "w": 12, "h": 200, "value": 50 },
+        { "type": "slider", "x": 50, "y": 200, "w": 200, "h": 12, "value": 50 },
+        { "type": "slider", "x": 50, "y": 230, "w": 200, "h": 12, "value": 50 } ] })j"), "");
+    REQUIRE(s != nullptr);
+    REQUIRE(ui().show_screen("w", "none"));
+    rt.advance(50);
+    auto at = [&](int32_t x, int32_t y) {
+        lv_point_t p{ x, y };
+        lv_obj_t* o = lv_indev_search_obj(s, &p);
+        for(int i = 0; i < 6; i++) if(lv_obj_get_child(s, i) == o) return i;
+        return -1;
+    };
+    CHECK(at(150, 106) == 1);
+    CHECK(at(150, 84) == 1);                                   // (18 px above the bar: 48 px in all)
+    CHECK(at(135, 127) == 1);
+    CHECK(at(150, 78) == 0);
+    CHECK(at(220, 106) == 0);                                  // (the bar away from the knob: a touch there sets nothing)
+    CHECK(at(150, 122) == 2);                                  // (the button, though the slider reaches there)
+    CHECK(at(314, 150) == 3);                                  // (an upright one: to its sides)
+    CHECK(at(150, 217) == 4);                                  // (between two sliders: the nearer one)
+    CHECK(at(150, 224) == 5);
+}

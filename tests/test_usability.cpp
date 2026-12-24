@@ -84,6 +84,28 @@ TEST_CASE("usability: small - by its kind: a text button 48 x 80, a symbol-only 
     CHECK(text_of(fs, "/children/6", "small") == "");             // (left out by the widget)
 }
 
+TEST_CASE("usability: small - a slider by what a finger takes of it: around its bar, not outside its panel nor on a widget beside it (#998)")
+{
+    Runtime rt;
+    const auto fs = look_at(R"j({ "name": "s", "scrollable": false, "children": [
+        { "type": "slider", "x": 20, "y": 100, "w": 200, "h": 12 },
+        { "type": "panel", "x": 300, "y": 20, "w": 200, "h": 30, "scrollable": false, "style": { "pad": 0, "border_width": 0 },
+          "children": [ { "type": "slider", "x": 10, "y": 10, "w": 150, "h": 10 } ] },
+        { "type": "slider", "x": 20, "y": 200, "w": 200, "h": 12 },
+        { "type": "button", "x": 20, "y": 222, "w": 100, "h": 60, "text": "Start" } ] })j");
+    CHECK(text_of(fs, "/children/0", "small") == "");
+    CHECK(text_of(fs, "/children/1/children/0", "small") == "30 px (5.9 mm) high with the space around it - 48 px (9.4 mm) to press with a finger");
+    CHECK(text_of(fs, "/children/2", "small") == "40 px (7.8 mm) high with the space around it - 48 px (9.4 mm) to press with a finger");
+}
+
+TEST_CASE("usability: small - gloves need more than what a thin slider takes (#998)")
+{
+    Runtime rt;
+    const UsabilityLimits g = UsabilityLimits::from(json::parse(R"({ "usability": { "gloves": true } })"));
+    CHECK(text_of(look_at(R"j({ "name": "s", "scrollable": false, "children": [ { "type": "slider", "x": 20, "y": 100, "w": 200, "h": 12 } ] })j", g), "/children/0", "small") ==
+          "48 px (9.4 mm) high with the space around it - 56 px (10.9 mm) to press with a finger");
+}
+
 TEST_CASE("usability: close - two widgets to press under 8 px apart; one of a Start / Stop stacked and shown by turns is not compared")
 {
     Runtime rt;

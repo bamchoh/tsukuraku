@@ -10,6 +10,7 @@
 #include "recipe.hpp"
 #include "alarm_view.hpp"
 #include "badge.hpp"
+#include "usability.hpp"
 #include "alarm_summary_view.hpp"
 #include "log_view.hpp"
 #include "meter_view.hpp"
@@ -27,6 +28,48 @@ void readable_placeholder(lv_obj_t* ta)
 {
     lv_obj_set_style_text_color(ta, lv_obj_get_style_text_color(ta, LV_PART_MAIN), LV_PART_TEXTAREA_PLACEHOLDER);
     lv_obj_set_style_text_opa(ta, 166, LV_PART_TEXTAREA_PLACEHOLDER);
+}
+// A finger takes a slider at its knob; a thin one is taken 9.4 mm wide, around the bar too (#998: 12 px of a bar were
+// too low to press, and 48 px of it a thick beam). The check counts the same: usability.cpp.
+void slider_reach(lv_event_t* e)
+{
+    lv_obj_t* obj = static_cast<lv_obj_t*>(lv_event_get_current_target(e));
+    const int32_t need = static_cast<int32_t>(std::lround(kFingerMm * lv_display_get_dpi(lv_obj_get_display(obj)) / 25.4));
+    const int32_t side = std::min(lv_obj_get_width(obj), lv_obj_get_height(obj));
+    lv_obj_set_ext_click_area(obj, std::max<int32_t>(LV_DPX(8), (need - side + 1) / 2));
+}
+int32_t distance(const lv_area_t& a, const lv_point_t& p)
+{
+    return std::max(std::max<int32_t>(0, std::max(a.x1 - p.x, p.x - a.x2)), std::max<int32_t>(0, std::max(a.y1 - p.y, p.y - a.y2)));
+}
+// A touch beside the bar is for what is there, when something is: a button, or another slider that is nearer.
+bool beside_slider(lv_obj_t* obj, const lv_point_t& p)
+{
+    static bool asking = false;                                // (the search below comes to the other sliders' own hit test)
+    lv_area_t own;
+    lv_obj_get_coords(obj, &own);
+    const int32_t far = distance(own, p);
+    if(far == 0) return false;
+    if(asking) return true;
+    lv_obj_t* parent = lv_obj_get_parent(obj);
+    for(uint32_t i = 0; parent && i < lv_obj_get_child_count(parent); i++) {
+        lv_obj_t* o = lv_obj_get_child(parent, static_cast<int32_t>(i));
+        if(o == obj || lv_obj_is_hidden(o)) continue;
+        lv_area_t a;
+        lv_obj_get_coords(o, &a);
+        if(lv_obj_check_type(o, &lv_slider_class)) {
+            if(distance(a, p) < far) return true;
+            continue;
+        }
+        lv_point_t at = p;
+        asking = true;
+        lv_obj_t* hit = lv_indev_search_obj(o, &at);
+        asking = false;
+        if(!hit) continue;
+        lv_obj_get_coords(hit, &a);
+        if(a.x1 > own.x1 || a.y1 > own.y1 || a.x2 < own.x2 || a.y2 < own.y2) return true;       // (not a panel the slider lies on)
+    }
+    return false;
 }
 } // namespace
 
@@ -199,6 +242,7 @@ lv_obj_t* Ui::Impl::build_widget(lv_obj_t* parent, const json& w)
         lv_slider_set_range(obj, static_cast<int32_t>(jnum(w, "min", 0)), static_cast<int32_t>(jnum(w, "max", 100)));
         lv_slider_set_value(obj, static_cast<int32_t>(jnum(w, "value", 0)), LV_ANIM_OFF);
         bind_opts.write_on_release = jstr(w, "write_on", "release") != "change";
+        lv_obj_add_event_cb(obj, slider_reach, LV_EVENT_SIZE_CHANGED, nullptr);
     }
     else if(iequals(type, "bar")) {
         wk = Widget::Bar;
@@ -499,6 +543,8 @@ lv_obj_t* Ui::Impl::build_widget(lv_obj_t* parent, const json& w)
             auto* info = static_cast<lv_hit_test_info_t*>(lv_event_get_param(e));
             for(lv_obj_t* p = lv_obj_get_parent(static_cast<lv_obj_t*>(lv_event_get_target(e))); p; p = lv_obj_get_parent(p))
                 if(lv_obj_has_state(p, LV_STATE_DISABLED)) { info->res = false; return; }
+            lv_obj_t* o = static_cast<lv_obj_t*>(lv_event_get_target(e));
+            if(info->res && lv_obj_check_type(o, &lv_slider_class) && beside_slider(o, *info->point)) info->res = false;
         }, LV_EVENT_HIT_TEST, nullptr);
     }
     parse_access(obj, w);

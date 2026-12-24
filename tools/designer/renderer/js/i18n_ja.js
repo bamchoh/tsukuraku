@@ -1701,6 +1701,8 @@ Object.assign(I18N.TEXT_JA, {
 });
 // the words of the check itself (src/usability.cpp, as the runtime says them)
 I18N.PATTERNS_JA.push(
+  [/^(\d+) px \(([\d.]+) mm\) high with the space around it - (\d+) px \(([\d.]+) mm\) to press with a finger$/, '周りも含めた高さ $1 px（$2 mm） - 指で押すには $3 px（$4 mm）'],
+  [/^(\d+) px \(([\d.]+) mm\) wide with the space around it - (\d+) px \(([\d.]+) mm\) to press with a finger$/, '周りも含めた幅 $1 px（$2 mm） - 指で押すには $3 px（$4 mm）'],
   [/^(\d+) px \(([\d.]+) mm\) high - (\d+) px \(([\d.]+) mm\) to press with a finger$/, '高さ $1 px（$2 mm） - 指で押すには $3 px（$4 mm）'],
   [/^(\d+) px \(([\d.]+) mm\) wide - (\d+) px \(([\d.]+) mm\) to press with a finger$/, '幅 $1 px（$2 mm） - 指で押すには $3 px（$4 mm）'],
   [/^(\d+) px \(([\d.]+) mm\) high - (\d+) px \(([\d.]+) mm\) to press with a finger; (\d+) px \(([\d.]+) mm\) wide - (\d+) px \(([\d.]+) mm\)( for a widget with a text)?$/,
