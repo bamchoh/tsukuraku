@@ -1712,7 +1712,7 @@ TEST_CASE("check: an alarm value written as a text for a bool / number tag - \"x
 TEST_CASE("check: advice - the sound off from the start (#719); a pressed widget under the corner sign of the runtime (#722)")
 {
     Proj p;
-    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json", "screens/b.json", "screens/c.json", "screens/d.json", "screens/e.json" ], "display": { "width": 480, "height": 320 },
+    p.write("project.json", R"json({ "start_screen": "a", "screens": [ "screens/a.json", "screens/b.json", "screens/c.json", "screens/d.json", "screens/e.json", "screens/f.json", "screens/g.json" ], "display": { "width": 480, "height": 320 },
       "tags": [ { "name": "t" } ], "sound": { "mute": true },
       "drivers": [ { "type": "modbus_tcp", "host": "10.0.0.2", "map": [ { "tag": "t", "area": "holding", "addr": 1 } ] } ] })json");
     p.write("screens/a.json", R"json({ "name": "a", "children": [
@@ -1731,13 +1731,22 @@ TEST_CASE("check: advice - the sound off from the start (#719); a pressed widget
     // ... and two templates down: c draws on e too (#969)
     p.write("screens/e.json", R"json({ "name": "e", "template": "d", "children": [
         { "type": "button", "x": 400, "y": 0, "w": 80, "h": 40, "on_click": { "action": "goto", "screen": "a" } } ] })json");
+    // a place that is never seen, or too small for the symbol: the sign is in the corner on these (badge.cpp, #969)
+    p.write("screens/f.json", R"json({ "name": "f", "children": [
+        { "type": "panel", "x": 0, "y": 0, "w": 200, "h": 50, "hidden": true, "children": [ { "type": "comm_badge" } ] },
+        { "type": "button", "x": 400, "y": 0, "w": 80, "h": 40, "on_click": { "action": "goto", "screen": "a" } } ] })json");
+    p.write("screens/g.json", R"json({ "name": "g", "children": [
+        { "type": "comm_badge", "x": 0, "y": 0, "w": 56, "h": 16 },
+        { "type": "button", "x": 400, "y": 0, "w": 80, "h": 40, "on_click": { "action": "goto", "screen": "a" } } ] })json");
     std::vector<CheckProblem> advice;
     check_project((p.dir / "project.json").generic_string(), nullptr, nullptr, &advice);
     std::vector<std::string> a;
     for(const CheckProblem& x : advice) a.push_back(x.line());
+    CHECK(has(a, "screens/f.json: children[1] (button): the corner sign"));
+    CHECK(has(a, "screens/g.json: children[1] (button): the corner sign"));
     CHECK(has(a, "sound: \"mute\": true - the sound is off: an alarm is not heard"));
     CHECK(has(a, "screens/a.json: children[0] (button): the corner sign of the runtime (\"No connection\", \"Not sent\": the top right, 44 x 44 px) lies over it"));
-    CHECK_FALSE(has(a, "children[1] (button): the corner sign"));
+    CHECK_FALSE(has(a, "screens/a.json: children[1] (button): the corner sign"));
     CHECK(has(a, "children[2] (button): the corner sign"));
     CHECK_FALSE(has(a, "children[3]"));
     CHECK_FALSE(has(a, "children[4] (button): the corner sign"));

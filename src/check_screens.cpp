@@ -722,8 +722,12 @@ void read_screens(Checker& c, const json& root, const std::string& pj, std::vect
             // a screen with a "comm_badge" widget (or a template with one) has the sign there, not in the corner
             std::function<bool(const json*)> has_place = [&](const json* ch) {
                 if(!ch || !ch->is_array()) return false;
-                for(const json& w : *ch)
-                    if(w.is_object() && (jstr(w, "type", "") == "comm_badge" || has_place(jget(w, "children")))) return true;
+                // (one that is hidden, or too small for the symbol, is no place: badge.cpp, room_for_symbol)
+                auto small = [](const json& w, const char* k) { const json* v = jget(w, k); return v && v->is_number() && v->get<double>() < 24; };
+                for(const json& w : *ch) {
+                    if(!w.is_object() || jbool(w, "hidden", false)) continue;
+                    if(jstr(w, "type", "") == "comm_badge" ? !small(w, "w") && !small(w, "h") : has_place(jget(w, "children"))) return true;
+                }
                 return false;
             };
             for(const Screen& s : screens) {
