@@ -237,10 +237,21 @@ const Canvas = {
       if (url && typeof FontFace === 'function') {
         const ff = new FontFace('HMLProjectFont', 'url("' + url + '")');
         this.fontFace = ff;
-        ff.load().then(x => { if (this.fontFace !== x) return; document.fonts.add(x); this.fontReady = true; this.render(); }, () => { /* not readable: Montserrat */ });
+        ff.load().then(x => { if (this.fontFace !== x) return; document.fonts.add(x); this.fontLine = this.measureLine(); this.fontReady = true; this.render(); }, () => { /* not readable: Montserrat */ });
       }
     }
     return (url && this.fontReady ? '"HMLProjectFont", ' : '') + '"HMLMontserrat", "Segoe UI", sans-serif';
+  },
+  // How high a line of text is, as a multiple of its size. With a font file the runtime takes what the file says (1.448
+  // for the Japanese font that comes with the designer, 1.362 for the European one): a large number stood lower here
+  // than on the device. Montserrat, built into the runtime, has about 1.1: 1.2 is kept for it.
+  lineHeight() { return this.fontReady && this.fontLine ? this.fontLine : 1.2; },
+  measureLine() {
+    const e = U.el('div', { style: { position: 'absolute', visibility: 'hidden', font: '1000px "HMLProjectFont"', lineHeight: 'normal' } }, '0');
+    document.body.append(e);
+    const k = e.offsetHeight / 1000;
+    e.remove();
+    return k >= 0.5 && k <= 4 ? k : 0;                       // (0: a file that says nonsense - 1.2)
   },
   renderScreen() {
     const root = this.root, scr = M.screen();
@@ -252,6 +263,7 @@ const Canvas = {
     root.style.transform = 'scale(' + z + ')';
     root.style.setProperty('--iz', String(1 / z));          // (handles keep their size on the screen at any zoom)
     root.style.setProperty('--lv-font', this.fontFamily());
+    root.style.setProperty('--lv-line', String(this.lineHeight()));
     root.parentElement.style.width = Math.round(W * z) + 'px';
     root.parentElement.style.height = Math.round(H * z) + 'px';
     if (!this.thumbing) this.room(scr, W, H, z);
