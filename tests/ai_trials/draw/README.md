@@ -357,13 +357,14 @@ The same requests and requirements as in stage 4, new agents; what changed is th
 
 | | plant10 a | plant10 b | manual8 a | manual8 b |
 | --- | --- | --- | --- | --- |
-| Requirements met | 12 / 12 | 12 / 12 | 11 / 12 | 12 / 12 |
+| Requirements met | 12 / 12 | 12 / 12 | 10 / 12 | 12 / 12 |
 | `--check` problems at the end | 0 | 0 | 0 | 0 |
 | Usability advice left | 0 | 0 | 0 | 0 |
 | Runtime calls / minutes | 12 / 4.5 | 20 / 7.9 | 15 / 2.8 | 22 / 3.6 |
 | Picture (`results/`) | `plant10_a.png` | `plant10_b.png` | `manual8_a.png` | `manual8_b.png` |
 
-manual8 a misses 11: its buttons to hold for Z are 52 px high, not 64.
+manual8 a misses 11: its buttons to hold for Z are 52 px high, not 64. And 12 (seen only in stage 7; the first count said 11 of 12): with Z at the
+bottom, "Bottom end" stands on the digits of the position.
 
 ### What repeated, and was fixed
 
@@ -376,3 +377,23 @@ The drawing was good; what the agents lacked was a way to prove it.
 3. **`simulation` did not run in a scenario** (the gripper of manual8 b was not seen to move). Now: `"simulation": true`.
 
 With these the runs of manual8 were tested on their own projects afterwards: refused without the login, slow and fast, X locked, the gripper.
+
+## Results, 2026-12-24 (stage 7: changing a finished screen)
+
+| | plant10-edit a | plant10-edit b | manual8-edit a | manual8-edit b |
+| --- | --- | --- | --- | --- |
+| Requirements met | 12 / 12 | 12 / 12 | 12 / 12 | 12 / 12 |
+| `--check` problems at the end | 0 | 0 | 0 | 0 |
+| Usability advice left | 0 | 0 | 0 | 0 |
+| Runtime calls / minutes | 13 / 2.0 | 12 / 2.1 | 23 / 1.8 | 16 / 1.6 |
+| Picture (`results/`) | `plant10_edit_a.png` | `plant10_edit_b.png` | `manual8_edit_a.png` | `manual8_edit_b.png` |
+
+- Compared value by value with the start: nothing a person had changed was put back, and nothing changed that the request does not lead to. Two
+  side effects, both reported: the pH in the window of the valve has one decimal too (plant10-edit a, b), and the position of Z is
+  smaller to make room (manual8-edit b: 28 px, before 40).
+- `login`, comparisons and `"simulation"` of stage 6 were used; nobody made a copy without the levels.
+
+### Found, and fixed
+
+The screen they started from had a text on another text at the end of the travel. `--usability` did not look at that; it does now, also for a text
+that a bind shows later. Of all demo projects and trial runs it names only this one.

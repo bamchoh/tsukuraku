@@ -14,7 +14,7 @@
   The list in the open designer was not looked at (Windows).
 - #1015 merged (stage 3 record + the advice): `--usability` says in one line which number tags without min / max
   would be cut and at which value. One line, not findings: per widget it was 128 finds on one demo (note in usability.cpp).
-- Next: another round of new requests for the drawing trials (tried: oven, recipe, trend, alarms, shift report, plant drawing, manual operation); for the user to decide: pictures for #813. The `bakery` demo has 26 more contrast lines (not
+- Next: the drawing trials are at 46-48 of 48; a new kind of measure is needed before another round; for the user to decide: pictures for #813. The `bakery` demo has 26 more contrast lines (not
   fixed). Medium tests not run locally (no driver touched).
 - #1016 merged: the canvas takes the line height from the project's font file (Canvas.measureLine), as TinyTTF does.
 - #1017 merged: stage 4 (alarms-add, recipe10, trend8, two runs each, 70 of 72), `limits` of `trend`, the number pad's band in a low popup, skill gaps.
@@ -22,8 +22,9 @@
   `labels.live` of `trend`; contrast no longer measured against a row out of sight.
 - #1019 merged: `alarm_list` "order": "severity" (default stays newest first).
 - #1020 merged: stage 5 (47 of 48); `on_click` of an `alarm_list` on a row; usability advice for a list without the severity column.
-- Branch `ai-draw-stage6`: two new requests (plant10, manual8), 47 of 48. What was missing was testing: scenarios got `login`, comparisons
-  (`gt` ...) and `"simulation": true`, `--render` got `--user` / `--no-user`.
+- #1021 merged: stage 6 (plant10, manual8; 46 of 48); scenarios got `login`, comparisons and `"simulation": true`, `--render` got `--user` / `--no-user`.
+- Branch `ai-draw-stage7`: finished screens changed on request (starts in `tests/ai_trials/draw/start/`), 48 of 48. `--usability` names a
+  text drawn over another text.
 - User (2026-12-24): find, fix and merge in a cycle without asking.
 - Medium tests run in 2 min instead of 6.5 when split by `--source-file` into parts run side by side.
 - Live runs without a window work here: `SDL_VIDEODRIVER=dummy build-sdl/bin/hml_runtime ... --click x,y,ms --shot-at ms,file`.

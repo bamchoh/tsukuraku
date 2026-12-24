@@ -218,7 +218,7 @@ rendered: overview -> C:\...\overview.png
 4. **Fix the `usability` lines of the screens you made** (same file and place): make the button bigger, move it apart, add a
    text beside a lamp, change a colour, give the text room. The rules: `small` (a finger: 48 x 80 px with a text, 48 x 48 a symbol only,
    at 130 dpi - the line gives the number), `close` (8 px between widgets to press), `danger` (24 px around a Stop / Reset / Delete),
-   `colour` (a state told by colour alone), `contrast` (4.5 : 1), `text` (14 px; cut in a language).
+   `colour` (a state told by colour alone), `contrast` (4.5 : 1), `text` (14 px; cut in a language; drawn over another text, also one that `visible` shows later).
    - **Mark what is dangerous yourself**: a button that stops a machine, resets a counter or deletes gets `"usability": { "danger": true }`
      (a word in its text is only a guess). A confirm popup (`popup` action) or a long press (`on_long_press` only) is a guard.
    - Something you mean (a small icon on purpose): `"usability": { "skip": ["small"] }` on the widget, and say why in your report.

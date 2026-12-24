@@ -197,6 +197,26 @@ TEST_CASE("usability: colour alone - an alarm list without the severity column, 
     alarms().clear();
 }
 
+TEST_CASE("usability: a text drawn over another text - also one a bind shows later; not two that are never there together, nor one on a panel of its own")
+{
+    Runtime rt;
+    rt.tag("z", TagType::Float, 10, 0, 150);
+    const auto fs = look_at(R"j({ "name": "s", "scrollable": false, "children": [
+        { "type": "label", "x": 0, "y": 0, "text": "150.0 mm", "style": { "font": 40 } },
+        { "type": "label", "name": "end", "x": 0, "y": 24, "text": "Bottom end", "bind": { "visible": { "tag": "z", "ge": 150 } } },
+        { "type": "label", "name": "low", "x": 0, "y": 100, "text": "Low", "bind": { "visible": { "tag": "z", "lt": 20 } } },
+        { "type": "label", "name": "high", "x": 0, "y": 100, "text": "High", "bind": { "visible": { "tag": "z", "ge": 20 } } },
+        { "type": "label", "x": 0, "y": 150, "text": "Under the note" },
+        { "type": "panel", "x": 0, "y": 150, "w": 200, "h": 40, "bind": { "visible": { "tag": "z", "ge": 100 } }, "style": { "bg_color": "#333333", "bg_opa": 255 },
+          "children": [ { "type": "label", "text": "Note" } ] },
+        { "type": "panel", "x": 220, "y": 100, "w": 90, "h": 100, "flex": "column", "scrollable": false, "children": [ { "type": "label", "text": "First" },
+          { "type": "label", "text": "Later", "bind": { "visible": { "tag": "z", "ge": 100 } } } ] },
+        { "type": "label", "x": 220, "y": 0, "text": "Title", "style": { "font": 16 } },
+        { "type": "label", "x": 220, "y": 16, "text": "xxxx", "style": { "font": 40 } } ] })j");
+    CHECK(text_of(fs, "/children/1", "text") == "drawn over the text \"150.0 mm\" (/children/0) - move one of them");
+    for(const char* p : { "/children/0", "/children/2", "/children/3", "/children/4", "/children/5/children/0", "/children/6/children/1", "/children/7", "/children/8" }) CHECK_MESSAGE(text_of(fs, p, "text") == "", p);
+}
+
 TEST_CASE("usability: contrast - grey on grey, a half-transparent panel counted as it looks, a disabled widget left out")
 {
     Runtime rt;

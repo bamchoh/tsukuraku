@@ -287,6 +287,39 @@ int width(const lv_area_t& a) { return a.x2 - a.x1 + 1; }
 int height(const lv_area_t& a) { return a.y2 - a.y1 + 1; }
 bool overlaps(const lv_area_t& a, const lv_area_t& b) { return a.x1 <= b.x2 && b.x1 <= a.x2 && a.y1 <= b.y2 && b.y1 <= a.y2; }
 
+// The part two areas share; false: none
+bool common(lv_area_t* out, const lv_area_t* a, const lv_area_t* b)
+{
+    *out = { std::max(a->x1, b->x1), std::max(a->y1, b->y1), std::min(a->x2, b->x2), std::min(a->y2, b->y2) };
+    return out->x1 <= out->x2 && out->y1 <= out->y2;
+}
+// Where the letters of a label are drawn, a box for each line (not its box: a line of a large font has room above and
+// below, and a title stands in it).
+std::vector<lv_area_t> ink_of(lv_obj_t* label)
+{
+    std::vector<lv_area_t> out;
+    const char* txt = lv_label_get_text(label);
+    const lv_font_t* font = lv_obj_get_style_text_font(label, LV_PART_MAIN);
+    lv_area_t box;
+    lv_obj_get_content_coords(label, &box);
+    int32_t line_y = INT32_MIN;
+    uint32_t at = 0, i = 0;
+    while(txt[at] && i < 2000) {
+        const uint32_t c = lv_text_encoded_next(txt, &at);
+        const uint32_t id = i++;
+        lv_font_glyph_dsc_t g{};
+        if(c <= ' ' || !lv_font_get_glyph_dsc(font, &g, c, 0) || g.box_w == 0 || g.box_h == 0) continue;
+        lv_point_t p;
+        lv_label_get_letter_pos(label, id, &p);
+        const int32_t x = box.x1 + p.x + g.ofs_x, y = box.y1 + p.y + (font->line_height - font->base_line) - g.box_h - g.ofs_y;
+        lv_area_t a{ x, y, x + g.box_w - 1, y + g.box_h - 1 };
+        if(!common(&a, &a, &box)) continue;       // (cut there: not drawn)
+        if(out.empty() || p.y != line_y) { out.push_back(a); line_y = p.y; }
+        else { lv_area_t& l = out.back(); l = { std::min(l.x1, a.x1), std::min(l.y1, a.y1), std::max(l.x2, a.x2), std::max(l.y2, a.y2) }; }
+    }
+    return out;
+}
+
 std::string name_of(const Rec& r)
 {
     const std::string n = jstr(r.b->w, "name", "");
@@ -559,6 +592,58 @@ void UsabilityPass::look(const std::string& screen, const std::string& file, con
             f.text = "how severe an alarm is shows only in the colour of its row - add \"severity\" to \"columns\"";
             add(std::move(f), key(r, "colour"));
         }
+
+    // ---- a text drawn over another text, now or when a bind shows it ("Bottom end" over the position it speaks of)
+    {
+        struct Ink { size_t at; Rec r; lv_obj_t* o; std::vector<Cond> conds; bool now; std::vector<lv_area_t> lines; };
+        std::vector<Ink> inks;
+        for(size_t at = 0; at < order.size(); at++) {
+            lv_obj_t* o = order[at];
+            if(!lv_obj_check_type(o, &lv_label_class) || hidden_in_json(o, "hidden") || opa_of(o) == 0) continue;
+            lv_obj_t* wobj = nullptr;
+            const BuiltWidget* wb = owner_of(o, &wobj);
+            if(!wb || (wobj != o && (lv_obj_get_parent(o) != wobj || lower(jstr(wb->w, "type", "panel")) != "button"))) continue;
+            Ink k{ at, Rec{ wobj, wb, lower(jstr(wb->w, "type", "panel")), {} }, o, visible_conds(*scr, o), shown(o), {} };
+            if(!k.now && k.conds.empty()) continue;                       // (hidden by something else: when it shows is not known)
+            // (hidden in a flex or a grid: it has no place before it is shown)
+            bool placed = true;
+            for(lv_obj_t* p = o; p && lv_obj_get_parent(p); p = lv_obj_get_parent(p))
+                if(lv_obj_is_hidden(p) && lv_obj_get_style_layout(lv_obj_get_parent(p), LV_PART_MAIN) != LV_LAYOUT_NONE) placed = false;
+            if(!placed) continue;
+            lv_obj_get_coords(wobj, &k.r.box);
+            k.lines = ink_of(o);
+            if(!k.lines.empty()) inks.push_back(std::move(k));
+        }
+        for(size_t j = 1; j < inks.size(); j++)
+            for(size_t i = 0; i < j; i++) {
+                const Ink& a = inks[i];
+                const Ink& b = inks[j];
+                if(a.r.b->from_template && b.r.b->from_template) continue;
+                // both are there now, or one always is and a bind shows the other (two binds: whether they ever meet is not known)
+                if(!(a.now && b.now) && !(a.now && a.conds.empty()) && !(b.now && b.conds.empty())) continue;
+                if(never_together(a.conds, b.conds)) continue;
+                lv_area_t both{};
+                bool over = false;
+                for(const lv_area_t& x : a.lines) for(const lv_area_t& y : b.lines)
+                    if(!over && common(&both, &x, &y) && width(both) > 1 && height(both) > 1) over = true;
+                if(!over) continue;
+                // what is drawn between them and covers the place (the panel the upper text stands on): the lower is not seen
+                bool covered = false;
+                for(size_t at = a.at + 1; at <= b.at && !covered; at++) {
+                    lv_obj_t* o = order[at];
+                    lv_area_t c;
+                    lv_obj_get_coords(o, &c);
+                    covered = !contains_obj(o, a.o) && lv_obj_get_style_bg_opa(o, LV_PART_MAIN) > LV_OPA_50 && overlaps(c, both);
+                }
+                if(covered) continue;
+                const Ink& own = b.r.b->from_template || (b.conds.empty() && !a.conds.empty() && !a.r.b->from_template) ? a : b;   // (said at the one that comes and goes)
+                const Ink& other = &own == &a ? b : a;
+                if(!rule_on(own.r, "text") || !rule_on(other.r, "text")) continue;
+                UsabilityFinding f = finding(own.r, "text");
+                f.text = "drawn over the text \"" + std::string(lv_label_get_text(other.o)) + "\" (" + other.r.b->path + ") - move one of them";
+                add(std::move(f), key(own.r, "text") + "|over|" + other.r.b->path);
+            }
+    }
 
     // ---- texts: the labels of the JSON and the text of a button (contrast, font, fit)
     for(lv_obj_t* o : order) {
