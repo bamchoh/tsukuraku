@@ -186,18 +186,22 @@ void mark_device_drivers(const json* drivers_cfg)
     }
 }
 
-static bool simulation_on(const json& root)
+bool simulation_on(const json* sim)
 {
-    const json* sim = jget(root, "simulation");
     const json* items = sim && sim->is_object() ? jget(*sim, "items") : nullptr;
     return items && jbool(*sim, "enabled", true) && items->is_array() && !items->empty();   // (an empty list moves nothing: not "on")
+}
+
+json simulation_driver(const json& section)
+{
+    return json::array({ json{ { "type", "sim" }, { "name", "simulation" }, { "items", section["items"] } } });
 }
 
 // sys.sim.active: 1 when values of the project are simulated (the "simulation" section, or a "sim"
 // driver that is on): screens can say so ("SIMULATION").
 static void update_sim_tag(const json& root)
 {
-    bool on = simulation_on(root);
+    bool on = simulation_on(jget(root, "simulation"));
     if(const json* d = jget(root, "drivers"); d && d->is_array())
         for(const json& cfg : *d) on = on || (iequals(jstr(cfg, "type", ""), "sim") && jbool(cfg, "enabled", true));
     Tag* t = tags().find("sys.sim.active");
@@ -253,8 +257,8 @@ static int load_drivers_and_transfers(const json& root)
     // as soon as its driver started is checked against the PLC - which is not running yet: refused, write_tag.cpp)
     mark_device_drivers(jget(root, "drivers"));
     int n = drivers().load(jget(root, "drivers"));
-    if(simulation_on(root)) {
-        json one = json::array({ json{ { "type", "sim" }, { "name", "simulation" }, { "items", (*jget(root, "simulation"))["items"] } } });
+    if(simulation_on(jget(root, "simulation"))) {
+        const json one = simulation_driver(*jget(root, "simulation"));
         n += drivers().load(&one);
     }
     transfers().load(jget(root, "transfers"), jget(root, "drivers"), drivers());

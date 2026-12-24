@@ -110,6 +110,10 @@ private:
 
 Project& project();
 
+// The "simulation" section: does it move anything (on, with items)? ... and as the list of drivers it runs as
+bool simulation_on(const json* section);
+json simulation_driver(const json& section);
+
 // The timer that keeps sys.log.error current. Project::load starts it when LVGL runs already; main() after lv_init().
 void start_log_watch();
 

@@ -345,6 +345,16 @@ void Users::set_current(const std::string& name, int level)
     ui().refresh_access();
 }
 
+bool Users::preview_as(const std::string& name)
+{
+    if(name.empty()) { if(enabled_) set_current("", 0); return true; }
+    const auto it = std::find_if(list_.begin(), list_.end(), [&](const UserInfo& u) { return same_name(u.name, name); });
+    if(!enabled_ || it == list_.end()) return false;
+    set_current(it->name, it->level);
+    if(ui().current_screen().value_or("") == kLoginScreen) finish_login(true);
+    return true;
+}
+
 unsigned long long Users::hash_rounds_done() { return s_rounds.load(); }
 
 // A login takes the same work however it ends (review 5 SEC3): a name nobody has and a user who is locked answered

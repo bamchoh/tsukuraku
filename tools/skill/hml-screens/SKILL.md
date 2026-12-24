@@ -213,6 +213,8 @@ rendered: overview -> C:\...\overview.png
      then looks the same in every render, and two renders can be compared).
    - `--set temp=34.5 --set run=true`: render with tag values changed. Use it for screens whose look changes with values.
      An alarm appears when the values make the condition in `alarms` true (example: `temp` greater than `temp_hi`).
+   - `--user op` / `--no-user`: render what that user of the project sees, or nobody who is logged in (without it: the highest level). Look at both when
+     the project has `users` and the screen a `level`: buttons are dimmed, texts change.
 4. **Fix the `usability` lines of the screens you made** (same file and place): make the button bigger, move it apart, add a
    text beside a lamp, change a colour, give the text room. The rules: `small` (a finger: 48 x 80 px with a text, 48 x 48 a symbol only,
    at 130 dpi - the line gives the number), `close` (8 px between widgets to press), `danger` (24 px around a Stop / Reset / Delete),
@@ -265,12 +267,13 @@ Like `--check`, it opens no window, connects to no equipment and writes nothing 
 ```
 
 - `set`: what the PLC gives. `press`: the widget of that `"name"`, pressed at its middle as a finger (`"hold_ms"` to keep it down). It waits by itself while the screen is changing: no `wait` is needed after a `goto`.
-  `wait`: ms. `expect`: a `tag` and its `value`, a `screen`, a `popup` (`""`: none open), an `alarm` and `active`; `"within_ms"` waits for it.
+  `login`: a user of the project, no PIN needed (`""`: nobody) - test what is behind a `level` on the project itself, not on a copy without it.
+  `wait`: ms. `expect`: a `tag` and its `value`, or compared as a number (`"gt"`, `"ge"`, `"lt"`, `"le"`, `"ne"`; the line says the value - for what moves: a jog, a level), a `screen`, a `popup` (`""`: none open), an `alarm` and `active`; `"within_ms"` waits for it.
 - **Give each widget the scenario presses a `"name"` of its own** (two of one name, or none, is a `FAIL`).
 - One line a step: `ok   2 press "start_btn"`, `FAIL 3 expect line_running = true: it is false`. Exit code 0 if every step passes.
-- A press is refused as on the device, and the line says why: covered by a popup, a `level` the user lacks (nobody is logged in), disabled, not shown.
+- A press is refused as on the device, and the line says why: covered by a popup, a `level` the user lacks (nobody is logged in at the start: `login`), disabled, not shown.
 - The PLC is memory: what the HMI writes is there if the driver would send it (a `ro` row and `write_ranges` refuse as on the device).
-  `simulation` does not run. A `FAIL` on a write to the PLC is often a row that is `ro` or outside `write_ranges`: report it, do not change `drivers`.
+  `simulation` does not run, unless `"simulation": true` stands beside `"steps"`. A `FAIL` on a write to the PLC is often a row that is `ro` or outside `write_ranges`: report it, do not change `drivers`.
 - A `FAIL` is a result: fix the screen if the screen is wrong, but do not change the scenario to make it pass. When you cannot tell which is wrong, report it.
 
 ### When you want to see the screen after a press

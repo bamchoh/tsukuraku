@@ -14,15 +14,16 @@
   The list in the open designer was not looked at (Windows).
 - #1015 merged (stage 3 record + the advice): `--usability` says in one line which number tags without min / max
   would be cut and at which value. One line, not findings: per widget it was 128 finds on one demo (note in usability.cpp).
-- Next: new requests for the drawing trials (a kind of screen not tried yet); for the user to decide: pictures for #813. The `bakery` demo has 26 more contrast lines (not
+- Next: another round of new requests for the drawing trials (tried: oven, recipe, trend, alarms, shift report, plant drawing, manual operation); for the user to decide: pictures for #813. The `bakery` demo has 26 more contrast lines (not
   fixed). Medium tests not run locally (no driver touched).
 - #1016 merged: the canvas takes the line height from the project's font file (Canvas.measureLine), as TinyTTF does.
 - #1017 merged: stage 4 (alarms-add, recipe10, trend8, two runs each, 70 of 72), `limits` of `trend`, the number pad's band in a low popup, skill gaps.
 - #1018 merged: a scenario `press` waits for the change of the screen; goto back in the same pass (LVGL ignored it: wrong screen drawn);
   `labels.live` of `trend`; contrast no longer measured against a row out of sight.
 - #1019 merged: `alarm_list` "order": "severity" (default stays newest first).
-- Branch `ai-draw-stage5`: alarms-add and trend8 drawn again, 47 of 48, the findings of stage 4 are gone. New and fixed there: `on_click` of an
-  `alarm_list` did nothing on a row; usability advice for a list without the severity column (lcd35 and showcase35 get it, left as they are).
+- #1020 merged: stage 5 (47 of 48); `on_click` of an `alarm_list` on a row; usability advice for a list without the severity column.
+- Branch `ai-draw-stage6`: two new requests (plant10, manual8), 47 of 48. What was missing was testing: scenarios got `login`, comparisons
+  (`gt` ...) and `"simulation": true`, `--render` got `--user` / `--no-user`.
 - User (2026-12-24): find, fix and merge in a cycle without asking.
 - Medium tests run in 2 min instead of 6.5 when split by `--source-file` into parts run side by side.
 - Live runs without a window work here: `SDL_VIDEODRIVER=dummy build-sdl/bin/hml_runtime ... --click x,y,ms --shot-at ms,file`.
