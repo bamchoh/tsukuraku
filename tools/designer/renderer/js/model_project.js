@@ -166,6 +166,15 @@ Object.assign(M, {
     const more = defs.filter(fold);
     return { main: defs.filter(f => !fold(f)), more, set: more.filter(f => d && d[f.k] !== undefined && d[f.k] !== '').map(f => f.k) };
   },
+  // The folded setting of a driver that a problem is about (its key is in the text, after the name of the driver), '' when
+  // there is none: the list of problems opens the fold and goes to it.
+  foldedField(pr) {
+    const d = pr && pr.view === 'drivers' && pr.row === undefined ? ((this.st.project && this.st.project.drivers) || [])[pr.index] : null;
+    if (!d) return '';
+    const own = (d.name || d.type) + ':', text = String(pr.text || ''), said = (text.startsWith(own) ? text.slice(own.length) : text).split(/[^A-Za-z0-9_]+/);
+    const f = this.driverFields(d.type, d).more.find(x => said.includes(x.k));
+    return f ? f.k : '';
+  },
   // A copy of local settings (project.local.json) with one driver setting set, or removed when
   // value is empty; objects that become empty are dropped.
   withLocalDriverSetting(local, driverKey, name, value) {

@@ -148,6 +148,7 @@ const Panels = {
   },
 
   thumbs: (() => { try { return localStorage.getItem('hml.thumbs') !== '0'; } catch (_) { return true; } })(),
+  drvMoreFor: -1,                              // the driver whose folded settings a problem opened (not kept)
   drvMore: (() => { try { return localStorage.getItem('hml.drvMore') === '1'; } catch (_) { return false; } })(),
   renderScreens() {
     const el = document.getElementById('tab-screens'); el.innerHTML = '';
@@ -343,8 +344,8 @@ const Panels = {
       }
       if (grp.more.length) {
         // (open or shut as it was left, on every driver's page; the folded ones that hold a value named on it)
-        const more = U.el('details', { class: 'log-more drv-more', open: this.drvMore, dataset: { fk: fk + '.more' },
-          ontoggle: e => { Panels.drvMore = e.target.open; try { localStorage.setItem('hml.drvMore', Panels.drvMore ? '1' : '0'); } catch (_) {} } },
+        const more = U.el('details', { class: 'log-more drv-more', open: this.drvMore || this.drvMoreFor === this.driverSel, dataset: { fk: fk + '.more' },
+          ontoggle: e => { if (e.target.open && Panels.drvMoreFor === Panels.driverSel) return; Panels.drvMoreFor = -1; Panels.drvMore = e.target.open; try { localStorage.setItem('hml.drvMore', Panels.drvMore ? '1' : '0'); } catch (_) {} } },
           U.el('summary', null, grp.set.length ? I18N.f('More settings ({0})', grp.more.filter(f => grp.set.includes(f.k)).map(f => I18N.label(f.label || f.k)).join(I18N.lang === 'ja' ? '、' : ', ')) : I18N.t('More settings')),
           U.el('div', { class: 'drv-fields' }, ...Props.fields(d, grp.more, fk)));
         body.append(more);

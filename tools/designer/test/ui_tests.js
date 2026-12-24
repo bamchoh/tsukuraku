@@ -925,6 +925,29 @@
     } finally { App.toast = toast; M.removeScreen(idx); M.selectScreen(cur); App.doRefresh(); await frame(); }
   });
 
+  await test('a problem of a folded setting of a driver opens the fold and goes to the field; the fold stays shut elsewhere (#1002)', async () => {
+    const keep = { snap: M.snapshot(), undo: M.st.undo.slice(), redo: M.st.redo.slice(), dirty: M.st.dirty, view: Panels.view, drv: Panels.driverSel, more: Panels.drvMore };
+    try {
+      Panels.drvMore = false;
+      M.st.project.drivers = [{ type: 'slmp', name: 'a', host: '127.0.0.1', local_port: 5000, map: [] }, { type: 'slmp', name: 'b', host: '127.0.0.1', map: [] }];
+      App.doRefresh();
+      const pr = App.advice.find(p => /"local_port" is for/.test(p.text));
+      ok(pr, 'the advice about local_port');
+      App.gotoProblem(pr);
+      await frame(); await frame();
+      const fold = () => document.querySelector('#view-drivers details.drv-more');
+      ok(fold() && fold().open, 'the fold is open');
+      const f = document.querySelector('[data-fk="drv.0.local_port"]');
+      ok(f && f.getBoundingClientRect().height > 0, 'the field is seen');
+      eq(document.activeElement, f, 'it has the cursor');
+      eq(Panels.drvMore, false, 'what is kept for the other pages is not changed');
+      Panels.driverSel = 1; App.doRefresh(); await frame();
+      ok(fold() && !fold().open, 'shut on the page of the other driver');
+    } finally {
+      M.restore(keep.snap); M.st.undo = keep.undo; M.st.redo = keep.redo; M.st.dirty = keep.dirty;
+      Panels.driverSel = keep.drv; Panels.drvMore = keep.more; Panels.drvMoreFor = -1; Panels.showView(keep.view); App.doRefresh();
+    }
+  });
   await test('the problem list goes to a row of a long table: a tag, a row of a driver map - in view, its field with the cursor', async () => {
     const keep = { snap: M.snapshot(), undo: M.st.undo.slice(), redo: M.st.redo.slice(), dirty: M.st.dirty, view: Panels.view, drv: Panels.driverSel };
     try {

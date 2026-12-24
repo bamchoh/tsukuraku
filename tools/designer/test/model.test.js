@@ -5582,3 +5582,25 @@ test('i18n_check: a text with two different Japanese forms is named (the later o
   deq(doubles("'A': 'あ', 'B': 'い',\n'A': 'あ',\n'B': 'う'"), [['B', 'い', 'う']]);
   deq(doubles(fs.readFileSync(path.join(JS_DIR, 'i18n_ja.js'), 'utf8')), []);
 });
+
+test('M.flexPlace: in a reversed row or column the number is the place on the screen, not in the file (#1002)', () => {
+  const { M } = load();
+  M.newProject('T');
+  for (const flex of ['row_reverse', 'column_reverse']) {
+    M.screen().children = [{ type: 'panel', flex, children: [{ type: 'label' }, { type: 'keyboard' }, { type: 'led' }, { type: 'button' }] }];
+    deq(M.flexPlace([0, 0]), { n: 3, of: 3 }, flex);
+    deq(M.flexPlace([0, 3]), { n: 1, of: 3 }, flex);
+  }
+});
+
+test('M.foldedField: the folded setting of a driver that a problem is about, for the page to open (#1002)', () => {
+  const { M } = load();
+  M.newProject('T');
+  M.st.project.drivers = [{ type: 'slmp', name: 'timeout_ms', host: '10.0.0.1', local_port: 5000, map: [] }];
+  const pr = M.problems().concat(M.advice()).find(p => /"local_port" is for/.test(p.text));
+  assert.equal(M.foldedField(pr), 'local_port');
+  assert.equal(M.foldedField({ view: 'drivers', index: 0, text: 'timeout_ms: no host is set' }), '', 'the name of the driver is no setting');
+  assert.equal(M.foldedField({ view: 'drivers', index: 0, row: 2, text: 'a: map row 3: network' }), '', 'a row of its map');
+  assert.equal(M.foldedField({ view: 'tags', index: 0, text: 'network' }), '');
+  assert.equal(M.foldedField({ view: 'drivers', index: 9, text: 'network' }), '');
+});
