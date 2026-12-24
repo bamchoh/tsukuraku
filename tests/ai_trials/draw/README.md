@@ -241,3 +241,27 @@ row out of sight. Point 6: `alarm_list` has `"order": "severity"`
 (the newest first stays the default).
 
 Two runs each and one model: this shows what repeats, not how often.
+
+## Results, 2026-12-24 (stage 5: alarms-add and trend8 again, after the fixes)
+
+The same requests and requirements as in stage 4, new agents; what changed is the runtime and the skill (#1017, #1018, #1019).
+
+| | alarms-add c | alarms-add d | trend8 c | trend8 d |
+| --- | --- | --- | --- | --- |
+| Requirements met | 12 / 12 | 11 / 12 | 12 / 12 | 12 / 12 |
+| `--check` problems at the end | 0 | 0 | 0 | 0 |
+| Usability advice left | 0 | 0 | 0 | 0 |
+| Runtime calls / minutes | 19 / 2.7 | 26 / 2.7 | 17 / 2.3 | 9 / 2.1 |
+| Picture (`results/`) | `alarms_add_c.png` | `alarms_add_d.png` | `trend8_c.png` | `trend8_d.png` |
+
+- Gone in all runs: lines laid over the graph by hand (both used `limits`), "today" over the last 24 hours, waits after a change of the screen
+  (none in either scenario), the pressure alarm out of sight (`order` on the main screen, room for every alarm on the other). Both trend runs
+  explain `-` / `+` on the screen.
+- alarms-add d misses 5, as run b did: critical and warning differ by colour alone, the `severity` column was left out.
+- The line of the graph was seen on the desktop runtime (trend8 c, d); the agents could not see it.
+
+### What repeated, and was fixed
+
+1. **`on_click` of an `alarm_list` did nothing on a row** (c, d, and a in stage 4): the inside of the list took the tap. All three laid a panel
+   without a fill over the list. The list runs it now.
+2. **Severity by colour alone** (b, d): `--usability` says it now.

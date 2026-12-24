@@ -336,3 +336,26 @@ TEST_CASE("goto: a script that goes back as the screen opens - the screen drawn 
     REQUIRE(ui().current_screen().value_or("") == "main");
     CHECK(lv_screen_active() == main_obj);
 }
+
+TEST_CASE("alarm list: a tap on a row runs the list's on_click - but not the tap that acknowledges")
+{
+    const std::string project = R"json({ "start_screen": "main", "tags": [ { "name": "temp", "type": "int" } ],
+      "alarms": { "items": [ { "name": "hot", "tag": "temp", "condition": "ge", "value": 90, "message": "Hot" } ] }, "screens": [
+        { "name": "main", "children": [ { "type": "alarm_list", "name": "list", "x": 10, "y": 10, "w": 300, "h": 56, "row_height": 48, LIST "on_click": { "action": "goto", "screen": "sub" } } ] },
+        { "name": "sub", "children": [ { "type": "button", "name": "back", "text": "Back", "x": 10, "y": 100, "w": 70, "h": 40, "on_click": { "action": "goto", "screen": "main" } } ] } ] })json";
+    auto with = [&](const std::string& list) { std::string p = project; return p.replace(p.find("LIST"), 4, list); };
+    const std::string alarm = R"json({ "set": { "temp": 95 } }, { "expect": { "alarm": "hot", "active": true }, "within_ms": 1000 }, { "wait": 400 },)json";
+    {   // a list that only shows: the row opens the screen, and nothing is acknowledged
+        Scenario s(with(R"json("ack_on_tap": false,)json").c_str());
+        const ScenarioResult r = s.run("{ \"steps\": [" + alarm + R"json(
+            { "press": "list" }, { "expect": { "screen": "sub" } }, { "expect": { "tag": "sys.alarm.unacked", "value": 1 } } ] })json");
+        CHECK_MESSAGE(r.failed == 0, all(r));
+    }
+    {   // the tap that acknowledges stays there; the next one, with nothing to acknowledge, opens the screen
+        Scenario s(with("").c_str());
+        const ScenarioResult r = s.run("{ \"steps\": [" + alarm + R"json(
+            { "press": "list" }, { "expect": { "tag": "sys.alarm.unacked", "value": 0 } }, { "expect": { "screen": "main" } }, { "wait": 400 },
+            { "press": "list" }, { "expect": { "screen": "sub" } } ] })json");
+        CHECK_MESSAGE(r.failed == 0, all(r));
+    }
+}

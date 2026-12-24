@@ -1,7 +1,9 @@
 // The usability check (#368; src/usability.cpp): each rule on a small screen - found where it should be, not found
 // where the design says it is fine (a stacked Start / Stop, a confirm popup, a long press, a label beside a lamp ...).
 #include <doctest.h>
+#include "alarm.hpp"
 #include "lvgl_fixture.hpp"
+#include "temp_dir.hpp"
 #include "tag.hpp"
 #include "ui.hpp"
 #include "usability.hpp"
@@ -172,6 +174,27 @@ TEST_CASE("usability: colour alone - a lamp on a tag, nothing else on it; not wh
     CHECK(text_of(fs, "/children/0", "colour") == "only its colour follows \"pump\" - add a text or a symbol that changes with it");
     CHECK(text_of(fs, "/children/1", "colour") == "");
     CHECK(text_of(fs, "/children/3", "colour") == "");
+}
+
+TEST_CASE("usability: colour alone - an alarm list without the severity column, when the alarms have more than one severity")
+{
+    Runtime rt;
+    hmltest::TempDir t{ "hml_usability_alarms" };
+    rt.tag("a", TagType::Bool, 0);
+    const char* const lists = R"j({ "name": "s", "scrollable": false, "children": [
+        { "type": "alarm_list", "x": 0, "y": 0, "w": 300, "h": 60 }, { "type": "alarm_list", "x": 0, "y": 70, "w": 300, "h": 60, "columns": ["severity", "message"] },
+        { "type": "alarm_list", "x": 0, "y": 140, "w": 300, "h": 60, "severity": "critical" } ] })j";
+    json two = json::parse(R"j({ "items": [ { "name": "x", "tag": "a", "severity": "critical" }, { "name": "y", "tag": "a", "severity": "warning" } ] })j");
+    REQUIRE(alarms().load(&two, t.path().generic_string()) == 2);
+    const auto fs = look_at(lists);
+    CHECK(text_of(fs, "/children/0", "colour") == "how severe an alarm is shows only in the colour of its row - add \"severity\" to \"columns\"");
+    CHECK(text_of(fs, "/children/1", "colour") == "");
+    CHECK(text_of(fs, "/children/2", "colour") == "");            // (one severity only)
+    ui().unload_all();
+    json one = json::parse(R"j({ "items": [ { "name": "x", "tag": "a", "severity": "warning" } ] })j");
+    REQUIRE(alarms().load(&one, t.path().generic_string()) == 1);
+    CHECK(text_of(look_at(lists), "/children/0", "colour") == "");
+    alarms().clear();
 }
 
 TEST_CASE("usability: contrast - grey on grey, a half-transparent panel counted as it looks, a disabled widget left out")
