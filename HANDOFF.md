@@ -1,45 +1,40 @@
 # Handoff (2026-12-24)
 
-## Now: AI drawing trials (#1013 and #1014 merged)
+## Now: a stop between sessions; the next one may be on another computer
 
-- Goal (user, 2026-12-23: "left to you"): measure how well a fresh AI draws with the skill, fix what repeats, measure again.
-  Spec / plan: `docs/superpowers/{specs,plans}/2026-12-23-ai-draw-trials*.md`. No new widgets or drivers.
-- Stages 1 and 2 done: 2 requests x 2 runs before and after the fixes; results in `tests/ai_trials/draw/README.md`. Requirements
-  47 of 48 both times; the dryer screens took about half the time and fewer calls after the fixes.
-- Fixed (bde5e0b0): contrast by the value of a tag, a pressed `alarm_banner` is measured, scenario `press` finds a new alarm.
-- PR #1013 merged (2026-12-24): the trials, the fixes, and no macOS job in the CI (user: no plan to run on macOS). Push over SSH
-  (git here has no https login; `gh` is logged in).
-- PR #1014 merged (2026-12-24): sizes 64-128 px with a font file - the skill, the designer's list (M.fontSizes), "Resize the
-  project", the runtime's message. Stage 3 (oven35 x 2 with that skill): both wrote 104 / 112 px directly, sharp, 12 of 12.
-  The list in the open designer was not looked at (Windows).
-- #1015 merged (stage 3 record + the advice): `--usability` says in one line which number tags without min / max
-  would be cut and at which value. One line, not findings: per widget it was 128 finds on one demo (note in usability.cpp).
-- Next: the drawing trials are at 46-48 of 48; a new kind of measure is needed before another round; for the user to decide: pictures for #813. The `bakery` demo has 26 more contrast lines (not
-  fixed). Medium tests not run locally (no driver touched).
-- #1016 merged: the canvas takes the line height from the project's font file (Canvas.measureLine), as TinyTTF does.
-- #1017 merged: stage 4 (alarms-add, recipe10, trend8, two runs each, 70 of 72), `limits` of `trend`, the number pad's band in a low popup, skill gaps.
-- #1018 merged: a scenario `press` waits for the change of the screen; goto back in the same pass (LVGL ignored it: wrong screen drawn);
-  `labels.live` of `trend`; contrast no longer measured against a row out of sight.
-- #1019 merged: `alarm_list` "order": "severity" (default stays newest first).
-- #1020 merged: stage 5 (47 of 48); `on_click` of an `alarm_list` on a row; usability advice for a list without the severity column.
-- #1021 merged: stage 6 (plant10, manual8; 46 of 48); scenarios got `login`, comparisons and `"simulation": true`, `--render` got `--user` / `--no-user`.
-- #1022 merged: stage 7, finished screens changed on request (48 of 48); `--usability` names a text drawn over another text.
-- #1023, #1024 merged: "Add tag" takes the type of the driver row, no text with two Japanese forms, Winsock for the port check
-  (#1007), a thin slider is taken 9.4 mm wide at its knob (#998). A slider moves by its knob only since 2026-12-02 (a side effect
-  of the hit test for disabled panels); kept on purpose.
-- #1025, #1026 merged: `comm_badge` too small or mostly hidden is no place (#969); clang links open62541 (#733).
-- Decided by the user (2026-12-24): a slider moves by its knob only; the CSV form stays the same everywhere (no decimal comma,
-  #733); no clang job in CI (#734).
-- Going through the open issues that describe defects: left are small points of #1002 and #969, and of #733 the way back to
-  0.8.0 and 32 bit.
-- User (2026-12-24): find, fix and merge in a cycle without asking.
-- Medium tests run in 2 min instead of 6.5 when split by `--source-file` into parts run side by side.
-- Live runs without a window work here: `SDL_VIDEODRIVER=dummy build-sdl/bin/hml_runtime ... --click x,y,ms --shot-at ms,file`.
-- The designer runs on Linux (first tried 2026-12-24; on hold, user; libwebkit2gtk-4.1-dev + libsdl2-dev installed): `cmake -S . -B build-sdl -G Ninja
-  -DHML_BACKEND=sdl -DHML_DESIGNER=ON`. `ui_tests.js` injected into the page (--renderer <copy>): 173 of 185 pass; 11 need ui_test.py
-  (WebView2 only), 1 fails on Linux only: "points of a line" (no handles after the click; also before this branch). Not looked at:
-  Save, Deploy, Run by hand. A locked screen paints nothing (no pictures, no requestAnimationFrame).
-- Local builds: `build-fbdev` (`--check`, `--render`, `--test`), `build-sdl` (window, designer).
+Everything is merged (up to #1028, main's CI green); no branch, stash or PR is open.
+
+**Next - the user has not answered yet, ask first**: proposed order 1. a sign on the screen while the sound is off (the rest of
+#719; the `--check` advice is in since #754), 2. alarm notices to Teams / Slack ... by webhook (#796; the URL is a secret: decide
+how it is kept). Also open: the screen in a browser (#795; needs a security design).
+
+### Decided by the user (2026-12-24)
+
+- Find, fix and merge in a cycle without asking (merge when every CI check passed on that commit).
+- A slider moves by its knob only (a side effect of the hit test for disabled panels since 2026-12-02, kept on purpose).
+- The CSV form stays the same everywhere: no decimal comma (#733). No clang job in CI (#734). No macOS for now (out of CI).
+- The designer on Linux is on hold.
+
+### Done (2026-12-23 / 24)
+
+- AI drawing trials, stages 1 to 7 (#1013 - #1022): requests, requirements, scores and pictures in `tests/ai_trials/draw/README.md`;
+  spec / plan `docs/superpowers/{specs,plans}/2026-12-23-ai-draw-trials*.md`. At 46-48 of 48: stopped, another round needs a new
+  kind of measure. What came of it: font sizes to 128 px, scenario `login` / comparisons / `simulation`, `--render --user`,
+  `alarm_list` order and row click, `--usability` for values that would be cut and for a text drawn over another text.
+- Defects from the open issues (#1023 - #1028): #998 and #1007 closed; clang links; parts of #969, #1002 and #733 (what is left is
+  in the last comment of each: rare cases, or 32 bit / 0.8.0, hard to try here).
+- Left from the trials: the `bakery` demo has 26 contrast lines (not fixed). For the user: pictures for #813.
+
+### Working on Linux
+
+- Builds: `./build.sh` -> `build-fbdev` (`--check`, `--render`, `--test`), `./build.sh sdl` -> `build-sdl` (window).
+- Small tests: `ctest --test-dir build-fbdev -LE medium -j4` (~30 s). Medium ones: 2 min instead of 6.5 when `hml_tests` is split by
+  `--source-file='*test_x.cpp,...'` into parts run side by side.
+- Without a window: `SDL_VIDEODRIVER=dummy build-sdl/bin/hml_runtime ... --click x,y,ms --shot-at ms,file --exit-after ms`.
+- `ui_tests.js` runs in CI only (Windows job); on Linux it was injected by hand once: 173 of 185, 11 need WebView2, 1 fails ("points
+  of a line"). Designer build: `-DHML_BACKEND=sdl -DHML_DESIGNER=ON`, needs libwebkit2gtk-4.1-dev + libsdl2-dev.
+- On the computer used until now git had no https login: push with `git push git@github.com:bamchoh/tsukuraku.git <branch>`.
+- The two Japanese writing skills named in CLAUDE.md are git-ignored: copy them by hand (they were not on this Linux computer).
 
 ## Before: 2026-12-11 to 12-13
 
