@@ -64,6 +64,18 @@ TEST_CASE("os net: start, and a connect within a time limit to a port that liste
     os::socket_close(c);
 }
 
+TEST_CASE("os net: a port another program listens on is not free, and is when it stopped")
+{
+    REQUIRE(os::net_start());
+    uint16_t port = 0;
+    {
+        Listener l;
+        port = ntohs(l.addr.sin_port);
+        CHECK_FALSE(os::tcp_port_free_v4(port));
+    }
+    CHECK(os::tcp_port_free_v4(port));
+}
+
 TEST_CASE("os net: a connect to a port where nothing listens fails at once")
 {
     REQUIRE(os::net_start());

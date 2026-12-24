@@ -22,7 +22,7 @@ Object.assign(I18N.TEXT_JA, {
 
   // ---- screens / tags
   'start screen': '開始画面', 'rename': '名前の変更', 'delete': '削除', 'remove': '削除', 'filter by name': '名前で絞り込み', '+ Add tag': '+ タグを追加',
-  'Screen name': '画面の名前', 'New screen name': '新しい画面の名前', 'A screen name is letters A-Z, digits, _ and - only (it is the file name)': '画面の名前に使えるのは、半角の英字・数字・_・- だけです（ファイル名になるため）', 'Another screen has this name': 'この名前の画面がもうあります', 'Type a name': '名前を入れてください', 'Use "{0}"': '「{0}」にする', 'name already used or invalid': 'その名前はすでに使われているか、使えない名前です',
+  'Screen name': '画面の名前', 'New screen name': '新しい画面の名前', 'A screen name is letters A-Z, digits, _ and - only (it is the file name)': '画面の名前に使えるのは、半角の英字・数字・_・- だけです（ファイル名になるため）', 'Another screen has this name': 'この名前の画面がもうあります', 'Type a name': '名前を入れてください', 'Name it "{0}"': '「{0}」にする', 'name already used or invalid': 'その名前はすでに使われているか、使えない名前です',
   'Discard unsaved changes?': '保存していない変更を破棄しますか？',
 
   // ---- property panel
@@ -159,7 +159,7 @@ Object.assign(I18N.TEXT_JA, {
     '機器に書き込み、かつ自分で動くものがあります。誰もボタンを押さなくても、値が機器に届くことがあります。',
   'Ready-made buttons': 'よく使うボタン', 'Go to a screen': '画面へ移動', 'Back': '戻る', 'System settings': 'システム設定', 'Login / logout': 'ログイン',
   'A button that does this already (change it in "Events / actions")': '動作を設定済みのボタンです（「イベントと動作」で変えられます）',
-  'what happens': '何をするか', 'remove this action': 'この動作を消す', 'earlier': '前へ（先に実行）',
+  'what happens': '何をするか', 'remove this action': 'この動作を消す', 'earlier (runs first)': '前へ（先に実行）',
   'method': '方法', 'SSH (ssh / scp)': 'SSH（ssh / scp）', 'Direct (to the runtime, no SSH)': '直接（ランタイムへ。SSH なし）',
   'Click a widget to select it': 'クリックすると、その部品を選びます',
   'Sends the project to the runtime itself over an encrypted connection: no SSH server is needed on the target. logs/ and the settings made on the target are kept; the runtime restarts.':
@@ -305,7 +305,7 @@ Object.assign(I18N.TEXT_JA, {
   'Screen editor, tags, drivers, scripts, logs, users': '画面の編集、タグ、ドライバー、スクリプト、ログ、ユーザー',
   'Add a widget to the selection, or take it out': '部品を選択に追加 / 選択から外す', 'Select everything in the same panel': '同じパネル内の部品をすべて選択',
   'Copy / cut / paste widgets (also onto another screen)': '部品のコピー / 切り取り / 貼り付け（別の画面へも可）', 'Duplicate': '複製',
-  'Move by 1 px (with Shift: 10 px); with a grid: to its next line (with Shift: 1 px)': '1 px 移動（Shift で 10 px）。グリッドがあるときは次の線まで（Shift で 1 px）', 'Move without snapping to other widgets, nor into a panel': 'ほかの部品に吸着させず、パネルにも出し入れせずに移動', 'Drag onto a panel / out of it': 'パネルの上へ / 外へドラッグ', 'Put the widget into the panel / take it out (it stays where it is seen)': '部品をパネルに入れる / 出す（見た目の位置はそのまま）',
+  'Move by 1 px (with Shift: 10 px); with a grid: to its next line (with Shift: 1 px)': '1 px 移動（Shift で 10 px）。グリッドがあるときは次の線まで（Shift で 1 px）', 'Move without snapping to other widgets, nor into a panel': 'ほかの部品に吸着させず、パネルにも出し入れせずに移動', 'Put the widget into the panel / take it out (it stays where it is seen)': '部品をパネルに入れる / 出す（見た目の位置はそのまま）',
   'Select the panel the widget is in (on the screen: none) / close a dialog': '部品が入っているパネルを選ぶ（画面の上の部品なら選択を外す）／ダイアログを閉じる', 'This list': 'この一覧',
 });
 
@@ -586,7 +586,6 @@ Object.assign(I18N.TEXT_JA, { 'Mail': 'メール', 'alarms are sent by e-mail': 
   'empty: 587 (starttls), 465 (tls), 25 (none)': '空なら 587（starttls）、465（tls）、25（none）', 'the address of the sender': '差出人のアドレス',
   'the recipients, separated by commas. Can be changed on the device: System > Mail': '宛先（コンマ区切り）。装置の System > Mail で変えられます',
   'the user name for the mail server (empty: no login). The password is not kept in the project: set it on the device, System > Mail': 'メールサーバーのユーザー名（空ならログインしない）。パスワードはプロジェクトには入れず、装置の System > Mail で設定します',
-  'check the certificate of the server (leave this on)': 'サーバーの証明書を検証する（オンのままにしてください）', 'a file with the certificate of the CA of the server (empty: the certificates the system trusts)': 'サーバーの CA 証明書のファイル（空なら、OS が信頼する証明書を使う）',
   'A new alarm is sent as a mail to the recipients. A mail that cannot be delivered waits and is tried again; the screen never waits for the mail server. The password belongs on the device (System > Mail), not into the project file. A button can send a mail: { "action": "call", "fn": "mail.send", "arg": "Subject\\nText with {tag}" }.':
     '新しいアラームを宛先にメールで送ります。届けられなかったメールは待ち行列に残り、送り直します。画面がメールサーバーを待つことはありません。パスワードはプロジェクトのファイルではなく、装置（System > Mail）で設定してください。ボタンからも送れます: { "action": "call", "fn": "mail.send", "arg": "件名\\n本文 {タグ名}" }。' });
 Object.assign(I18N.KEYS_JA, { template: 'テンプレート', template_args: 'テンプレートに渡す文字' });
@@ -606,12 +605,12 @@ Object.assign(I18N.TEXT_JA, { 'Library': 'ライブラリ', '+ Keep selection': 
     'ライブラリの内容です。人に渡すときは、これをファイルにコピーしてください。受け取ったライブラリの文字をここに貼って「取り込み」を押すと、部品が加わります（同じ名前の部品は置き換え）。データとして読むだけで、実行されるものは入りません。',
   '{0} part(s) added, {1} replaced': '部品を {0} 個追加、{1} 個置き換えました', '{0} part(s) added, {1} replaced. Not everything was taken:': '部品を {0} 個追加、{1} 個置き換えました。取り込まなかったものがあります:' });
 Object.assign(I18N.TEXT_JA, { 'Replace': '置換', 'Find and replace tag names and texts, on this screen or in the whole project': 'タグ名と文字を、この画面またはプロジェクト全体で置換する',
-  'Find and replace': '検索と置換', 'Tag names': 'タグ名', 'Texts': '文字', 'This screen': 'この画面', 'All screens': 'すべての画面', 'The whole project': 'プロジェクト全体',
+  'Find and replace': '検索と置換', 'Tag names': 'タグ名', 'Words shown': '文字', 'This screen': 'この画面', 'All screens': 'すべての画面', 'The whole project': 'プロジェクト全体',
   'Find': '検索する文字', 'Replace with': '置き換える文字', 'Only the whole name / text': '全体が一致するものだけ', 'Match case': '大文字と小文字を区別する',
   'Make the tags the new names need (copies of the old ones)': '新しい名前のタグがなければ作る（元のタグの型と上下限をコピー）', 'Rename in the tag list too': 'タグ一覧の名前も変える',
   'Type what to find. The places that will change are listed here first.': '検索する文字を入れると、変わる所の一覧がここに出ます。', '{0} place(s) will change': '{0} か所が変わります', '... and {0} more': '… ほか {0} か所',
   'Nothing to replace.': '置換する所がありません。', '{0} place(s) changed': '{0} か所を変えました', '{0} tag(s) made': 'タグを {0} 個作りました', '{0} left as they were': '{0} か所はそのままです',
-  'Replaced - but there are {0} new problem(s)': '置換しましたが、問題が {0} 件増えました', 'Undo the replacement': '置換を取り消す', 'Keep it': 'このままにする', 'Undone.': '取り消しました。',
+  'Replaced - but there are {0} new problem(s)': '置換しましたが、問題が {0} 件増えました', 'Undo the replacement': '置換を取り消す', 'Keep the replacement': 'このままにする', 'Undone.': '取り消しました。',
   'duplicate': '複製', 'A copy of the screen was made. "Replace" changes its tags.': '画面を複製しました。タグは「置換」で変えられます。',
   'Convert to another size…': '別の大きさに変換…', 'Scale every screen for a display of another size': 'すべての画面を、別の大きさの表示器に合わせて拡大縮小する',
   'Convert the project to another display size (now {0} \u00d7 {1})': 'プロジェクトを別の表示サイズに変換（今は {0} × {1}）', 'Convert': '変換',
@@ -645,7 +644,7 @@ Object.assign(I18N.TEXT_JA, { 'Schedules': 'スケジュール', 'actions that r
   'A schedule runs the actions a button can run, at a time of day on the days named (or once, at a date). On the device the time, the days and on / off can be changed under System > Schedule; what it does cannot.':
     'スケジュールは、ボタンと同じ動作を、指定した曜日の時刻に（または日付を指定して 1 回だけ）実行します。装置では System > Schedule で時刻、曜日、オン / オフを変えられますが、実行する内容は変えられません。' });
 Object.assign(I18N.KEYS_JA, { zones: '色を付ける区間', widths: '列の幅', cells: 'セル', from: '開始', to: '終了' });
-Object.assign(I18N.TEXT_JA, { 'Edit cells…': 'セルを編集…', '+ row': '+ 行', '+ column': '+ 列', '− column': '− 列', 'Table cells': '表のセル', 'Move up': '上へ', 'Remove': '削除', 'Remove this row': 'この行を削除',
+Object.assign(I18N.TEXT_JA, { 'Edit cells…': 'セルを編集…', '+ row': '+ 行', '+ column': '+ 列', '− column': '− 列', 'Table cells': '表のセル', 'Move up': '上へ', 'Remove this row': 'この行を削除',
   'This cell is kept as it is (edit it as JSON in the project file)': 'このセルはそのまま残します（プロジェクトのファイルで JSON として編集してください）',
   'A cell is a text, or a tag in braces: {count}  ·  with a format: {temp|%.1f C}  ·  with a text per value: {state|0=Stop,1=Run,*=?} (* = any other value). The titles and widths of the columns are set under "columns".':
     'セルには文字か、波かっこで囲んだタグを書きます: {count}  ·  書式つき: {temp|%.1f C}  ·  値ごとの文字: {state|0=停止,1=運転,*=?}（* はそれ以外の値）。列の見出しと幅は「表示する列」で設定します。',
@@ -982,6 +981,7 @@ Object.assign(I18N.TEXT_JA, {
   'trend: choose a data log group (group), or enter the tags and press "New log group for these tags": it records the tags the trend shows': 'トレンド: ロギンググループ（group）を選ぶか、タグを入れて「このタグのロギンググループを作る」を押してください。トレンドに出すタグを記録するものです',
   'bar_chart: choose a data log group (group), or enter the tag and press "New log group for these tags": it records the tag the chart shows': '棒グラフ: ロギンググループ（group）を選ぶか、タグを入れて「このタグのロギンググループを作る」を押してください。グラフに出すタグを記録するものです',
   'Add tag "{0}"': 'タグ「{0}」を追加',
+  'Tag "{0}" was added ({1}), connected by its row in the Drivers tab': 'タグ「{0}」を追加しました（{1}）。「ドライバー」タブの行で、機器に割り付け済みです',
   'Tag "{0}" was added ({1}). To connect it to a device, map it in the Drivers tab': 'タグ「{0}」を追加しました（{1}）。機器への割り付けは「ドライバー」タブで行います',
   'Tag "{0}" was added ({1}), connected by this row': 'タグ「{0}」を追加しました（{1}）。この行で機器に割り付け済みです',
   'Use "{0}"': '「{0}」に直す',

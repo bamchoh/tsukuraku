@@ -203,10 +203,15 @@ Object.assign(M, {
       else if (boolUse.includes(what) || (['switch', 'checkbox', 'led'].includes(t) && what === 'bind')) k.add('bool');
       kinds.set(name, k);
     });
+    // (a row of a driver's map that names the tag says its type best, as for the "+" beside that row: a coil became an int.
+    // mapped: that row connects it. #1002)
+    const said = new Map();
+    if (unknown.length) for (const d of p.drivers || []) for (const r of (d && Array.isArray(d.map) ? d.map : []))
+      if (r && typeof r === 'object' && r.tag && !said.has(r.tag)) said.set(r.tag, this.mapRowTagType(d.type, r, null));
     const offered = new Set();
     for (const u of unknown) {
-      const k = kinds.get(u.name), type = k.has('string') ? 'string' : k.has('bool') ? 'bool' : 'int';
-      const add = this.validTagName(u.name) && !offered.has(u.name) ? { name: u.name, type } : undefined;
+      const k = kinds.get(u.name), type = said.get(u.name) || (k.has('string') ? 'string' : k.has('bool') ? 'bool' : 'int');
+      const add = this.validTagName(u.name) && !offered.has(u.name) ? Object.assign({ name: u.name, type }, said.has(u.name) ? { mapped: true } : null) : undefined;
       if (add) offered.add(u.name);
       // (useTag: the place, for the dialog to offer the defined tag a misspelled name means - "Level_sp" for "level_sp"
       // - before "Add tag", which made a second tag that never changes. round 6, H4. The close tag is looked for there,

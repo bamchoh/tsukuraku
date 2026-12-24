@@ -607,7 +607,7 @@ const App = {
         err.replaceChildren(); err.hidden = !r;
         if (!r) return;
         err.append(I18N.t(r.error));
-        if (r.suggest) err.append(' ', U.el('button', { class: 'mini', onclick: () => { inp.value = r.suggest; show(null); inp.focus(); } }, I18N.f('Use "{0}"', r.suggest)));
+        if (r.suggest) err.append(' ', U.el('button', { class: 'mini', onclick: () => { inp.value = r.suggest; show(null); inp.focus(); } }, I18N.f('Name it "{0}"', r.suggest)));
       };
       const inp = U.el('input', { type: 'text', value: def || '', style: { width: '100%' }, oninput: () => show(null) });
       let done = false;

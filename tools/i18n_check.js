@@ -6,7 +6,7 @@
 //   node tools/i18n_check.js           list the texts without Japanese
 //   node tools/i18n_check.js --check   fail on one that is not in tools/i18n_allow.txt (the ones left in English
 //                                      on purpose, or not translated yet); also on a line there that is no longer
-//                                      needed, so the list does not rot
+//                                      needed, so the list does not rot; and on a text with two Japanese forms
 //   node tools/i18n_check.js --write   write tools/i18n_allow.txt from what is missing now
 //
 // A text is "translated" when I18N.t or I18N.label in Japanese gives something else (whole texts, patterns, keys).
@@ -60,6 +60,17 @@ function missing() {
   return out;
 }
 
+// The texts that have two different Japanese forms in the tables: the later one wins for both places, unseen (the button
+// that takes a screen name said what the one for a misspelled tag says, #1002). -> [[text, first, second]]
+function doubles(src) {
+  const seen = new Map(), out = [];
+  for (const m of src.matchAll(/(?:^|[,{])\s*'((?:[^'\\\n]|\\.)*)'\s*:\s*'((?:[^'\\\n]|\\.)*)'/gm)) {
+    if (seen.has(m[1]) && seen.get(m[1]) !== m[2]) out.push([m[1], seen.get(m[1]), m[2]]);
+    seen.set(m[1], m[2]);
+  }
+  return out;
+}
+
 function readAllow() {
   if (!fs.existsSync(ALLOW)) return new Set();
   return new Set(fs.readFileSync(ALLOW, 'utf8').split(/\r?\n/).filter(l => l && !l.startsWith('#')));
@@ -87,10 +98,13 @@ function main(argv) {
   for (const l of stale) console.log('no longer needed in tools/i18n_allow.txt: ' + l);
   if (fresh.length) console.log('\nAdd the Japanese to tools/designer/renderer/js/i18n_ja.js (TEXT_JA, or KEYS_JA for a key).');
   if (stale.length) console.log('\nTake those lines out of tools/i18n_allow.txt.');
-  if (fresh.length || stale.length) return 1;
+  const twice = doubles(fs.readFileSync(path.join(JS, 'i18n_ja.js'), 'utf8'));
+  for (const [s, a, b] of twice) console.log('two Japanese forms (the later wins): ' + s + '  ' + a + ' / ' + b);
+  if (twice.length) console.log('\nKeep one, or give the two places different English texts.');
+  if (fresh.length || stale.length || twice.length) return 1;
   console.log('i18n: every text has its Japanese (' + allow.size + ' known without, in tools/i18n_allow.txt).');
   return 0;
 }
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
-module.exports = { missing, line, unquote };
+module.exports = { missing, doubles, line, unquote };
