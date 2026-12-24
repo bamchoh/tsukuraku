@@ -330,7 +330,15 @@ if(HML_OPCUA)
   foreach(_l MBEDTLS_LIBRARY MBEDX509_LIBRARY MBEDCRYPTO_LIBRARY)
     set(${_l} hml_mbedtls CACHE STRING "" FORCE)
   endforeach()
-  FetchContent_MakeAvailable(open62541)
+  # open62541 turns link-time optimization on for itself. The library clang makes of it is LLVM bitcode, which the
+  # system's ld cannot read ("file format not recognized", #733); GCC and MSVC read their own.
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang" AND NOT DEFINED CMAKE_INTERPROCEDURAL_OPTIMIZATION)
+    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION OFF)
+    FetchContent_MakeAvailable(open62541)
+    unset(CMAKE_INTERPROCEDURAL_OPTIMIZATION)
+  else()
+    FetchContent_MakeAvailable(open62541)
+  endif()
   # open62541 links hml_mbedtls; its install and build-tree exports must hold it too (nothing is
   # installed from here, but CMake checks)
   install(TARGETS hml_mbedtls EXPORT open62541Targets ARCHIVE DESTINATION lib)
