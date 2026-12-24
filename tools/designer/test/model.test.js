@@ -2285,6 +2285,16 @@ test('U.enipAddress agrees with the runtime parser; M.problems names wrong tag n
   deq([S.driverDefaults.enip.type, S.driverDefaults.enip.port, S.driverDefaults.enip.path], ['enip', 44818, '1,0']);
 });
 
+test('M trend widgets: a renamed text id is followed in the names of the lines and of the limits', () => {
+  const { M } = load();
+  M.newProject('T', 800, 480);
+  M.st.project.texts = { hi: { en: 'High' } };
+  M.screen().children = [{ type: 'trend', group: 'g', tags: ['a', { tag: 'b', label: '@hi' }], limits: [{ value: 8, label: '@hi' }, { value: 2 }] }];
+  assert.equal(M.renameText('hi', 'upper'), true);
+  deq(M.screen().children[0].tags, ['a', { tag: 'b', label: '@upper' }]);
+  deq(M.screen().children[0].limits, [{ value: 8, label: '@upper' }, { value: 2 }]);
+});
+
 test('M trend widgets: group and tags are checked, tag renames follow', () => {
   const { M } = load();
   M.newProject('T', 800, 480);

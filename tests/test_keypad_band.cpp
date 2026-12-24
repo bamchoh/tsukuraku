@@ -223,6 +223,36 @@ TEST_CASE("band: where keys and band do not fit the screen, the keys give up hei
     ui().unload_all();
 }
 
+TEST_CASE("band: a keyboard a few px from the bottom of a low popup makes room for its band above")
+{
+    Display d(1024, 600);
+    Runtime rt;
+    rt.tag("sp", TagType::Float, 42, 0, 120);
+    Finger finger;
+    REQUIRE(ui().add_screen(J(R"json({ "name": "main", "children": [] })json"), ""));
+    REQUIRE(ui().add_screen(J(R"json({ "name": "pop", "popup": true, "x": 16, "y": 184, "w": 992, "h": 400, "align": "top_left",
+        "scrollable": false, "style": { "pad": 0, "border_width": 2 }, "children": [
+        { "type": "numeric_display", "bind": "sp", "input": true, "x": 208, "y": 64, "w": 208, "h": 56 },
+        { "type": "keyboard", "align": "bottom_right", "x": -16, "y": -16, "w": 480, "h": 320 } ] })json"), ""));
+    REQUIRE(ui().show_screen("main", "none"));
+    REQUIRE(ui().open_popup("pop"));
+    rt.advance(50);
+    lv_obj_t* box = lv_obj_get_child(lv_obj_get_child(lv_layer_top(), -1), 0);
+    lv_obj_t* kb = find_class(box, &lv_keyboard_class);
+    REQUIRE(kb);
+    lv_obj_t* field = lv_obj_get_child(box, 0);
+    finger.tap(field, rt);
+    REQUIRE(shown(kb));
+    lv_obj_update_layout(box);
+    const lv_area_t b = coords(keyboard_band(kb)), k = coords(kb), p = coords(box);
+    CHECK(b.y1 >= p.y1);                                        // the whole band in the popup (it was below the keys, cut)
+    CHECK(b.y2 <= p.y2);
+    CHECK(k.y2 <= p.y2);
+    CHECK_FALSE(overlap(b, k));
+    lv_obj_send_event(field, LV_EVENT_CANCEL, nullptr);
+    ui().unload_all();
+}
+
 TEST_CASE("band: a narrow keyboard on a large display opens next to the field with its band")
 {
     Display d(1280, 800);

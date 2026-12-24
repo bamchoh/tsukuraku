@@ -126,6 +126,8 @@ const SCHEMA = {
                      // lost at the next save - now a list: a line is a tag name until its colour or name is set)
                      { k: 'tags', t: 'list', wrap: 'tag', bare: true, max: 8, hint: 'the lines, at most 8 (empty: every tag of the group); a colour and a name are optional',
                        fields: [{ k: 'tag', t: 'tag' }, { k: 'color', t: 'color' }, { k: 'label', t: 'text', hint: 'the name of the line (empty: the tag)' }], item: () => '' },
+                     { k: 'limits', t: 'list', max: 8, hint: 'dashed lines across the chart at a value: the upper and the lower limit (a name is optional: else the value)',
+                       fields: [{ k: 'value', t: 'number' }, { k: 'label', t: 'text' }, { k: 'color', t: 'color' }], item: () => ({ value: 0 }) },
                      { k: 'range_s', t: 'number', d: 3600, min: 60, max: 31622400, unit: 's', out: 'advice', ok: [60, null], loose: true },
                      { k: 'min', t: 'number', d: 0 }, { k: 'max', t: 'number' }, { k: 'buckets', t: 'number', d: 200 },
                      { k: 'refresh_ms', t: 'number', d: 2000, min: 250, max: 600000, unit: 'ms', hint: 'how often it reads the log again while it shows now' },
@@ -278,6 +280,7 @@ const SCHEMA = {
     bind: ['tag', 'format', 'scale', 'offset', 'invert', 'map', 'part', 'two_way'],
     'chart.series': ['tag', 'color', 'scale'],
     'trend.tags': ['tag', 'color', 'label'],
+    'trend.limits': ['value', 'label', 'color'],
     'xy_chart.series': ['x_tag', 'y_tag', 'color'],
     'table.columns': ['title', 'width', 'align'],
     'table.cell': ['tag', 'format', 'map', 'text'],          // (text: shown while the tag is not there)

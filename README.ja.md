@@ -3503,6 +3503,7 @@ hml_runtime --export-data-log process.csv projects/demo/project.json --group pro
 | `group`      | 変数ロギングのグループ                                                           |
 | `tags`       | 表示するタグ（省略時はグループの全タグ、8 本まで）。`{ "tag", "color", "label" }` で色と凡例の名前も指定（`label` は `texts` の `"@ID"` も可） |
 | `legend`     | `false` で凡例を出さない（既定 `true`）。ボタンの横に収まらない凡例は、次の行に回る |
+| `limits`     | グラフを横切る破線（上限と下限など、8 本まで）: `[{ "value": 80, "label": "上限", "color": "#ffc107" }]`。`label` を省略すると値を出す。縦軸が自動のときは線が入る範囲になる。`min` / `max` の外の線は描かない |
 | `range_s`    | 表示する期間（既定 3600 秒）。`−` / `+` で 2 倍 / 半分（1 分〜1 年）              |
 | `min` / `max`| 縦軸の範囲（省略時はデータに合わせる）                                           |
 | `buckets`    | 横の点数（既定 200）。各点はその区間の最小値と最大値の 2 本の線になる              |

@@ -143,6 +143,7 @@ Object.assign(M, {
         const loc = { screen: si, path };
         str(w, 'text', loc); str(w, 'placeholder', loc);
         if (Array.isArray(w.options)) w.options.forEach((o, i) => { if (typeof o === 'string') cb(o, v => { w.options[i] = v; }, loc); });
+        if (w.type === 'trend') for (const l of [w.tags, w.limits]) if (Array.isArray(l)) l.forEach(x => { if (x && typeof x === 'object') str(x, 'label', loc); });
         if (w.labels && typeof w.labels === 'object') for (const k of Object.keys(w.labels)) str(w.labels, k, loc);
         (w.children || []).forEach((c, i) => visit(c, path.concat(i)));
       };

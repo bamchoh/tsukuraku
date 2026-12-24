@@ -281,7 +281,19 @@ Object.assign(Canvas, {
       for (let x = 0; x <= W; x += 5) d += (x ? 'L' : 'M') + x + ',' + (H / 2 + Math.sin(x / 25 + k * 1.7) * (H / 3 - k * 6)).toFixed(1);
       svg.append(U.svg('path', { d, fill: 'none', stroke: t.color, 'stroke-width': 1.5, 'vector-effect': 'non-scaling-stroke' }));
     });
-    el.append(svg);
+    // the limits, dashed: at their value where min and max are set, else with what is between them in the middle
+    const lims = (Array.isArray(w.limits) ? w.limits : []).filter(l => l && typeof l.value === 'number').slice(0, 8), vals = lims.map(l => l.value);
+    let lo = w.min, hi = w.max;
+    if (!(typeof lo === 'number' && typeof hi === 'number' && hi > lo)) {
+      const a = Math.min(...vals), b = Math.max(...vals), room = (b - a || 2) / 2;
+      lo = a - room; hi = b + room;
+    }
+    const box = U.el('div', { class: 'lv-tr-box' }, svg);
+    for (const l of lims.filter(l => l.value >= lo && l.value <= hi)) {
+      const at = (hi - l.value) / (hi - lo), c = l.color || '#ffc107';
+      box.append(U.el('div', { class: 'lv-tr-limit' + (at < 0.15 ? ' below' : ''), style: { top: (at * 100).toFixed(2) + '%', borderColor: c, color: c } }, U.el('span', null, document.createTextNode(String(M.resolveText(l.label || String(l.value)))))));
+    }
+    el.append(box);
     el.append(U.el('div', { class: 'lv-rt-foot' }, ...['◀', '▶', '−', '+'].map(s => U.el('span', { class: 'lv-al-btn' }, s)),
       U.el('span', { class: 'lv-al-btn', style: { background: '#ff9800', width: 'auto', padding: '0 14px' } }, (w.labels && w.labels.now) || 'Now'),
       ...list.map(t => U.el('span', { style: { color: t.color, alignSelf: 'center' } }, t.tag))));

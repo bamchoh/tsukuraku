@@ -285,7 +285,8 @@ When `project.json` has `languages`, put the text in `texts` and use it with `"@
   when the screen shows them (an alarm table); report it.
 - A button that switches the language: `{ "action": "language", "lang": "next" }`. For its text use a text id whose value in each
   language is the name of the *other* language (`"lang_other": { "de": "English", "en": "Deutsch" }`), or the fixed word "Language".
-- The built-in screens (system settings, login, the keys of the keyboard (OK, ✕)) are in English, German (`de`), Japanese (`ja`) or Simplified Chinese (`zh`): they follow the language of the project when it is one of these and the font has its letters, and are English otherwise.
+- The built-in screens (system settings, login, the keys of the keyboard) are in English, German (`de`), Japanese (`ja`) or Simplified Chinese (`zh`): they follow the language of the project when it is one of these and the font has its letters, and are English otherwise.
+  The key that ends typing is "OK" in English and German, 確定 in Japanese, 确定 in Chinese: a text of yours that tells the operator to press it uses that word.
 
 ## Special widgets
 
@@ -326,7 +327,7 @@ colours of `alarm_list`, the history rows, the write button of `recipe_table`) c
 - The equipment of an alarm is `equipment` of its item in `alarms` (`"Oven 1"`); the `equipment` column shows it. In the history it is what the alarm is set to now.
 - `columns` of `alarm_list`: choose and order from `time` `severity` `equipment` `message` `state` (when omitted, `["time", "message", "state"]`).
   The columns line up (each is as wide as its widest cell); `message` takes the rest.
-  `mode`: `current` (when omitted. Active and unacknowledged) / `history` (history. Period with `days`). `rows` is the upper limit of rows shown
+  `mode`: `current` (when omitted. Active and unacknowledged) / `history` (history. `days`: that many times 24 hours back from now, not from midnight - `1` is "the last 24 hours", so do not head it "today"). `rows` is the upper limit of rows shown
   (when omitted 50, for history 20), `row_height` is 40 when omitted. `ack_on_tap` is true when omitted (pressing a row acknowledges it).
 - Size: height ≈ number of rows to show × `row_height` + 16. Rows that do not fit scroll.
   In `history` mode add about 50 px: a pager ("< 1/1 >") and a filter list ("All") are at the bottom. They cannot be hidden and
@@ -352,6 +353,11 @@ colours of `alarm_list`, the history rows, the write button of `recipe_table`) c
   A tag that is not in `group` cannot be shown (look at `data_log.groups[].tags` in `project.json`).
 - There is 1 vertical axis. Writing both `min` and `max` gives that range; when omitted it is decided automatically from the data shown. Values whose ranges differ greatly
   (temperature 20–30 and level 0–100) on the same axis make one of them flat, so split the widget to suit the look that was asked for, or say so.
+- `limits`: dashed lines across the graph at a value, for an upper and a lower limit (up to 8): `"limits": [ { "value": 8, "label": "Upper 8 °C" }, { "value": 2, "label": "Lower 2 °C" } ]`
+  (`color` is optional, `"@ID"` works in `label`; without `label` the line shows its value). They follow the scale and the size of the widget: do not lay a `line` or a `panel` over the
+  graph for them. Without `min` and `max` the scale has room for them; a limit outside `min` / `max` is not drawn (`--check` says so).
+- The buttons under the graph: ◀ ▶ move by half the period shown, `−` shows a period twice as long, `+` half as long (`range_s` is the one it opens with), "Now" goes back to the newest
+  values and keeps the length. They cannot be renamed except "Now"; if the operators may not know `−` / `+`, say it in a `label` near the graph.
 - `labels`: `now` (text of the "back to now" button. `Now` when omitted).
 
 ### `bar_chart`

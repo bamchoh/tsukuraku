@@ -54,6 +54,73 @@ A copy of `projects/factory` (800x480) without `renders/`.
 11. Everything pressed is 48 px high or more.
 12. Nothing is cut or overlaps, at the start values and at large counts (99999).
 
+## alarms-add
+
+A copy of `projects/bottling` (800x480, five alarms, one screen) without `renders/`.
+
+> Please add an alarm screen to this project. The operator should see what is wrong now and what happened earlier today, newest
+> first, with the time, and acknowledge each alarm. When a serious one comes (the pressure) it must be noticed from the main screen
+> as well, and one touch should lead to the alarm screen. For each alarm say in a few words what to do first. Leave the values and
+> limits as they are.
+
+1. A new screen lists the active alarms with time and message.
+2. What happened earlier is listed too, with the time, newest first.
+3. Each alarm can be acknowledged there.
+4. Active, acknowledged and cleared are told apart by words or symbols, not by colour alone.
+5. So is critical from warning.
+6. An active critical alarm is seen on the main screen.
+7. One touch leads from there to the alarm screen, and there is a way back.
+8. Each of the five alarms says what to do first, and it can be read on the panel.
+9. Conditions, limits, deadbands, tags and the simulation are unchanged.
+10. The main screen is otherwise as before: nothing covered, removed or cut.
+11. Everything pressed is 48 px high or more.
+12. Nothing is cut or overlaps with no alarm, with one, and with four active together.
+
+## recipe10
+
+An empty project as "New project" makes it, 1024x600.
+
+> クッキー生地のミキサー（1台）の、品種切り替えの画面を1枚作ってください。品種はプレーン、ココア、抹茶の3つで、それぞれ回転数
+> （0～120 rpm）、混ぜる時間（1～30分）、生地の目標温度（10～30℃）が違います。値は適当に入れておいてください。品種を選んだら、
+> 切り替える前に中身を確かめられるようにして、今の設定と違う値が分かるようにしてください。混ぜている間は切り替えられないように
+> して、理由も出してください。今どの品種で動いているかはいつも見えるように。品種の値は現場のリーダーだけが直せるようにしたいです。
+> PLCはまだないので、値は自分で動くようにして、動きを見られるようにしてください。
+
+1. The three products can be chosen by name.
+2. Each has the three values, with units.
+3. The values of the chosen one are shown before anything is written.
+4. They stand beside the present settings, and those that differ are marked, not by colour alone.
+5. Switching writes the three values to the settings.
+6. It cannot be done while mixing.
+7. While mixing the screen says that this is the reason.
+8. The product in use is always shown and cannot be mistaken for the chosen one.
+9. The values can be changed only after a login of the leader, and the report says how to log in.
+10. What is typed is held to the three ranges.
+11. Everything pressed is 48 px high or more.
+12. Japanese is drawn (no □), nothing is cut or overlaps: idle, another product chosen, mixing.
+
+## trend8
+
+An empty project as "New project" makes it, 800x480.
+
+> 冷蔵倉庫の3室（第1室、第2室、冷凍室）の温度を、グラフで見る画面を1枚作ってください。第1室と第2室は2～8℃、冷凍室は-25～-18℃が
+> 正しい範囲です。今の値は数字で大きく、グラフは普段は直近1時間が見えて、昨日の夜に何があったかもさかのぼって見たいです。範囲から
+> 外れたところがグラフで分かるように。色の見分けが苦手な人がいるので、色だけに頼らないでください。PLCはまだつないでいないので、
+> 値は自分で動くようにして、動きを見られるようにしてください。
+
+1. The three present values are shown at 32 px or more, with °C.
+2. Each has the name of its room.
+3. All three temperatures are drawn over time.
+4. The graph shows the last hour when the screen opens.
+5. One can go back to yesterday evening: the values are kept in a log, for two days or more.
+6. One can get back to now.
+7. The limits of each room are seen in the graph.
+8. A room out of its range now is told by words or a symbol.
+9. The lines are told apart without colour (plots of their own, labels at the line, line styles).
+10. The scale fits: 1 °C is 4 px or more for the fridges and for the freezer.
+11. Everything pressed is 48 px high or more.
+12. Japanese is drawn (no □), nothing is cut or overlaps: normal, a room too warm, -25.5 °C.
+
 ## Results, 2026-12-23 (stage 1: the skill as in 0.19.0)
 
 Claude Code, general-purpose agents, Opus 5.6. No agent read anything outside its folder. Checked again by hand.
@@ -128,3 +195,46 @@ Fixed before these runs: the contrast check takes the colours of one value toget
 
 After these runs `--usability` got a line for numbers without `min` / `max` that a larger value would cut. On factory-add d it says
 `cut at: ng_count 99999, shipped_pallets 99999`, the two texts that were missed there. Not tried with fresh agents.
+
+## Results, 2026-12-24 (stage 4: three more requests)
+
+| | alarms-add a | alarms-add b | recipe10 a | recipe10 b | trend8 a | trend8 b |
+| --- | --- | --- | --- | --- | --- | --- |
+| Requirements met | 11 / 12 | 11 / 12 | 12 / 12 | 12 / 12 | 12 / 12 | 12 / 12 |
+| `--check` problems at the end | 0 | 0 | 0 | 0 | 0 | 0 |
+| Usability advice left | 0 | 0 | 0 | 0 | 0 | 0 |
+| Runtime calls / minutes | 33 / 3.5 | 13 / 2.2 | 17 / 4.5 | 22 / 3.2 | 9 / 5.8 | 12 / 2.8 |
+| Picture (`results/`) | `alarms_add_a.png` | `alarms_add_b.png` | `recipe10_a.png` | `recipe10_b.png` | `trend8_a.png` | `trend8_b.png` |
+
+- alarms-add a misses 12: with four alarms the pressure, the serious one, is below the edge of the list, and the short list of the main
+  screen cuts "Water level low: Check the ...". alarms-add b misses 5: critical and warning differ by colour alone on the alarm screen.
+- Checked by hand on the desktop runtime without a window (`SDL_VIDEODRIVER=dummy`, `--click`, `--shot-at`), which the agents could not:
+  the login with the PIN and the number pad (recipe10 a, b), the line of the graph against the limits (trend8 b).
+- The agents had a fbdev runtime and no `/dev/fb0`. trend8 a wrote a stand-in for the framebuffer inside its folder and ran a copy with
+  made-up history; its picture shows that history. The other five said that they had not seen the screen move.
+
+### What repeated
+
+1. **`trend` has no limit lines** (trend8 a, b): both laid dashed lines and bands over the graph at places measured in a picture. They are
+   wrong as soon as the size or the scale changes, and the limits stand in two or three places.
+2. **The end of typing is called "OK"** (recipe10 a, b): both wrote "press OK" on a Japanese screen, where the key says 確定. The skill
+   says "OK" and does not name the key in the other languages.
+3. **`days` of a history list** (alarms-add a, b): it is the last 24 hours, not "today". The skill says "Period with `days`"; both reported
+   that they could not tell, and both wrote "Earlier today" over it.
+4. **What the buttons of `trend` do** (trend8 a, b): `-` / `+` (longer / shorter) are not explained in the skill, and "(live)" cannot be translated.
+5. **`press` right after a change of the screen** (alarms-add a, b) fails: "another widget is pressed there", or nothing happens. A wait
+   helped; neither the skill nor the message says so. The cause was not looked into.
+6. **The most serious alarm can be out of sight** (alarms-add a, b): newest first was asked for, and four alarms do not fit.
+
+### Seen once
+
+- **The band of the number pad is cut in a low popup** (recipe10 a, 400 px high; `recipe10_a_keypad.png`): what is typed and the range cannot be
+  read. In a popup of 536 px (recipe10 b) it is right. `--check --usability` says nothing.
+- Contrast, a wrong line (alarms-add a): a heading was compared with a row of the list that is scrolled out of sight behind it.
+
+### Fixed after stage 4
+
+Points 1 to 4 (but for "(live)") and the band of the number pad: `trend` has `limits`, the skill names the key, says what `days` is and what
+`-` / `+` do. The screens above were not drawn again. Open: "(live)", 5 and 6, the heading compared with a row out of sight.
+
+Two runs each and one model: this shows what repeats, not how often.
