@@ -164,13 +164,13 @@ TEST_CASE("scenario: what is wrong with the file is said with its place, and not
         { "expect": { "tag": "sp", "value": 1.5 } }, { "set": { "sp": 1 }, "wait": 10 }, { "click": "x" }, { "wait": 10, "within_ms": 100 },
         { "expect": { "tag": "sp", "value": 1, "within": 3 } }, 5 ] })json");
     for(const auto& l : p) MESSAGE(l);
-    CHECK(has(p, "unknown key \"nmae\" (name, steps)"));
+    CHECK(has(p, "unknown key \"nmae\" (name, simulation, steps)"));
     CHECK(has(p, "steps[0]: set: unknown tag \"ghost\""));
     CHECK(has(p, "steps[1]: set: \"sp\": "));
     CHECK(has(p, "steps[2]: \"wait\": the time in ms"));
-    CHECK(has(p, "steps[3]: expect: \"value\" is needed"));
+    CHECK(has(p, "steps[3]: expect: \"value\" (or gt, ge, lt, le, ne) is needed"));
     CHECK(has(p, "steps[4]: expect: \"sp\" never holds 1.5"));
-    CHECK(has(p, "steps[5]: one of \"set\", \"press\", \"wait\", \"expect\" (2 given)"));
+    CHECK(has(p, "steps[5]: one of \"set\", \"press\", \"login\", \"wait\", \"expect\" (2 given)"));
     CHECK(has(p, "steps[6]: unknown key \"click\""));
     CHECK(has(p, "steps[7]: \"within_ms\" belongs to an \"expect\""));
     CHECK(has(p, "steps[8]: expect tag: unknown key \"within\""));
@@ -358,4 +358,73 @@ TEST_CASE("alarm list: a tap on a row runs the list's on_click - but not the tap
             { "press": "list" }, { "expect": { "screen": "sub" } } ] })json");
         CHECK_MESSAGE(r.failed == 0, all(r));
     }
+}
+
+TEST_CASE("scenario: login - a user of the project without the PIN, \"\" for nobody; what the level allows follows")
+{
+    const char* project = R"json({ "start_screen": "main", "tags": [ { "name": "n", "type": "int" } ],
+      "users": { "list": [ { "name": "op", "level": 1, "pin": "1111" }, { "name": "boss", "level": 2, "pin": "2222" } ] }, "screens": [
+        { "name": "main", "children": [ { "type": "button", "name": "go", "text": "Go", "x": 10, "y": 10, "w": 70, "h": 40, "level": 2, "on_click": { "action": "set", "tag": "n", "value": 5 } },
+                                        { "type": "button", "name": "to_set", "text": "Set", "x": 10, "y": 60, "w": 70, "h": 40, "on_click": { "action": "goto", "screen": "settings" } } ] },
+        { "name": "settings", "level": 2, "children": [ { "type": "label", "text": "x" } ] } ] })json";
+    Scenario s(project);
+    const ScenarioResult r = s.run(R"json({ "steps": [
+        { "login": "op" }, { "press": "go" },
+        { "login": "boss" }, { "expect": { "tag": "sys.user.level", "value": 2 } }, { "press": "go" }, { "expect": { "tag": "n", "value": 5 } },
+        { "login": "" }, { "expect": { "tag": "sys.user.logged_in", "value": false } }, { "press": "go" },
+        { "press": "to_set" }, { "wait": 300 }, { "login": "boss" }, { "wait": 300 }, { "expect": { "screen": "settings" } } ] })json");
+    REQUIRE_MESSAGE(r.lines.size() == 14, all(r));
+    CHECK_MESSAGE(r.failed == 2, all(r));
+    CHECK(r.lines[0] == "ok   1 login \"op\"");
+    CHECK(r.lines[1].rfind("FAIL 2 press \"go\": the user", 0) == 0);
+    CHECK(r.lines[6] == "ok   7 login: nobody");
+    CHECK(r.lines[8].rfind("FAIL 9 press \"go\": the user", 0) == 0);
+    const ScenarioResult bad = s.run(R"json({ "steps": [ { "login": "nobody" }, { "login": 1 } ] })json");
+    CHECK_MESSAGE(has(bad.lines, "steps[0]: \"login\": no user \"nobody\" (op, boss)"), all(bad));
+    CHECK_MESSAGE(has(bad.lines, "steps[1]: \"login\": the name of a user (\"\": nobody)"), all(bad));
+}
+
+TEST_CASE("scenario: expect compares - gt, ge, lt, le, ne; the line says the value; a number only, not beside \"value\"")
+{
+    Scenario s(R"json({ "start_screen": "main", "tags": [ { "name": "pos", "type": "float", "min": 0, "max": 500 }, { "name": "t", "type": "string" } ],
+        "screens": [ { "name": "main", "children": [] } ] })json");
+    const ScenarioResult r = s.run(R"json({ "steps": [ { "set": { "pos": 120.5 } },
+        { "expect": { "tag": "pos", "gt": 100 } }, { "expect": { "tag": "pos", "ge": 120.5, "lt": 121 } }, { "expect": { "tag": "pos", "le": 120 } },
+        { "expect": { "tag": "pos", "ne": 120.5 } }, { "expect": { "tag": "pos", "lt": 120.5 } } ] })json");
+    REQUIRE_MESSAGE(r.lines.size() == 6, all(r));
+    CHECK(r.lines[1] == "ok   2 expect pos gt 100: it is 120.5");
+    CHECK(r.lines[2] == "ok   3 expect pos ge 120.5 lt 121: it is 120.5");
+    CHECK(r.lines[3] == "FAIL 4 expect pos le 120: it is 120.5");
+    CHECK(r.lines[4] == "FAIL 5 expect pos ne 120.5: it is 120.5");
+    CHECK(r.lines[5] == "FAIL 6 expect pos lt 120.5: it is 120.5");
+    const ScenarioResult bad = s.run(R"json({ "steps": [ { "expect": { "tag": "pos", "gt": "a" } }, { "expect": { "tag": "t", "gt": 1 } },
+        { "expect": { "tag": "pos", "gt": 1, "value": 2 } }, { "expect": { "tag": "pos" } } ] })json");
+    CHECK_MESSAGE(has(bad.lines, "steps[0]: expect: \"gt\": a number"), all(bad));
+    CHECK_MESSAGE(has(bad.lines, "steps[1]: expect: \"t\" holds a text: compare it with \"value\""), all(bad));
+    CHECK_MESSAGE(has(bad.lines, "steps[2]: expect: \"value\" or a comparison (gt, ge, lt, le, ne), not both"), all(bad));
+    CHECK_MESSAGE(bad.failed == 4, all(bad));
+}
+
+TEST_CASE("scenario: \"simulation\": true - the project's simulation moves its values while the steps run; off without it")
+{
+    const char* project = R"json({ "start_screen": "main", "tags": [ { "name": "run", "type": "bool" }, { "name": "level", "type": "float", "min": 0, "max": 100 } ],
+        "simulation": { "items": [ { "tag": "level", "mode": "follow", "target": 100, "rate": 200, "when": "run", "idle": 0 } ] },
+        "screens": [ { "name": "main", "children": [] } ] })json";
+    const std::string steps = R"json("steps": [ { "set": { "run": true } }, { "expect": { "tag": "level", "gt": 0.5 }, "within_ms": 3000 }, { "expect": { "tag": "sys.sim.active", "value": true } } ] })json";
+    {
+        Scenario s(project);
+        const ScenarioResult on = s.run("{ \"simulation\": true, " + steps);
+        CHECK_MESSAGE(on.failed == 0, all(on));
+        const double after = s.value("level").as_number();
+        s.rt.advance(300, 10);
+        CHECK(s.value("level").as_number() == after);                 // (it ends with the scenario)
+    }
+    {
+        Scenario s(project);
+        const ScenarioResult off = s.run("{ " + steps);
+        CHECK_MESSAGE(off.failed == 1, all(off));
+        CHECK_MESSAGE(has(s.run("{ \"simulation\": 1, " + steps).lines, "\"simulation\": true or false"), "a number");
+    }
+    Scenario none(R"json({ "start_screen": "main", "tags": [ { "name": "run", "type": "bool" }, { "name": "level", "type": "float" } ], "screens": [ { "name": "main", "children": [] } ] })json");
+    CHECK(has(none.run("{ \"simulation\": true, " + steps).lines, "\"simulation\": the project has no \"simulation\" that is on"));
 }

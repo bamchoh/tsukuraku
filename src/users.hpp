@@ -122,6 +122,9 @@ public:
     // hml_runtime --check / --render: every screen can be shown (the highest level, no PIN asked).
     // Nothing is operated in that mode.
     void preview_as_highest() { if(enabled()) set_current("preview", max_level()); }
+    // hml_runtime --test ("login") and --render --user: this user of the project without the PIN, "" = nobody. No try is
+    // counted and nothing is recorded. false: no such user. Never on a device: a login there is login() or a card.
+    bool preview_as(const std::string& name);
     // Tests: replace the clocks (milliseconds; inactive = since the last input).
     void set_clock(std::function<uint32_t()> now_ms, std::function<uint32_t()> inactive_ms);
 

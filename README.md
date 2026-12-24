@@ -754,10 +754,11 @@ project.json: drivers[0] (plc): map: unknown tag "pressur"
 - `--render <screen>,<file>`: draws that screen and saves it (can be given more than once). `<screen>+<popup>` means the state with the popup
   open on top of that screen (with only the name of a popup, on top of `start_screen`).
   `--lang <language>` draws it in that language, and `--set <tag>=<value>` with the tag changed to that value (these two also work in a normal start, where `--set` is a write as any other: a tag the runtime reports, a value outside, a PLC's tag before its first read are not written - the log says why).
+  `--user <name>` draws the pictures as that user of the project sees them, `--no-user` as nobody who is logged in does (no PIN is asked. A screen above their level is drawn as the login screen).
 - Scripts run (in a project where a periodic script rewrites tags, a value different from the one you `--set` may appear).
 - It also reports characters that are not in the font (they become □ on the screen): for `texts`, all languages; for text and units written directly on a screen, those of
   the language and state that were drawn (`screen "main": text "21.5 ℃": no glyph for: ℃`).
-- When it draws, a user of the highest level is logged in. Alarms, trends and recipes work as on the device, but
+- When it draws without `--user` / `--no-user`, a user of the highest level is logged in. Alarms, trends and recipes work as on the device, but
   the records are put in a temporary folder and deleted on exit. As it connects to no device, the values stay at `init` and `--set`.
 - The list of widgets and keys, and what each key takes, is `src/check_schema.inc`, generated from the designer's `schema.js` (`node tools/skill/gen_reference.js`.
   A test fails if they drift apart). Missing translations, and long translations that may not fit, are shown in the designer's problem list.
@@ -856,8 +857,10 @@ FAIL 3 expect line_running = true: it is false
 | --- | --- |
 | `{ "set": { "<tag>": <value>, ... } }` | Puts the values into the tags as a read from the PLC would (a tag of a `ro` row too) |
 | `{ "press": "<name>" }` | Presses the widget of that `"name"` at its middle, as a finger does. `"hold_ms"` keeps it down that long (80 ms without) |
+| `{ "login": "<user>" }` | That user of the project is logged in, without the PIN (`""`: nobody). An open login screen goes on as after a good PIN |
 | `{ "wait": <ms> }` | Lets that much time pass: scripts, alarms, transfers and schedules run |
 | `{ "expect": { "tag": "<tag>", "value": <value> } }` | The tag holds that value (a number within a relative 1e-9, a text exactly) |
+| `{ "expect": { "tag": "<tag>", "gt": <number> } }` | Compares a number: `gt`, `ge`, `lt`, `le`, `ne`, several together for a range (`"ge": 95, "le": 105`). The line says the value: `ok   3 expect x_pos gt 100: it is 118.4` |
 | `{ "expect": { "screen": "<screen>" } }` | That screen is shown |
 | `{ "expect": { "popup": "<popup>" } }` | That popup is open (`""`: no popup is open) |
 | `{ "expect": { "alarm": "<alarm>", "active": true } }` | The alarm is active (`false`: it is not) |
@@ -865,7 +868,7 @@ FAIL 3 expect line_running = true: it is false
 - An `expect` with `"within_ms"` waits until it holds, at most that long. Without it, it must hold at once.
 - The PLCs' tags are memory. What the HMI writes goes into the tag when the driver would send it: a `ro` row, a value outside `write_ranges`, a value its address cannot hold are refused as on the device, and the step after it says what the tag still holds.
 - A press is kept from a widget as on the device, and the step fails and says why: it is covered there (a popup), the user lacks its `level` (nobody is logged in at the start), it is disabled, it is not shown, or two widgets have the name. Give the widgets a scenario presses a `"name"` of their own.
-- `simulation` does not run: the values come only from `set` and from the project itself.
+- `simulation` does not run: the values come only from `set` and from the project itself. With `"simulation": true` beside `"steps"` it runs (compare what it moves with `gt` / `lt`).
 - The file is checked first (an unknown tag, screen, popup or alarm, a value a tag never holds, a key that is not there). Then nothing runs, and each mistake is a `FAIL` line.
 - Exit code 0 when every step passes, 1 when one fails. Keep the scenarios in a `tests/` folder of the project, and run each of them after a change.
 

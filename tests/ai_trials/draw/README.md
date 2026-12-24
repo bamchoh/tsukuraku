@@ -7,7 +7,7 @@ agents do not see them.
 ## How to run
 
 Make a folder outside the repository: `designer/` (`hml_runtime`, `skills/hml-screens/` from `tools/skill/hml-screens`,
-`fonts/`, `icons/`) and `project/`. Give a fresh agent the text of the designer's AI button with these paths and the request
+`fonts/`, `icons/` from `tools/icons/png`) and `project/`. Give a fresh agent the text of the designer's AI button with these paths and the request
 as the last line. Nothing about a trial. Afterwards run `hml_runtime project/project.json --check --usability --render` again
 by hand, look at every picture and compare the project with the start.
 
@@ -311,3 +311,27 @@ The same requests and requirements as in stage 4, new agents; what changed is th
 1. **`on_click` of an `alarm_list` did nothing on a row** (c, d, and a in stage 4): the inside of the list took the tap. All three laid a panel
    without a fill over the list. The list runs it now.
 2. **Severity by colour alone** (b, d): `--usability` says it now.
+
+## Results, 2026-12-24 (stage 6: two new requests)
+
+| | plant10 a | plant10 b | manual8 a | manual8 b |
+| --- | --- | --- | --- | --- |
+| Requirements met | 12 / 12 | 12 / 12 | 11 / 12 | 12 / 12 |
+| `--check` problems at the end | 0 | 0 | 0 | 0 |
+| Usability advice left | 0 | 0 | 0 | 0 |
+| Runtime calls / minutes | 12 / 4.5 | 20 / 7.9 | 15 / 2.8 | 22 / 3.6 |
+| Picture (`results/`) | `plant10_a.png` | `plant10_b.png` | `manual8_a.png` | `manual8_b.png` |
+
+manual8 a misses 11: its buttons to hold for Z are 52 px high, not 64.
+
+### What repeated, and was fixed
+
+The drawing was good; what the agents lacked was a way to prove it.
+
+1. **Nothing behind a login could be tested or drawn** (both manual8): both made a copy of the project without its levels, and one drew the
+   "logged out" picture from a copy that imitated it. Now: `{ "login": "<user>" }` in a scenario, `--user` / `--no-user` for `--render`.
+2. **`expect` knew one exact value only** (three of four): for a position or a level that moves they compared with -1, which the tag never holds, and
+   read the value from the `FAIL`. Now: `gt`, `ge`, `lt`, `le`, `ne`, and the line says the value.
+3. **`simulation` did not run in a scenario** (the gripper of manual8 b was not seen to move). Now: `"simulation": true`.
+
+With these the runs of manual8 were tested on their own projects afterwards: refused without the login, slow and fast, X locked, the gripper.

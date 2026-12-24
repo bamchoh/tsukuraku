@@ -138,9 +138,11 @@ int usage(const char* argv0)
                          "       %s <project.json> --check [--json] [--usability] [--render <screen>[+<popup>],<file.png>]... [--at <ms>] [--lang <code>] [--set <tag>=<value>]...\n"
                          "           [--time \"YYYY-MM-DD HH:MM:SS\"]   (sys.date / sys.time / sys.datetime and the times of alarms: this time, not the clock)\n"
                          "           (no window, no drivers, nothing recorded: lists what is wrong; exit code 1 if anything is. --json: as one JSON object;\n"
+                         "            --user <name> / --no-user: the pictures of --render as that user of the project sees them, or nobody - no PIN;\n"
+                         "            without it, as the highest level;\n"
                          "            --usability: also where the screens are hard to press or to read - advice, the exit code does not change)\n"
                          "       %s <project.json> --test <scenario.json>\n"
-                         "           (no window, the PLCs' tags as memory: runs the steps - set, press, wait, expect - and says each; exit code 1 if one fails)\n"
+                         "           (no window, the PLCs' tags as memory: runs the steps - set, press, login, wait, expect - and says each; exit code 1 if one fails)\n"
                          "       %s <project.json> --capabilities | --capabilities-json\n"
                          "           (what the project can do beyond drawing screens: devices it writes to, where it sends data,\n"
                          "            ports it opens, what runs by itself. Read from its files, nothing is started)\n"
@@ -182,7 +184,8 @@ void check_log_sink(hml::LogLevel level, const std::string& msg)
 static std::filesystem::path s_check_scratch;         // where this check records (alarms, trends, recipes): thrown away at the end
 
 int run_check(const std::string& project_path, const std::vector<Render>& renders, const std::string& lang,
-              const std::vector<std::pair<std::string, std::string>>& sets, uint32_t render_at_ms, bool as_json, bool usability)
+              const std::vector<std::pair<std::string, std::string>>& sets, uint32_t render_at_ms, bool as_json, bool usability,
+              const std::optional<std::string>& user)
 {
     std::optional<hml::UsabilityPass> upass;                 // --usability (#368): where the screens are hard to press or read
     std::vector<std::string> screen_names;
@@ -288,6 +291,9 @@ int run_check(const std::string& project_path, const std::vector<Render>& render
         // The pictures show the project as it runs a moment after its start, as up to 0.17.0 (the check took seconds of
         // real time): an alarm raised by an initial value waits 1.5 s (alarm.cpp kSettleMs), a log view reads its rows -
         // with the virtual clock of #824 the picture was the first 200 ms (no alarm, the log "..."; 0.18.0 check).
+        // (--user / --no-user: the pictures as that user sees them; what is checked is every screen, as the highest level)
+        if(user && !hml::users().enabled()) notes.push_back("--user: the project has no users");
+        else if(user && !hml::users().preview_as(*user)) notes.push_back("--user: \"" + *user + "\" is not a user of the project");
         if(!renders.empty()) settle(kRenderAfterStartMs / 5);
         for(size_t ri = 0; ri < renders.size(); ri++) {
             const Render& r = renders[ri];
@@ -300,6 +306,7 @@ int run_check(const std::string& project_path, const std::vector<Render>& render
             if(hml::save_screenshot(disp, r.path)) { rendered++; written[ri] = true; }
             else notes.push_back("--render: cannot write " + r.path + " (a Windows path, D:/..., not /d/...)");
         }
+        if(user) hml::users().preview_as_highest();
         if(usability) {
             // every screen and popup as laid out, in the language shown; then the texts in each other language
             hml::json proj = hml::json::object();
@@ -441,7 +448,7 @@ int run_test(const std::string& project_path, const std::string& scenario_path)
     s_check_scratch = std::filesystem::temp_directory_path(ec) / ("hml-check-" + std::to_string(hml::LogDb::now_ms()) + "-" + std::to_string(std::random_device{}()));
     std::filesystem::create_directories(s_check_scratch, ec);
     hml::project().start_logs(false, s_check_scratch.generic_u8string());
-    // the PLCs as memory; no driver starts, "simulation" neither (Project::start_drivers is not called)
+    // the PLCs as memory; no driver starts, "simulation" neither (only for a scenario that asks for it: run_scenario)
     hml::ScenarioMemory memory(hml::project().section("drivers"));
     hml::DriverRegistry none;
     hml::transfers().load(hml::project().section("transfers"), nullptr, none);
@@ -568,6 +575,7 @@ int main(int argc, char** argv)
     uint32_t render_at_ms = 1000;     // --at: how long a screen has been shown when --render takes its picture (a log view
                                       // reads its rows in that time: at 200 it showed "..." - 0.18.0 check)
     std::vector<std::pair<std::string, std::string>> check_sets;
+    std::optional<std::string> check_user;                   // --user <name>, --no-user ("")
 
     for(int i = 1; i < argc; i++) {
         std::string a = argv[i];
@@ -599,6 +607,8 @@ int main(int argc, char** argv)
         }
         else if(a == "--at") { const char* v = next(); if(!v) return usage(argv[0]); render_at_ms = static_cast<uint32_t>(std::clamp(std::atoi(v), 5, 60000)); }
         else if(a == "--lang") { const char* v = next(); if(!v) return usage(argv[0]); check_lang = v; }
+        else if(a == "--user") { const char* v = next(); if(!v || !*v) return usage(argv[0]); check_user = v; }
+        else if(a == "--no-user") check_user = "";
         else if(a == "--time") {
             const char* v = next();
             const std::time_t t = v ? hml::parse_local_time(v) : -1;
@@ -699,12 +709,12 @@ int main(int argc, char** argv)
         hml::transfer_set_archive(archive.generic_u8string());
         project_path = (work / "project.json").generic_u8string();
     }
-    if((check_json || check_usability) && !check) return usage(argv[0]);          // (--json is the form of what --check prints)
+    if((check_json || check_usability || check_user) && !check) return usage(argv[0]);          // (--json is the form of what --check prints)
     if(check) {
         if(!screen.empty() || !screenshot.empty() || !s_clicks.empty() || !s_shots.empty())
             std::fprintf(stderr, "hml_runtime: --screen, --screenshot, --click and --shot-at do nothing with --check (use --render <screen>,<file>)\n");
         hml::drivers().register_builtins();
-        return run_check(project_path, renders, check_lang, check_sets, render_at_ms, check_json, check_usability);
+        return run_check(project_path, renders, check_lang, check_sets, render_at_ms, check_json, check_usability, check_user);
     }
     if(!test_file.empty()) {
         hml::drivers().register_builtins();

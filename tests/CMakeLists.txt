@@ -246,6 +246,9 @@ set_tests_properties(hml_runtime_check_json PROPERTIES TIMEOUT 120)
 add_test(NAME hml_runtime_check_set_sys COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:hml_runtime>
   -DSRC=${CMAKE_SOURCE_DIR}/projects/showcase35 -DOUT=${CMAKE_BINARY_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_set_sys.cmake)
 set_tests_properties(hml_runtime_check_set_sys PROPERTIES TIMEOUT 120)
+add_test(NAME hml_runtime_check_user COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:hml_runtime> -DOUT=${CMAKE_BINARY_DIR}
+  -P ${CMAKE_CURRENT_SOURCE_DIR}/check_user.cmake)
+set_tests_properties(hml_runtime_check_user PROPERTIES TIMEOUT 120)
 add_test(NAME hml_runtime_check_render_same COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:hml_runtime>
   -DSRC=${CMAKE_SOURCE_DIR}/projects -DOUT=${CMAKE_BINARY_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_render_same.cmake)
 set_tests_properties(hml_runtime_check_render_same PROPERTIES TIMEOUT 120)

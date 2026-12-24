@@ -10,6 +10,7 @@
 #include "ui.hpp"
 #include "project.hpp"
 #include "tag.hpp"
+#include "users.hpp"
 #include "util.hpp"
 #include "write_tag.hpp"
 
@@ -75,6 +76,18 @@ bool same(const Tag& t, const Value& have, const Value& want)
     return a == b || std::fabs(a - b) <= 1e-9 * std::max(1.0, std::fabs(b));
 }
 
+// the comparisons of an "expect" (the names of a "bind" with a condition)
+constexpr const char* kCompare[] = { "gt", "ge", "lt", "le", "ne" };
+
+bool compares(const std::string& op, const Tag& t, const Value& have, double want)
+{
+    const bool eq = same(t, have, Value::number(want, TagType::Float));
+    if(op == "ne") return !eq;
+    if(op == "ge") return eq || have.num > want;
+    if(op == "le") return eq || have.num < want;
+    return !eq && (op == "gt" ? have.num > want : have.num < want);
+}
+
 } // namespace
 
 std::vector<std::string> scenario_problems(const json& scenario)
@@ -82,24 +95,37 @@ std::vector<std::string> scenario_problems(const json& scenario)
     std::vector<std::string> out;
     if(!scenario.is_object()) { out.push_back("a scenario is an object: { \"name\": ..., \"steps\": [ ... ] }"); return out; }
     for(auto it = scenario.begin(); it != scenario.end(); ++it)
-        if(it.key() != "name" && it.key() != "steps" && it.key().rfind('_', 0) != 0) out.push_back("unknown key \"" + it.key() + "\" (name, steps)");
+        if(it.key() != "name" && it.key() != "steps" && it.key() != "simulation" && it.key().rfind('_', 0) != 0) out.push_back("unknown key \"" + it.key() + "\" (name, simulation, steps)");
+    if(const json* sim = jget(scenario, "simulation")) {
+        if(!sim->is_boolean()) out.push_back("\"simulation\": true or false");
+        else if(sim->get<bool>() && !simulation_on(project().section("simulation"))) out.push_back("\"simulation\": the project has no \"simulation\" that is on");
+    }
     const json* steps = jget(scenario, "steps");
     if(!steps || !steps->is_array() || steps->empty()) { out.push_back("\"steps\": a list of steps is needed"); return out; }
     for(size_t i = 0; i < steps->size(); i++) {
         const json& s = (*steps)[i];
         const std::string at = step_name(i);
-        if(!s.is_object()) { out.push_back(at + ": a step is an object ({ \"set\": ... }, { \"press\": ... }, { \"wait\": ... }, { \"expect\": ... })"); continue; }
+        if(!s.is_object()) { out.push_back(at + ": a step is an object ({ \"set\": ... }, { \"press\": ... }, { \"login\": ... }, { \"wait\": ... }, { \"expect\": ... })"); continue; }
         int kinds = 0;
         for(auto it = s.begin(); it != s.end(); ++it) {
             const std::string& k = it.key();
-            if(k == "set" || k == "press" || k == "wait" || k == "expect") kinds++;
+            if(k == "set" || k == "press" || k == "login" || k == "wait" || k == "expect") kinds++;
             else if(k == "within_ms") { if(!s.contains("expect")) out.push_back(at + ": \"within_ms\" belongs to an \"expect\""); }
             else if(k == "hold_ms") { if(!s.contains("press")) out.push_back(at + ": \"hold_ms\" belongs to a \"press\""); }
-            else if(k.rfind('_', 0) != 0) out.push_back(at + ": unknown key \"" + k + "\" (set, press, wait, expect, within_ms, hold_ms)");
+            else if(k.rfind('_', 0) != 0) out.push_back(at + ": unknown key \"" + k + "\" (set, press, login, wait, expect, within_ms, hold_ms)");
         }
-        if(kinds != 1) { out.push_back(at + ": one of \"set\", \"press\", \"wait\", \"expect\" (" + std::to_string(kinds) + " given)"); continue; }
+        if(kinds != 1) { out.push_back(at + ": one of \"set\", \"press\", \"login\", \"wait\", \"expect\" (" + std::to_string(kinds) + " given)"); continue; }
         if(const json* p = jget(s, "press"); p && (!p->is_string() || p->get_ref<const std::string&>().empty()))
             out.push_back(at + ": \"press\": the \"name\" of a widget");
+        if(const json* l = jget(s, "login")) {
+            if(!l->is_string()) out.push_back(at + ": \"login\": the name of a user (\"\": nobody)");
+            else if(const std::string& name = l->get_ref<const std::string&>(); !name.empty()) {
+                std::string names;
+                bool found = false;
+                for(const UserInfo& u : users().list()) { found = found || iequals(u.name, name); names += (names.empty() ? "" : ", ") + u.name; }
+                if(!found) out.push_back(at + ": \"login\": no user \"" + name + "\" (" + (names.empty() ? "the project has no users" : names) + ")");
+            }
+        }
         if(const json* h = jget(s, "hold_ms"); h && !wait_ms(*h)) out.push_back(at + ": \"hold_ms\": the time in ms, 0 .. " + std::to_string(kMaxWaitMs));
         if(const json* set = jget(s, "set")) {
             if(!set->is_object() || set->empty()) out.push_back(at + ": \"set\": { \"<tag>\": <value>, ... }");
@@ -118,7 +144,7 @@ std::vector<std::string> scenario_problems(const json& scenario)
             if(!e->is_object()) { out.push_back(at + ": \"expect\": " + forms); continue; }
             const char* kind = e->contains("tag") ? "tag" : e->contains("screen") ? "screen" : e->contains("popup") ? "popup" : e->contains("alarm") ? "alarm" : "";
             const std::string k(kind);
-            const std::set<std::string> keys = k == "tag" ? std::set<std::string>{ "tag", "value" } : k == "alarm" ? std::set<std::string>{ "alarm", "active" }
+            const std::set<std::string> keys = k == "tag" ? std::set<std::string>{ "tag", "value", "gt", "ge", "lt", "le", "ne" } : k == "alarm" ? std::set<std::string>{ "alarm", "active" }
                                                                                                        : std::set<std::string>{ k };
             if(k.empty()) { out.push_back(at + ": \"expect\": " + forms); continue; }
             for(auto it = e->begin(); it != e->end(); ++it)
@@ -145,7 +171,18 @@ std::vector<std::string> scenario_problems(const json& scenario)
             std::string why;
             if(tag.empty()) out.push_back(at + ": expect: \"tag\" is needed");
             else if(!t) out.push_back(at + ": expect: unknown tag \"" + tag + "\"");
-            if(!value) out.push_back(at + ": expect: \"value\" is needed");
+            bool compared = false;
+            for(const char* op : kCompare)
+                if(const json* c = jget(*e, op)) {
+                    if(!c->is_number()) out.push_back(at + ": expect: \"" + op + "\": a number");
+                    compared = true;
+                }
+            if(compared) {
+                if(value) out.push_back(at + ": expect: \"value\" or a comparison (gt, ge, lt, le, ne), not both");
+                if(t && t->type() == TagType::String) out.push_back(at + ": expect: \"" + tag + "\" holds a text: compare it with \"value\"");
+                continue;
+            }
+            if(!value) out.push_back(at + ": expect: \"value\" (or gt, ge, lt, le, ne) is needed");
             else if(!plain_value(*value)) out.push_back(at + ": expect: \"value\" is true / false, a number or a text");
             else if(t && !wanted(*t, *value, &why)) out.push_back(at + ": expect: \"" + tag + "\" never holds " + value_text(*value) + ": " + why);
         }
@@ -189,6 +226,16 @@ ScenarioResult run_scenario(const json& scenario, const std::function<void(uint3
         for(const std::string& p : problems) r.lines.push_back("FAIL " + p);
         r.failed = static_cast<int>(problems.size());
         return r;
+    }
+    // "simulation": true - the project's own, while the steps run (the PLCs' tags stay memory)
+    struct Simulated {
+        DriverRegistry reg;
+        ~Simulated() { reg.stop_all(); }
+    } simulated;
+    if(jbool(scenario, "simulation", false)) {
+        simulated.reg.register_builtins();
+        const json one = simulation_driver(*project().section("simulation"));
+        simulated.reg.load(&one);
     }
     // the finger: a pointer device as a touch screen is one (made at the first press, gone at the end)
     ScriptPointer finger;
@@ -242,6 +289,15 @@ ScenarioResult run_scenario(const json& scenario, const std::function<void(uint3
             advance(0);
             pass(what);
         }
+        else if(const json* l = jget(s, "login")) {
+            // a user without typing the PIN; the login screen, when it is open, goes on as after a good PIN. Nobody: as
+            // the operator logs out (a screen that asks for a level closes)
+            const std::string name = l->get<std::string>();
+            if(name.empty()) users().logout();
+            else users().preview_as(name);
+            advance(0);
+            pass(name.empty() ? std::string("login: nobody") : "login \"" + name + "\"");
+        }
         else if(const json* w = jget(s, "wait")) {
             const uint32_t ms = static_cast<uint32_t>(w->get<double>());
             advance(ms);
@@ -251,7 +307,20 @@ ScenarioResult run_scenario(const json& scenario, const std::function<void(uint3
             // what is looked at, what it should be and what it is
             std::string what;
             std::function<bool(std::string&)> holds;
-            if(e->contains("tag")) {
+            const bool compared = e->contains("tag") && !e->contains("value");
+            if(compared) {
+                const std::string tag = jstr(*e, "tag", "");
+                const Tag* t = tags().find(tag);
+                std::vector<std::pair<std::string, double>> all;
+                what = "expect " + tag;
+                for(const char* op : kCompare)
+                    if(const json* c = jget(*e, op)) { all.emplace_back(op, c->get<double>()); what += std::string(" ") + op + " " + value_text(*c); }
+                holds = [t, all](std::string& is) {
+                    is = t->get().format();
+                    return std::all_of(all.begin(), all.end(), [&](const auto& c) { return compares(c.first, *t, t->get(), c.second); });
+                };
+            }
+            else if(e->contains("tag")) {
                 const std::string tag = jstr(*e, "tag", "");
                 const Tag* t = tags().find(tag);
                 const Value want = *wanted(*t, (*e)["value"], nullptr);
@@ -290,7 +359,7 @@ ScenarioResult run_scenario(const json& scenario, const std::function<void(uint3
                 waited += step;
                 ok = holds(is);
             }
-            if(ok) pass(what);
+            if(ok) pass(what + (compared ? ": it is " + is : ""));      // (how far it got: the next limit is written from it)
             else fail(what + ": " + (e->contains("tag") ? "it is " + is : is));
         }
     }

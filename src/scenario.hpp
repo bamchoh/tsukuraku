@@ -5,8 +5,10 @@
 //       { "set": { "line_ready": true, "temp": 25 } },          what the PLC gives (a "ro" row's tag too)
 //       { "press": "start_btn" },                                the widget of that "name", at its middle, as a finger
 //       { "press": "jog", "hold_ms": 500 },                      ... held that long (80 ms without)
+//       { "login": "op" },                                       a user of the project, without the PIN ("": nobody)
 //       { "wait": 300 },                                         ms, real time (scripts, alarms, transfers run)
 //       { "expect": { "tag": "line_running", "value": true } },  now
+//       { "expect": { "tag": "pos", "gt": 100, "le": 200 } },    a number: gt, ge, lt, le, ne
 //       { "expect": { "screen": "main" } },                      the screen shown
 //       { "expect": { "popup": "confirm" } },                    open ("": no popup is open)
 //       { "expect": { "alarm": "temp_hi", "active": true } },
@@ -16,7 +18,7 @@
 // not shown - said, nothing is pressed. Nobody is logged in when it starts.
 //
 // While it runs the PLCs' tags are memory (write_tag.hpp set_write_memory): what the HMI writes goes into the tag when
-// the driver - made from the project, never started - would send it; "simulation" is off; every PLC tag counts as read
+// the driver - made from the project, never started - would send it; "simulation" is off, unless the scenario says "simulation": true; every PLC tag counts as read
 // (its alarms are checked from the start).
 #pragma once
 #include <cstdint>
