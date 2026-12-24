@@ -564,7 +564,7 @@ Object.assign(I18N.TEXT_JA, {
 });
 
 // ---- trend
-Object.assign(I18N.KEYS_JA, { group: 'ロギンググループ', range_s: '表示する期間 (秒)', buckets: '横の点数', refresh_ms: '更新周期 (ms)', legend: '凡例を出す', limits: '上限と下限の線', equipment: '設備' });
+Object.assign(I18N.KEYS_JA, { group: 'ロギンググループ', range_s: '表示する期間 (秒)', buckets: '横の点数', refresh_ms: '更新周期 (ms)', legend: '凡例を出す', limits: '上限と下限の線', order: '並び順', equipment: '設備' });
 Object.assign(I18N.TEXT_JA, { 'Trend': 'トレンド', 'Bar chart': '棒グラフ' });
 Object.assign(I18N.KEYS_JA, { bucket_s: '1 本の秒数', start: '始まり', target: '目標', target_color: '目標の線の色', show_values: '数値を出す', label: '表示名', 'label (time)': '時刻の書式' });
 Object.assign(I18N.TEXT_JA, { 'Log view': 'ログ表示', 'Meter': 'メーター', 'Date and time input': '日付と時刻の入力', 'Table': '表' });
@@ -1257,6 +1257,7 @@ Object.assign(I18N.TEXT_JA, {
   'pixels before a list scrolls (10; 8 with jitter, which already takes the wander out)': '一覧がスクロールし始めるまでの距離（px。10。jitter を使うなら 8）',
   'one line per touch in the system log: how far the readings wandered': 'タッチごとに 1 行、システムログに読み取りのぶれを書く',
   'dashed lines across the chart at a value: the upper and the lower limit (a name is optional: else the value)': 'グラフを横切る破線を、決めた値の高さに引く（上限と下限など）。名前は省略でき、省略すると値を出す',
+  'current: the newest first, or the most severe first (a critical alarm stays on top when newer warnings come)': '現在の一覧: 新しい順か、重大な順（後から軽い警報が来ても、重大な警報が一番上に残る）',
   'the names under the chart; a name that does not fit next to the buttons goes on below': 'グラフの下に名前を出す。ボタンの横に入らない名前は下の行へ',
   'increase: what the tag grew by in each bar (a counter: production per hour); value: its last value in each bar': 'increase: 棒ごとのタグの増え分（カウンター: 1 時間ごとの生産数）。value: 棒ごとの最後の値',
   'one bar = this many seconds, on the clock (3600 = whole hours)': '1 本の棒 = この秒数（時計に合わせる。3600 = 1 時間ごと）',

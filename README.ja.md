@@ -3713,6 +3713,7 @@ hml_runtime --export-data-log process.csv projects/demo/project.json --group pro
 | -------------- | ------------------------------------------------------------------------------------------------------ |
 | `mode`         | `current`（既定: 発生中か未確認のアラーム、新しい順）/ `history`（記録、新しい順。ページ送りと重要度の絞り込み付き） |
 | `rows`         | `current`: 表示する最大行数（既定 50、超えた分は「+N more」）。`history`: 1 ページの行数（既定 20）     |
+| `order`        | `current`: `newest`（既定: 新しい順）/ `severity`（重大な順、同じ重要度では新しい順。後から軽い警報が来ても、重大な警報が一番上に残る） |
 | `row_height`   | 行の高さ（既定 40 px。指で押しやすい高さ）                                                             |
 | `columns`      | `time` / `severity` / `equipment` / `message` / `state` から選んで並べる（既定 `time, message, state`）。列はそろう: 各列はいちばん長い中身の幅になる |
 | `ack_on_tap`   | `current`: 行をタップするとそのアラームを確認する（既定 `true`）。バナーでは既定 `false`               |

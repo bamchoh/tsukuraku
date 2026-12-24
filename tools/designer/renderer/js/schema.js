@@ -191,6 +191,7 @@ const SCHEMA = {
                              { k: 'labels', t: 'map', hint: 'the texts of the widget', keys: () => ['empty', 'alarm', 'count', 'time', 'day', 'week', 'month', 'all', 'by_count', 'by_time'] }] },
     alarm_list: { label: 'Alarm list', def: { w: '100%', h: 240, ack_on_tap: true },
                 props: [{ k: 'mode', t: 'select', o: ['', 'current', 'history'], empty: 'current', d: 'current', out: 'problem' }, { k: 'rows', t: 'number', dNote: '20 (current), 50 (history)' },
+                        { k: 'order', t: 'select', o: ['', 'newest', 'severity'], empty: 'newest', d: 'newest', out: 'problem', hint: 'current: the newest first, or the most severe first (a critical alarm stays on top when newer warnings come)' },
                         { k: 'row_height', t: 'number', d: 40 }, { k: 'columns', t: 'csv', hint: 'in this order, from: time, severity, equipment, message, state' }, { k: 'ack_on_tap', t: 'bool' },
                         { k: 'shelve_on_hold', t: 'bool', d: true, hint: 'holding a row offers to shelve the alarm' },
                         { k: 'procedure', t: 'bool', d: true, hint: 'alarms with a procedure get a mark; a tap on it opens the steps' },

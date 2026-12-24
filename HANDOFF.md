@@ -14,13 +14,15 @@
   The list in the open designer was not looked at (Windows).
 - #1015 merged (stage 3 record + the advice): `--usability` says in one line which number tags without min / max
   would be cut and at which value. One line, not findings: per widget it was 128 finds on one demo (note in usability.cpp).
-- Next: what is open from stage 4 (below); for the user to decide: pictures for #813. The `bakery` demo has 26 more contrast lines (not
+- Next: draw the alarm and trend requests again with the changed skill (do the findings go away?); for the user to decide: pictures for #813. The `bakery` demo has 26 more contrast lines (not
   fixed). Medium tests not run locally (no driver touched).
 - #1016 merged: the canvas takes the line height from the project's font file (Canvas.measureLine), as TinyTTF does.
 - #1017 merged: stage 4 (alarms-add, recipe10, trend8, two runs each, 70 of 72), `limits` of `trend`, the number pad's band in a low popup, skill gaps.
-- Branch `press-after-goto`: a scenario `press` waits for the change of the screen; goto back in the same pass (LVGL ignored it: wrong screen drawn);
-  `labels.live` of `trend`; contrast no longer measured against a row out of sight. User (2026-12-24): find, fix and merge in a cycle without asking.
-- Open from stage 4: the most serious alarm can be out of view in a list.
+- #1018 merged: a scenario `press` waits for the change of the screen; goto back in the same pass (LVGL ignored it: wrong screen drawn);
+  `labels.live` of `trend`; contrast no longer measured against a row out of sight.
+- Branch `alarm-list-order`: `alarm_list` "order": "severity" (default stays newest first). With it all points of stage 4 are done.
+- User (2026-12-24): find, fix and merge in a cycle without asking.
+- Medium tests run in 2 min instead of 6.5 when split by `--source-file` into parts run side by side.
 - Live runs without a window work here: `SDL_VIDEODRIVER=dummy build-sdl/bin/hml_runtime ... --click x,y,ms --shot-at ms,file`.
 - The designer runs on Linux (first tried 2026-12-24; on hold, user; libwebkit2gtk-4.1-dev + libsdl2-dev installed): `cmake -S . -B build-sdl -G Ninja
   -DHML_BACKEND=sdl -DHML_DESIGNER=ON`. `ui_tests.js` injected into the page (--renderer <copy>): 173 of 185 pass; 11 need ui_test.py

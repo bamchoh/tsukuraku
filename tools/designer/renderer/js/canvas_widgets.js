@@ -536,6 +536,8 @@ Object.assign(Canvas, {
     const h = Math.max(16, U.num(w.row_height, 40));
     const body = U.el('div', { class: 'lv-al-body' });
     const items = this.alarmSamples().filter(a => !w.severity || String(a.severity || 'warning').toLowerCase() === String(w.severity).toLowerCase());
+    const rank = a => ({ critical: 4, error: 3, alarm: 3, info: 1 })[String(a.severity || 'warning').toLowerCase()] || 2;
+    if (!history && w.order === 'severity') items.sort((a, b) => rank(b) - rank(a));
     // (at least three rows, so that the three states - not acknowledged, acknowledged, cleared - are all shown)
     const rows = items.length ? Math.min(Math.max(items.length * (history ? 2 : 1), 3), Math.max(1, U.num(w.rows, history ? 20 : 50)), 6) : 0;
     if (!items.length) body.append(U.el('div', { class: 'lv-al-empty' }, lab.empty || 'No alarms'));
