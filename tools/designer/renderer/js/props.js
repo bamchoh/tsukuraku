@@ -400,7 +400,10 @@ const Props = {
       if (mapRow) App.toast(I18N.f('Tag "{0}" was added ({1}), connected by this row', n, type), 4000, at);
       else App.toast(I18N.f('Tag "{0}" was added ({1}). To connect it to a device, map it in the Drivers tab', n, type), 4000);
     } }, '+');
-    return U.el('span', { class: 'inline tag-add' }, input, add);
+    // (a misspelled name: the tag it is close to, as the list of problems offers it. #1002)
+    const to = M.closeTag(n);
+    const use = to ? U.el('button', { class: 'mini tag-close', title: I18N.f('Use "{0}"', to), onclick: () => { input.value = to; input.dispatchEvent(new Event('change')); } }, '→ ' + to) : null;
+    return U.el('span', { class: 'inline tag-add' }, input, use, add);
   },
   render() {
     const el = this.el; el.innerHTML = '';

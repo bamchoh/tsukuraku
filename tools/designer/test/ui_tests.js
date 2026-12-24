@@ -896,6 +896,27 @@
     }
   });
 
+  await test('a tag field with a misspelled tag: the tag it is close to beside it, one click takes it (#1002)', async () => {
+    Panels.showView('screen');
+    const cur = M.st.cur, toast = App.toast, tags = M.st.project.tags.length;
+    App.toast = () => {};
+    M.addScreen('ui_use_tag');
+    const idx = M.st.cur;
+    try {
+      M.mutate(() => { M.st.project.tags.push({ name: 'ui_level_sp', type: 'int' });
+        M.screen().children = [{ type: 'button', x: 50, y: 60, w: 100, h: 40, text: 'GO', on_click: { action: 'set', tag: 'ui_levle_sp', value: 1 } }]; });
+      M.st.sel = [0]; App.doRefresh(); await frame();
+      const use = document.querySelector('#props .tag-add button.tag-close');
+      ok(use && use.textContent.includes('ui_level_sp'), 'the close tag is offered');
+      ok(document.querySelector('#props .tag-add button:not(.tag-uses):not(.tag-close)'), 'and "+" as before');
+      use.click(); await frame();
+      eq(M.get([0]).on_click.tag, 'ui_level_sp', 'taken');
+      ok(!document.querySelector('#props .tag-close'), 'nothing more to offer');
+    } finally {
+      App.toast = toast; M.removeScreen(idx); M.st.cur = cur; M.st.project.tags.length = tags; M.st.sel = []; App.doRefresh();
+    }
+  });
+
   // A problem of a row far down a long table opened the page at its top: the row was not even in the document (review 5, Z12)
   await test('a tag field with a tag the project does not have: "+" beside it makes the tag', async () => {
     Panels.showView('screen');

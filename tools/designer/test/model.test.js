@@ -2431,6 +2431,12 @@ test('M advice: the sound off from the start (#719); a pressed widget under the 
   M.screen().children.push({ type: 'panel', w: 100, h: 50, children: [{ type: 'comm_badge' }] });
   assert.ok(!M.advice().some(p => /corner sign/.test(p.text)));
   M.screen().children.pop();
+  // (a hidden one, or one too small for the symbol, is no place: badge.cpp, #969)
+  for (const w of [{ type: 'panel', hidden: true, children: [{ type: 'comm_badge' }] }, { type: 'comm_badge', w: 56, h: 16 }]) {
+    M.screen().children.push(w);
+    assert.ok(M.advice().some(p => /corner sign/.test(p.text)), JSON.stringify(w));
+    M.screen().children.pop();
+  }
   M.addScreen('tpl');
   M.st.screens[1].data.children = [{ type: 'comm_badge' }];
   M.st.screens[0].data.template = 'tpl';

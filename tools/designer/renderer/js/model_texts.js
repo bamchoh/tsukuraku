@@ -340,7 +340,8 @@ Object.assign(M, {
       if (Array.isArray(p.drivers) && p.drivers.length) {
         const side = W < 600 ? 44 : 48, takes = ['button', 'switch', 'checkbox', 'slider', 'arc', 'dropdown', 'roller', 'textarea'];
         // (a screen with a "comm_badge" widget - or a template with one - has the sign there, not in the corner)
-        const hasPlace = ch => Array.isArray(ch) && ch.some(w => w && typeof w === 'object' && (w.type === 'comm_badge' || hasPlace(w.children)));
+        const hasPlace = ch => Array.isArray(ch) && ch.some(w => w && typeof w === 'object' && w.hidden !== true
+          && (w.type === 'comm_badge' ? !(w.w < 24) && !(w.h < 24) : hasPlace(w.children)));      // (hidden, or too small for the symbol: no place)
         this.st.screens.forEach((s, si) => {
           if (!s.data || s.data.popup) return;
           if (hasPlace(s.data.children)) return;
