@@ -1,0 +1,180 @@
+{
+ "title": "排水処理設備",
+ "display": {
+  "width": 1280,
+  "height": 800
+ },
+ "theme": {
+  "dark": true,
+  "primary": "#1976d2",
+  "secondary": "#ff9800",
+  "font": 16
+ },
+ "start_screen": "main",
+ "tags": [
+  {
+   "name": "raw_level",
+   "type": "float",
+   "init": 62,
+   "min": 0,
+   "max": 100
+  },
+  {
+   "name": "react_level",
+   "type": "float",
+   "init": 55,
+   "min": 0,
+   "max": 100
+  },
+  {
+   "name": "react_ph",
+   "type": "float",
+   "init": 6.8,
+   "min": 0,
+   "max": 14
+  },
+  {
+   "name": "feed_flow",
+   "type": "float",
+   "init": 60,
+   "min": 0,
+   "max": 200
+  },
+  {
+   "name": "p1_state",
+   "type": "int",
+   "init": 1
+  },
+  {
+   "name": "p2_state",
+   "type": "int",
+   "init": 0
+  },
+  {
+   "name": "v1_state",
+   "type": "int",
+   "init": 1
+  },
+  {
+   "name": "p1_cmd",
+   "type": "bool",
+   "init": true
+  },
+  {
+   "name": "p2_cmd",
+   "type": "bool",
+   "init": false
+  },
+  {
+   "name": "v1_cmd",
+   "type": "bool",
+   "init": true
+  },
+  {
+   "name": "raw_inflow",
+   "type": "float",
+   "init": 30,
+   "min": 0,
+   "max": 200
+  },
+  {
+   "name": "p1_can_start",
+   "type": "bool",
+   "init": false
+  },
+  {
+   "name": "p2_can_start",
+   "type": "bool",
+   "init": false
+  },
+  {
+   "name": "p1_note",
+   "type": "int",
+   "init": 0
+  },
+  {
+   "name": "p2_note",
+   "type": "int",
+   "init": 1
+  },
+  {
+   "name": "flow_in",
+   "type": "bool",
+   "init": true
+  },
+  {
+   "name": "flow_feed",
+   "type": "bool",
+   "init": true
+  },
+  {
+   "name": "flow_p1",
+   "type": "bool",
+   "init": true
+  },
+  {
+   "name": "flow_p2",
+   "type": "bool",
+   "init": false
+  },
+  {
+   "name": "flow_out",
+   "type": "bool",
+   "init": true
+  },
+  {
+   "name": "sim_p1_fault",
+   "type": "bool",
+   "init": false
+  },
+  {
+   "name": "sim_p2_fault",
+   "type": "bool",
+   "init": false
+  }
+ ],
+ "drivers": [],
+ "screens": [
+  "screens/main.json",
+  "screens/pump1.json",
+  "screens/pump2.json",
+  "screens/valve1.json"
+ ],
+ "font": {
+  "file": "assets/fonts/NotoSansJP-subset.otf"
+ },
+ "simulation": {
+  "items": [
+   {
+    "tag": "raw_inflow",
+    "mode": "sine",
+    "min": 24,
+    "max": 36,
+    "period_ms": 40000
+   }
+  ]
+ },
+ "scripts": [
+  {
+   "name": "plant_sim",
+   "trigger": "interval",
+   "interval_ms": 500,
+   "file": "scripts/plant_sim.lua"
+  },
+  {
+   "name": "derive",
+   "trigger": "tag",
+   "tags": [
+    "p1_state",
+    "p2_state",
+    "p1_cmd",
+    "p2_cmd",
+    "v1_state",
+    "feed_flow",
+    "raw_inflow",
+    "react_level"
+   ],
+   "file": "scripts/derive.lua"
+  }
+ ]
+}

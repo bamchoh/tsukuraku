@@ -1,0 +1,257 @@
+{
+  "title": "New HMI",
+  "display": {
+    "width": 800,
+    "height": 480
+  },
+  "theme": {
+    "dark": true,
+    "primary": "#1976d2",
+    "secondary": "#ff9800",
+    "font": 16
+  },
+  "font": {
+    "file": "assets/fonts/NotoSansJP-subset.otf"
+  },
+  "languages": [
+    "en",
+    "ja"
+  ],
+  "start_screen": "main",
+  "tags": [
+    {
+      "name": "x_pos",
+      "type": "float",
+      "init": 120,
+      "min": 0,
+      "max": 500
+    },
+    {
+      "name": "z_pos",
+      "type": "float",
+      "init": 10,
+      "min": 0,
+      "max": 150
+    },
+    {
+      "name": "x_jog_left",
+      "type": "bool",
+      "init": false
+    },
+    {
+      "name": "x_jog_right",
+      "type": "bool",
+      "init": false
+    },
+    {
+      "name": "x_jog_fast",
+      "type": "bool",
+      "init": false
+    },
+    {
+      "name": "z_jog_up",
+      "type": "bool",
+      "init": false
+    },
+    {
+      "name": "z_jog_down",
+      "type": "bool",
+      "init": false
+    },
+    {
+      "name": "z_jog_fast",
+      "type": "bool",
+      "init": false
+    },
+    {
+      "name": "gripper_close",
+      "type": "bool",
+      "init": false
+    },
+    {
+      "name": "gripper_state",
+      "type": "int",
+      "init": 1,
+      "min": 0,
+      "max": 2
+    },
+    {
+      "name": "sim_mode",
+      "type": "bool",
+      "init": true
+    }
+  ],
+  "drivers": [],
+  "users": {
+    "levels": [
+      "@level_maintenance",
+      "@level_admin"
+    ],
+    "list": [
+      {
+        "name": "maintenance",
+        "level": 1,
+        "pin": "776078"
+      },
+      {
+        "name": "admin",
+        "level": 2,
+        "pin": "729950"
+      }
+    ],
+    "auto_logout_s": 300
+  },
+  "scripts": [
+    {
+      "name": "sim_motion",
+      "trigger": "interval",
+      "interval_ms": 50,
+      "file": "scripts/sim_motion.lua"
+    }
+  ],
+  "texts": {
+    "title": {
+      "en": "Manual operation",
+      "ja": "手動操作"
+    },
+    "simulation": {
+      "en": "SIMULATION",
+      "ja": "シミュレーション"
+    },
+    "lang_other": {
+      "en": "日本語",
+      "ja": "English"
+    },
+    "login": {
+      "en": "Log in",
+      "ja": "ログイン"
+    },
+    "logout": {
+      "en": "Log out",
+      "ja": "ログアウト"
+    },
+    "not_logged_in": {
+      "en": "Not logged in",
+      "ja": "未ログイン"
+    },
+    "level_maintenance": {
+      "en": "Maintenance",
+      "ja": "保全"
+    },
+    "level_admin": {
+      "en": "Administrator",
+      "ja": "管理者"
+    },
+    "view_only": {
+      "en": "View only. Only maintenance can move the unit: press “Log in”.",
+      "ja": "表示のみです。操作できるのは保全担当だけです。「ログイン」を押してください。"
+    },
+    "hold_hint": {
+      "en": "Hold an axis button to move. The axis stops when you let go.",
+      "ja": "軸のボタンは、押している間だけ動きます。離すと止まります。"
+    },
+    "x_axis": {
+      "en": "X axis (left / right)",
+      "ja": "X 軸（左右）"
+    },
+    "z_axis": {
+      "en": "Z axis (down)",
+      "ja": "Z 軸（下降量）"
+    },
+    "x_locked": {
+      "en": "X is locked",
+      "ja": "X 軸は動かせません"
+    },
+    "x_locked_why": {
+      "en": "Z is more than 20 mm down. Raise Z to 20 mm or less.",
+      "ja": "Z 軸が上端から 20 mm より下にあります。20 mm 以内まで上げてください。"
+    },
+    "x_free": {
+      "en": "X can move",
+      "ja": "X 軸を動かせます"
+    },
+    "x_free_why": {
+      "en": "Z is within 20 mm of the top.",
+      "ja": "Z 軸は上端から 20 mm 以内です。"
+    },
+    "x_left_end": {
+      "en": "Left end",
+      "ja": "左端"
+    },
+    "x_right_end": {
+      "en": "Right end",
+      "ja": "右端"
+    },
+    "z_top_end": {
+      "en": "Top end",
+      "ja": "上端"
+    },
+    "z_bottom_end": {
+      "en": "Bottom end",
+      "ja": "下端"
+    },
+    "left_fast": {
+      "en": "◀◀\nFast",
+      "ja": "◀◀\n高速"
+    },
+    "left_slow": {
+      "en": "◀\nSlow",
+      "ja": "◀\n低速"
+    },
+    "right_slow": {
+      "en": "▶\nSlow",
+      "ja": "▶\n低速"
+    },
+    "right_fast": {
+      "en": "▶▶\nFast",
+      "ja": "▶▶\n高速"
+    },
+    "up_fast": {
+      "en": "▲▲ Fast",
+      "ja": "▲▲ 高速"
+    },
+    "up_slow": {
+      "en": "▲ Slow",
+      "ja": "▲ 低速"
+    },
+    "down_slow": {
+      "en": "▼ Slow",
+      "ja": "▼ 低速"
+    },
+    "down_fast": {
+      "en": "▼▼ Fast",
+      "ja": "▼▼ 高速"
+    },
+    "gripper": {
+      "en": "Gripper",
+      "ja": "グリッパー"
+    },
+    "gripper_is_open": {
+      "en": "Open",
+      "ja": "開いています"
+    },
+    "gripper_is_closed": {
+      "en": "Closed",
+      "ja": "閉じています"
+    },
+    "gripper_moving": {
+      "en": "Moving…",
+      "ja": "動作中…"
+    },
+    "gripper_unknown": {
+      "en": "Unknown",
+      "ja": "不明"
+    },
+    "do_open": {
+      "en": "Open gripper",
+      "ja": "開く"
+    },
+    "do_close": {
+      "en": "Close gripper",
+      "ja": "閉じる"
+    }
+  },
+  "screens": [
+    "screens/main.json"
+  ]
+}

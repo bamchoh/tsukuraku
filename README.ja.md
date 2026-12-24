@@ -786,9 +786,9 @@ usability (3 found; dpi 130 (assumed: set display.dpi to the panel's): press 48 
 | `small` | 指より小さい、押す部品。文字ありは 9.4 x 15.6 mm（130 dpi で 48 x 80 px）、記号や画像だけなら 9.4 x 9.4 mm。`switch`、`checkbox`、`slider`、`arc`、`roller` は短い辺で測る。`alarm_banner` は `"ack_on_tap": true` のとき対象になる |
 | `close` | 1.5 mm（8 px）より近い、押す部品の 2 つ。1 つのタグで同時には出ない 2 つ（同じタグの `visible` / `hidden` で入れ替わる、同じ場所の Start と Stop）、押すと同じことをする 2 つ（`on_click` が同じ）、`visible` の連動で出て相手を丸ごと覆う層も比べない |
 | `danger` | 止める・リセットする・消す部品が、ほかの押す部品から 4.7 mm（24 px）より近い。危ない部品は、部品の `"usability": { "danger": true }`、なければ `exit` / `restart`、なければタグに書く操作と単語（stop、reset、delete、clear、停止、リセット、削除 …）で見分ける。確認のポップアップを開くもの、長押しだけで動くものは除く |
-| `colour` | 色だけがタグに従う部品（ランプ、`bg_color` の map）。そのタグを、部品自身、その中、上、隣（同じパネルの 2 mm 以内のラベル）のどれも、ほかの形で出していない |
+| `colour` | 色だけがタグに従う部品（ランプ、`bg_color` の map）。そのタグを、部品自身、その中、上、隣（同じパネルの 2 mm 以内のラベル）のどれも、ほかの形で出していない。アラームの重要度が 2 種類以上あるのに `severity` の列がない `alarm_list` |
 | `contrast` | 文字と背景の明暗の比が 4.5 : 1 未満（24 px 以上は 3 : 1）。WCAG の比で、色の `map` の値ごと（文字と、それを囲むパネルの色を、その値のものに揃えて測る）、チェックした状態のボタン、半透明のパネルは見えるとおりに測る。無効の部品は除く。背景が画像やグラデーションなら「測っていない」と出す |
-| `text` | 2.7 mm（14 px）より小さいフォント。ある言語で部品に収まらない文字（タグの `min` / `max` の値を出したときの数字も） |
+| `text` | 2.7 mm（14 px）より小さいフォント。ある言語で部品に収まらない文字（タグの `min` / `max` の値を出したときの数字も）。ほかの文字に重なって描かれる文字（`visible` で後から出るものも） |
 
 - 基準は mm で持ち、`display.dpi`（既定 130。上の数字）で px に直します。実際の大きさで測るには、`display.dpi` をパネルの値にしてください（3.5 インチ 480 x 320 なら約 165）。
 - project.json の `"usability"` で変えられます: `touch_mm`、`touch_text_mm`、`gap_mm`、`danger_mm`、`font_mm`、`contrast`、`gloves`（`true`: 11 x 18.8 mm、130 dpi で 56 x 96 px）、`skip`（使わない規則: `["contrast"]`）。

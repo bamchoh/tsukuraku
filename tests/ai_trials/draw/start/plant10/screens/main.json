@@ -1,0 +1,3135 @@
+{
+ "name": "main",
+ "scrollable": false,
+ "style": {
+  "pad": 0,
+  "bg_color": "#141a22"
+ },
+ "children": [
+  {
+   "type": "panel",
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 64,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 0,
+    "bg_color": "#1f2a38"
+   }
+  },
+  {
+   "type": "label",
+   "x": 16,
+   "y": 16,
+   "text": "第2工場 排水処理設備 系統図",
+   "style": {
+    "font": 24,
+    "text_color": "#ffffff"
+   }
+  },
+  {
+   "type": "label",
+   "x": 432,
+   "y": 20,
+   "w": 440,
+   "text": "SIMULATION  模擬の値です（PLC未接続）",
+   "style": {
+    "font": 16,
+    "text_color": "#f5b942",
+    "text_align": "center"
+   },
+   "bind": {
+    "visible": "sys.sim.active"
+   }
+  },
+  {
+   "type": "label",
+   "x": -16,
+   "y": 20,
+   "style": {
+    "font": 16,
+    "text_color": "#a9b8c6"
+   },
+   "align": "top_right",
+   "bind": {
+    "text": "sys.datetime"
+   }
+  },
+  {
+   "type": "panel",
+   "x": 376,
+   "y": 220,
+   "w": 176,
+   "h": 160,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 2,
+    "radius": 8,
+    "bg_color": "#1f2a38",
+    "border_color": "#6f8aa6"
+   }
+  },
+  {
+   "type": "panel",
+   "x": 376,
+   "y": 440,
+   "w": 176,
+   "h": 160,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 2,
+    "radius": 8,
+    "bg_color": "#1f2a38",
+    "border_color": "#6f8aa6"
+   }
+  },
+  {
+   "type": "panel",
+   "x": 1032,
+   "y": 440,
+   "w": 152,
+   "h": 160,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 2,
+    "radius": 8,
+    "bg_color": "#1f2a38",
+    "border_color": "#6f8aa6"
+   }
+  },
+  {
+   "type": "panel",
+   "x": 16,
+   "y": 264,
+   "w": 72,
+   "h": 16,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 0,
+    "bg_color": "#46566a"
+   }
+  },
+  {
+   "type": "panel",
+   "x": 272,
+   "y": 512,
+   "w": 64,
+   "h": 16,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 0,
+    "bg_color": "#46566a"
+   }
+  },
+  {
+   "type": "panel",
+   "x": 320,
+   "y": 292,
+   "w": 16,
+   "h": 220,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 0,
+    "bg_color": "#46566a"
+   }
+  },
+  {
+   "type": "panel",
+   "x": 336,
+   "y": 292,
+   "w": 92,
+   "h": 16,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 0,
+    "bg_color": "#46566a"
+   }
+  },
+  {
+   "type": "panel",
+   "x": 500,
+   "y": 292,
+   "w": 100,
+   "h": 16,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 0,
+    "bg_color": "#46566a"
+   }
+  },
+  {
+   "type": "panel",
+   "x": 336,
+   "y": 512,
+   "w": 92,
+   "h": 16,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 0,
+    "bg_color": "#46566a"
+   }
+  },
+  {
+   "type": "panel",
+   "x": 500,
+   "y": 512,
+   "w": 116,
+   "h": 16,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 0,
+    "bg_color": "#46566a"
+   }
+  },
+  {
+   "type": "panel",
+   "x": 600,
+   "y": 308,
+   "w": 16,
+   "h": 204,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 0,
+    "bg_color": "#46566a"
+   }
+  },
+  {
+   "type": "panel",
+   "x": 600,
+   "y": 292,
+   "w": 200,
+   "h": 16,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 0,
+    "bg_color": "#46566a"
+   }
+  },
+  {
+   "type": "panel",
+   "x": 984,
+   "y": 512,
+   "w": 92,
+   "h": 16,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 0,
+    "bg_color": "#46566a"
+   }
+  },
+  {
+   "type": "panel",
+   "x": 1140,
+   "y": 512,
+   "w": 108,
+   "h": 16,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 0,
+    "bg_color": "#46566a"
+   }
+  },
+  {
+   "type": "panel",
+   "x": 16,
+   "y": 264,
+   "w": 72,
+   "h": 16,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 0,
+    "bg_color": "#1976d2"
+   },
+   "bind": {
+    "visible": "flow_in"
+   },
+   "children": [
+    {
+     "type": "panel",
+     "x": -32,
+     "y": 0,
+     "w": 128,
+     "h": 16,
+     "scrollable": false,
+     "clickable": false,
+     "style": {
+      "pad": 0,
+      "border_width": 0,
+      "radius": 0,
+      "bg_opa": 0
+     },
+     "children": [
+      {
+       "type": "line",
+       "x": 8,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 40,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 72,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 104,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      }
+     ],
+     "animate": {
+      "prop": "x",
+      "from": -32,
+      "to": 0,
+      "time": 1000,
+      "path": "linear",
+      "when": "flow_in"
+     }
+    }
+   ]
+  },
+  {
+   "type": "panel",
+   "x": 272,
+   "y": 512,
+   "w": 64,
+   "h": 16,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 0,
+    "bg_color": "#1976d2"
+   },
+   "bind": {
+    "visible": "flow_feed"
+   },
+   "children": [
+    {
+     "type": "panel",
+     "x": -32,
+     "y": 0,
+     "w": 128,
+     "h": 16,
+     "scrollable": false,
+     "clickable": false,
+     "style": {
+      "pad": 0,
+      "border_width": 0,
+      "radius": 0,
+      "bg_opa": 0
+     },
+     "children": [
+      {
+       "type": "line",
+       "x": 8,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 40,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 72,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 104,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      }
+     ],
+     "animate": {
+      "prop": "x",
+      "from": -32,
+      "to": 0,
+      "time": 1000,
+      "path": "linear",
+      "when": "flow_feed"
+     }
+    }
+   ]
+  },
+  {
+   "type": "panel",
+   "x": 320,
+   "y": 292,
+   "w": 16,
+   "h": 220,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 0,
+    "bg_color": "#1976d2"
+   },
+   "bind": {
+    "visible": "flow_p1"
+   },
+   "children": [
+    {
+     "type": "panel",
+     "x": 0,
+     "y": 0,
+     "w": 16,
+     "h": 256,
+     "scrollable": false,
+     "clickable": false,
+     "style": {
+      "pad": 0,
+      "border_width": 0,
+      "radius": 0,
+      "bg_opa": 0
+     },
+     "children": [
+      {
+       "type": "line",
+       "x": 3,
+       "y": 8,
+       "points": [
+        [
+         0,
+         6
+        ],
+        [
+         5,
+         0
+        ],
+        [
+         10,
+         6
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 3,
+       "y": 40,
+       "points": [
+        [
+         0,
+         6
+        ],
+        [
+         5,
+         0
+        ],
+        [
+         10,
+         6
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 3,
+       "y": 72,
+       "points": [
+        [
+         0,
+         6
+        ],
+        [
+         5,
+         0
+        ],
+        [
+         10,
+         6
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 3,
+       "y": 104,
+       "points": [
+        [
+         0,
+         6
+        ],
+        [
+         5,
+         0
+        ],
+        [
+         10,
+         6
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 3,
+       "y": 136,
+       "points": [
+        [
+         0,
+         6
+        ],
+        [
+         5,
+         0
+        ],
+        [
+         10,
+         6
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 3,
+       "y": 168,
+       "points": [
+        [
+         0,
+         6
+        ],
+        [
+         5,
+         0
+        ],
+        [
+         10,
+         6
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 3,
+       "y": 200,
+       "points": [
+        [
+         0,
+         6
+        ],
+        [
+         5,
+         0
+        ],
+        [
+         10,
+         6
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 3,
+       "y": 232,
+       "points": [
+        [
+         0,
+         6
+        ],
+        [
+         5,
+         0
+        ],
+        [
+         10,
+         6
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      }
+     ],
+     "animate": {
+      "prop": "y",
+      "from": 0,
+      "to": -32,
+      "time": 1000,
+      "path": "linear",
+      "when": "flow_p1"
+     }
+    }
+   ]
+  },
+  {
+   "type": "panel",
+   "x": 336,
+   "y": 292,
+   "w": 92,
+   "h": 16,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 0,
+    "bg_color": "#1976d2"
+   },
+   "bind": {
+    "visible": "flow_p1"
+   },
+   "children": [
+    {
+     "type": "panel",
+     "x": -32,
+     "y": 0,
+     "w": 128,
+     "h": 16,
+     "scrollable": false,
+     "clickable": false,
+     "style": {
+      "pad": 0,
+      "border_width": 0,
+      "radius": 0,
+      "bg_opa": 0
+     },
+     "children": [
+      {
+       "type": "line",
+       "x": 8,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 40,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 72,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 104,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      }
+     ],
+     "animate": {
+      "prop": "x",
+      "from": -32,
+      "to": 0,
+      "time": 1000,
+      "path": "linear",
+      "when": "flow_p1"
+     }
+    }
+   ]
+  },
+  {
+   "type": "panel",
+   "x": 500,
+   "y": 292,
+   "w": 100,
+   "h": 16,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 0,
+    "bg_color": "#1976d2"
+   },
+   "bind": {
+    "visible": "flow_p1"
+   },
+   "children": [
+    {
+     "type": "panel",
+     "x": -32,
+     "y": 0,
+     "w": 160,
+     "h": 16,
+     "scrollable": false,
+     "clickable": false,
+     "style": {
+      "pad": 0,
+      "border_width": 0,
+      "radius": 0,
+      "bg_opa": 0
+     },
+     "children": [
+      {
+       "type": "line",
+       "x": 8,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 40,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 72,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 104,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 136,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      }
+     ],
+     "animate": {
+      "prop": "x",
+      "from": -32,
+      "to": 0,
+      "time": 1000,
+      "path": "linear",
+      "when": "flow_p1"
+     }
+    }
+   ]
+  },
+  {
+   "type": "panel",
+   "x": 336,
+   "y": 512,
+   "w": 92,
+   "h": 16,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 0,
+    "bg_color": "#1976d2"
+   },
+   "bind": {
+    "visible": "flow_p2"
+   },
+   "children": [
+    {
+     "type": "panel",
+     "x": -32,
+     "y": 0,
+     "w": 128,
+     "h": 16,
+     "scrollable": false,
+     "clickable": false,
+     "style": {
+      "pad": 0,
+      "border_width": 0,
+      "radius": 0,
+      "bg_opa": 0
+     },
+     "children": [
+      {
+       "type": "line",
+       "x": 8,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 40,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 72,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 104,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      }
+     ],
+     "animate": {
+      "prop": "x",
+      "from": -32,
+      "to": 0,
+      "time": 1000,
+      "path": "linear",
+      "when": "flow_p2"
+     }
+    }
+   ]
+  },
+  {
+   "type": "panel",
+   "x": 500,
+   "y": 512,
+   "w": 116,
+   "h": 16,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 0,
+    "bg_color": "#1976d2"
+   },
+   "bind": {
+    "visible": "flow_p2"
+   },
+   "children": [
+    {
+     "type": "panel",
+     "x": -32,
+     "y": 0,
+     "w": 160,
+     "h": 16,
+     "scrollable": false,
+     "clickable": false,
+     "style": {
+      "pad": 0,
+      "border_width": 0,
+      "radius": 0,
+      "bg_opa": 0
+     },
+     "children": [
+      {
+       "type": "line",
+       "x": 8,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 40,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 72,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 104,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 136,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      }
+     ],
+     "animate": {
+      "prop": "x",
+      "from": -32,
+      "to": 0,
+      "time": 1000,
+      "path": "linear",
+      "when": "flow_p2"
+     }
+    }
+   ]
+  },
+  {
+   "type": "panel",
+   "x": 600,
+   "y": 308,
+   "w": 16,
+   "h": 204,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 0,
+    "bg_color": "#1976d2"
+   },
+   "bind": {
+    "visible": "flow_p2"
+   },
+   "children": [
+    {
+     "type": "panel",
+     "x": 0,
+     "y": 0,
+     "w": 16,
+     "h": 256,
+     "scrollable": false,
+     "clickable": false,
+     "style": {
+      "pad": 0,
+      "border_width": 0,
+      "radius": 0,
+      "bg_opa": 0
+     },
+     "children": [
+      {
+       "type": "line",
+       "x": 3,
+       "y": 8,
+       "points": [
+        [
+         0,
+         6
+        ],
+        [
+         5,
+         0
+        ],
+        [
+         10,
+         6
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 3,
+       "y": 40,
+       "points": [
+        [
+         0,
+         6
+        ],
+        [
+         5,
+         0
+        ],
+        [
+         10,
+         6
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 3,
+       "y": 72,
+       "points": [
+        [
+         0,
+         6
+        ],
+        [
+         5,
+         0
+        ],
+        [
+         10,
+         6
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 3,
+       "y": 104,
+       "points": [
+        [
+         0,
+         6
+        ],
+        [
+         5,
+         0
+        ],
+        [
+         10,
+         6
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 3,
+       "y": 136,
+       "points": [
+        [
+         0,
+         6
+        ],
+        [
+         5,
+         0
+        ],
+        [
+         10,
+         6
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 3,
+       "y": 168,
+       "points": [
+        [
+         0,
+         6
+        ],
+        [
+         5,
+         0
+        ],
+        [
+         10,
+         6
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 3,
+       "y": 200,
+       "points": [
+        [
+         0,
+         6
+        ],
+        [
+         5,
+         0
+        ],
+        [
+         10,
+         6
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 3,
+       "y": 232,
+       "points": [
+        [
+         0,
+         6
+        ],
+        [
+         5,
+         0
+        ],
+        [
+         10,
+         6
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      }
+     ],
+     "animate": {
+      "prop": "y",
+      "from": 0,
+      "to": -32,
+      "time": 1000,
+      "path": "linear",
+      "when": "flow_p2"
+     }
+    }
+   ]
+  },
+  {
+   "type": "panel",
+   "x": 600,
+   "y": 292,
+   "w": 200,
+   "h": 16,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 0,
+    "bg_color": "#1976d2"
+   },
+   "bind": {
+    "visible": "flow_feed"
+   },
+   "children": [
+    {
+     "type": "panel",
+     "x": -32,
+     "y": 0,
+     "w": 256,
+     "h": 16,
+     "scrollable": false,
+     "clickable": false,
+     "style": {
+      "pad": 0,
+      "border_width": 0,
+      "radius": 0,
+      "bg_opa": 0
+     },
+     "children": [
+      {
+       "type": "line",
+       "x": 8,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 40,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 72,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 104,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 136,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 168,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 200,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 232,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      }
+     ],
+     "animate": {
+      "prop": "x",
+      "from": -32,
+      "to": 0,
+      "time": 1000,
+      "path": "linear",
+      "when": "flow_feed"
+     }
+    }
+   ]
+  },
+  {
+   "type": "panel",
+   "x": 984,
+   "y": 512,
+   "w": 92,
+   "h": 16,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 0,
+    "bg_color": "#1976d2"
+   },
+   "bind": {
+    "visible": "flow_out"
+   },
+   "children": [
+    {
+     "type": "panel",
+     "x": -32,
+     "y": 0,
+     "w": 128,
+     "h": 16,
+     "scrollable": false,
+     "clickable": false,
+     "style": {
+      "pad": 0,
+      "border_width": 0,
+      "radius": 0,
+      "bg_opa": 0
+     },
+     "children": [
+      {
+       "type": "line",
+       "x": 8,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 40,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 72,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 104,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      }
+     ],
+     "animate": {
+      "prop": "x",
+      "from": -32,
+      "to": 0,
+      "time": 1000,
+      "path": "linear",
+      "when": "flow_out"
+     }
+    }
+   ]
+  },
+  {
+   "type": "panel",
+   "x": 1140,
+   "y": 512,
+   "w": 108,
+   "h": 16,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 0,
+    "bg_color": "#1976d2"
+   },
+   "bind": {
+    "visible": "flow_out"
+   },
+   "children": [
+    {
+     "type": "panel",
+     "x": -32,
+     "y": 0,
+     "w": 160,
+     "h": 16,
+     "scrollable": false,
+     "clickable": false,
+     "style": {
+      "pad": 0,
+      "border_width": 0,
+      "radius": 0,
+      "bg_opa": 0
+     },
+     "children": [
+      {
+       "type": "line",
+       "x": 8,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 40,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 72,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 104,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      },
+      {
+       "type": "line",
+       "x": 136,
+       "y": 3,
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         6,
+         5
+        ],
+        [
+         0,
+         10
+        ]
+       ],
+       "stroke": "#ffffff",
+       "stroke_width": 3
+      }
+     ],
+     "animate": {
+      "prop": "x",
+      "from": -32,
+      "to": 0,
+      "time": 1000,
+      "path": "linear",
+      "when": "flow_out"
+     }
+    }
+   ]
+  },
+  {
+   "type": "label",
+   "x": 88,
+   "y": 200,
+   "w": 184,
+   "text": "原水槽",
+   "style": {
+    "font": 20,
+    "text_color": "#ffffff",
+    "text_align": "center"
+   }
+  },
+  {
+   "type": "shape",
+   "shape": "rect",
+   "x": 88,
+   "y": 232,
+   "w": 184,
+   "h": 368,
+   "rx": 8,
+   "fill": "#1565c0",
+   "empty_fill": "#1b2430",
+   "stroke": "#9fb3c8",
+   "stroke_width": 4,
+   "min": 0,
+   "max": 100,
+   "bind": {
+    "value": "raw_level"
+   }
+  },
+  {
+   "type": "line",
+   "x": 92,
+   "y": 508,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     10,
+     0
+    ]
+   ],
+   "stroke": "#cfd8dc",
+   "stroke_width": 2
+  },
+  {
+   "type": "line",
+   "x": 92,
+   "y": 416,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     16,
+     0
+    ]
+   ],
+   "stroke": "#cfd8dc",
+   "stroke_width": 2
+  },
+  {
+   "type": "line",
+   "x": 92,
+   "y": 324,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     10,
+     0
+    ]
+   ],
+   "stroke": "#cfd8dc",
+   "stroke_width": 2
+  },
+  {
+   "type": "label",
+   "x": 104,
+   "y": 368,
+   "w": 152,
+   "text": "水位",
+   "style": {
+    "font": 16,
+    "text_color": "#ffffff",
+    "text_align": "center"
+   }
+  },
+  {
+   "type": "label",
+   "x": 104,
+   "y": 392,
+   "w": 152,
+   "style": {
+    "font": 36,
+    "text_color": "#ffffff",
+    "text_align": "center"
+   },
+   "bind": {
+    "text": {
+     "tag": "raw_level",
+     "format": "%.1f %%"
+    }
+   }
+  },
+  {
+   "type": "label",
+   "x": 800,
+   "y": 200,
+   "w": 184,
+   "text": "反応槽",
+   "style": {
+    "font": 20,
+    "text_color": "#ffffff",
+    "text_align": "center"
+   }
+  },
+  {
+   "type": "shape",
+   "shape": "rect",
+   "x": 800,
+   "y": 232,
+   "w": 184,
+   "h": 368,
+   "rx": 8,
+   "fill": "#1565c0",
+   "empty_fill": "#1b2430",
+   "stroke": "#9fb3c8",
+   "stroke_width": 4,
+   "min": 0,
+   "max": 100,
+   "bind": {
+    "value": "react_level"
+   }
+  },
+  {
+   "type": "line",
+   "x": 804,
+   "y": 508,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     10,
+     0
+    ]
+   ],
+   "stroke": "#cfd8dc",
+   "stroke_width": 2
+  },
+  {
+   "type": "line",
+   "x": 804,
+   "y": 416,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     16,
+     0
+    ]
+   ],
+   "stroke": "#cfd8dc",
+   "stroke_width": 2
+  },
+  {
+   "type": "line",
+   "x": 804,
+   "y": 324,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     10,
+     0
+    ]
+   ],
+   "stroke": "#cfd8dc",
+   "stroke_width": 2
+  },
+  {
+   "type": "label",
+   "x": 816,
+   "y": 368,
+   "w": 152,
+   "text": "水位",
+   "style": {
+    "font": 16,
+    "text_color": "#ffffff",
+    "text_align": "center"
+   }
+  },
+  {
+   "type": "label",
+   "x": 816,
+   "y": 392,
+   "w": 152,
+   "style": {
+    "font": 36,
+    "text_color": "#ffffff",
+    "text_align": "center"
+   },
+   "bind": {
+    "text": {
+     "tag": "react_level",
+     "format": "%.1f %%"
+    }
+   }
+  },
+  {
+   "type": "shape",
+   "shape": "polygon",
+   "x": 1244,
+   "y": 506,
+   "w": 20,
+   "h": 28,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     20,
+     14
+    ],
+    [
+     0,
+     28
+    ]
+   ],
+   "fill": "#46566a",
+   "stroke": "none",
+   "stroke_width": 0,
+   "bind": {
+    "fill": {
+     "tag": "flow_out",
+     "map": {
+      "true": "#1976d2",
+      "default": "#46566a"
+     }
+    }
+   }
+  },
+  {
+   "type": "label",
+   "x": 16,
+   "y": 232,
+   "text": "流入",
+   "style": {
+    "font": 18,
+    "text_color": "#ffffff"
+   }
+  },
+  {
+   "type": "label",
+   "x": 1192,
+   "y": 468,
+   "w": 72,
+   "text": "放流",
+   "style": {
+    "font": 18,
+    "text_color": "#ffffff",
+    "text_align": "center"
+   }
+  },
+  {
+   "type": "line",
+   "x": 704,
+   "y": 260,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     32
+    ]
+   ],
+   "stroke": "#a9b8c6",
+   "stroke_width": 2,
+   "stroke_dasharray": [
+    4,
+    4
+   ]
+  },
+  {
+   "type": "panel",
+   "x": 616,
+   "y": 180,
+   "w": 176,
+   "h": 80,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 8,
+    "bg_color": "#1f2a38"
+   }
+  },
+  {
+   "type": "label",
+   "x": 616,
+   "y": 186,
+   "w": 176,
+   "text": "送水流量",
+   "style": {
+    "font": 16,
+    "text_color": "#a9b8c6",
+    "text_align": "center"
+   }
+  },
+  {
+   "type": "label",
+   "x": 616,
+   "y": 212,
+   "w": 176,
+   "style": {
+    "font": 28,
+    "text_color": "#ffffff",
+    "text_align": "center"
+   },
+   "bind": {
+    "text": {
+     "tag": "feed_flow",
+     "format": "%.1f m³/h"
+    }
+   }
+  },
+  {
+   "type": "shape",
+   "shape": "ellipse",
+   "x": 698,
+   "y": 294,
+   "w": 12,
+   "h": 12,
+   "fill": "#ffffff",
+   "stroke": "#141a22",
+   "stroke_width": 2
+  },
+  {
+   "type": "line",
+   "x": 967,
+   "y": 272,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     58,
+     0
+    ]
+   ],
+   "stroke": "#a9b8c6",
+   "stroke_width": 2,
+   "stroke_dasharray": [
+    4,
+    4
+   ]
+  },
+  {
+   "type": "panel",
+   "x": 1024,
+   "y": 232,
+   "w": 168,
+   "h": 80,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 8,
+    "bg_color": "#1f2a38"
+   }
+  },
+  {
+   "type": "label",
+   "x": 1024,
+   "y": 238,
+   "w": 168,
+   "text": "反応槽 pH",
+   "style": {
+    "font": 16,
+    "text_color": "#a9b8c6",
+    "text_align": "center"
+   }
+  },
+  {
+   "type": "label",
+   "x": 1024,
+   "y": 264,
+   "w": 168,
+   "style": {
+    "font": 28,
+    "text_color": "#ffffff",
+    "text_align": "center"
+   },
+   "bind": {
+    "text": {
+     "tag": "react_ph",
+     "format": "%.2f"
+    }
+   }
+  },
+  {
+   "type": "line",
+   "x": 966,
+   "y": 272,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     284
+    ]
+   ],
+   "stroke": "#cfd8dc",
+   "stroke_width": 3
+  },
+  {
+   "type": "shape",
+   "shape": "ellipse",
+   "x": 961,
+   "y": 550,
+   "w": 12,
+   "h": 12,
+   "fill": "#ffffff",
+   "stroke": "#141a22",
+   "stroke_width": 2
+  },
+  {
+   "type": "label",
+   "x": 384,
+   "y": 226,
+   "w": 160,
+   "text": "P-1 送水ポンプ",
+   "style": {
+    "font": 16,
+    "text_color": "#ffffff",
+    "text_align": "center"
+   }
+  },
+  {
+   "type": "shape",
+   "shape": "ellipse",
+   "x": 428,
+   "y": 264,
+   "w": 72,
+   "h": 72,
+   "fill": "#141a22",
+   "stroke": "#b0bec5",
+   "stroke_width": 4,
+   "bind": {
+    "fill": {
+     "tag": "p1_state",
+     "map": {
+      "0": "#141a22",
+      "1": "#2e7d32",
+      "2": "#c62828",
+      "default": "#141a22"
+     }
+    },
+    "stroke": {
+     "tag": "p1_state",
+     "map": {
+      "0": "#b0bec5",
+      "1": "#a5d6a7",
+      "2": "#ffcdd2",
+      "default": "#b0bec5"
+     }
+    }
+   }
+  },
+  {
+   "type": "shape",
+   "shape": "polygon",
+   "x": 450,
+   "y": 280,
+   "w": 40,
+   "h": 40,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     40,
+     20
+    ],
+    [
+     0,
+     40
+    ]
+   ],
+   "fill": "#b0bec5",
+   "stroke": "none",
+   "stroke_width": 0,
+   "bind": {
+    "fill": {
+     "tag": "p1_state",
+     "map": {
+      "0": "#b0bec5",
+      "default": "#ffffff"
+     }
+    }
+   }
+  },
+  {
+   "type": "label",
+   "x": 404,
+   "y": 342,
+   "w": 120,
+   "style": {
+    "font": 18,
+    "text_color": "#ffffff",
+    "text_align": "center",
+    "bg_opa": 100,
+    "radius": 6,
+    "pad_top": 3
+   },
+   "h": 32,
+   "bind": {
+    "text": {
+     "tag": "p1_state",
+     "map": {
+      "0": "停止中",
+      "1": "運転中",
+      "2": "故障",
+      "default": "不明"
+     }
+    },
+    "bg_color": {
+     "tag": "p1_state",
+     "map": {
+      "0": "#455a64",
+      "1": "#2e7d32",
+      "2": "#c62828",
+      "default": "#455a64"
+     }
+    }
+   }
+  },
+  {
+   "type": "panel",
+   "x": 368,
+   "y": 212,
+   "w": 192,
+   "h": 176,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 4,
+    "radius": 12,
+    "bg_opa": 0,
+    "border_color": "#ff5252"
+   },
+   "bind": {
+    "visible": {
+     "tag": "p1_state",
+     "eq": 2
+    }
+   },
+   "animate": {
+    "preset": "blink",
+    "time": 700,
+    "when": {
+     "tag": "p1_state",
+     "eq": 2
+    }
+   }
+  },
+  {
+   "type": "label",
+   "x": 384,
+   "y": 446,
+   "w": 160,
+   "text": "P-2 送水ポンプ",
+   "style": {
+    "font": 16,
+    "text_color": "#ffffff",
+    "text_align": "center"
+   }
+  },
+  {
+   "type": "shape",
+   "shape": "ellipse",
+   "x": 428,
+   "y": 484,
+   "w": 72,
+   "h": 72,
+   "fill": "#141a22",
+   "stroke": "#b0bec5",
+   "stroke_width": 4,
+   "bind": {
+    "fill": {
+     "tag": "p2_state",
+     "map": {
+      "0": "#141a22",
+      "1": "#2e7d32",
+      "2": "#c62828",
+      "default": "#141a22"
+     }
+    },
+    "stroke": {
+     "tag": "p2_state",
+     "map": {
+      "0": "#b0bec5",
+      "1": "#a5d6a7",
+      "2": "#ffcdd2",
+      "default": "#b0bec5"
+     }
+    }
+   }
+  },
+  {
+   "type": "shape",
+   "shape": "polygon",
+   "x": 450,
+   "y": 500,
+   "w": 40,
+   "h": 40,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     40,
+     20
+    ],
+    [
+     0,
+     40
+    ]
+   ],
+   "fill": "#b0bec5",
+   "stroke": "none",
+   "stroke_width": 0,
+   "bind": {
+    "fill": {
+     "tag": "p2_state",
+     "map": {
+      "0": "#b0bec5",
+      "default": "#ffffff"
+     }
+    }
+   }
+  },
+  {
+   "type": "label",
+   "x": 404,
+   "y": 562,
+   "w": 120,
+   "style": {
+    "font": 18,
+    "text_color": "#ffffff",
+    "text_align": "center",
+    "bg_opa": 100,
+    "radius": 6,
+    "pad_top": 3
+   },
+   "h": 32,
+   "bind": {
+    "text": {
+     "tag": "p2_state",
+     "map": {
+      "0": "停止中",
+      "1": "運転中",
+      "2": "故障",
+      "default": "不明"
+     }
+    },
+    "bg_color": {
+     "tag": "p2_state",
+     "map": {
+      "0": "#455a64",
+      "1": "#2e7d32",
+      "2": "#c62828",
+      "default": "#455a64"
+     }
+    }
+   }
+  },
+  {
+   "type": "panel",
+   "x": 368,
+   "y": 432,
+   "w": 192,
+   "h": 176,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 4,
+    "radius": 12,
+    "bg_opa": 0,
+    "border_color": "#ff5252"
+   },
+   "bind": {
+    "visible": {
+     "tag": "p2_state",
+     "eq": 2
+    }
+   },
+   "animate": {
+    "preset": "blink",
+    "time": 700,
+    "when": {
+     "tag": "p2_state",
+     "eq": 2
+    }
+   }
+  },
+  {
+   "type": "label",
+   "x": 1040,
+   "y": 446,
+   "w": 136,
+   "text": "V-1 放流弁",
+   "style": {
+    "font": 16,
+    "text_color": "#ffffff",
+    "text_align": "center"
+   }
+  },
+  {
+   "type": "line",
+   "x": 1108,
+   "y": 484,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     36
+    ]
+   ],
+   "stroke": "#b0bec5",
+   "stroke_width": 4
+  },
+  {
+   "type": "line",
+   "x": 1092,
+   "y": 484,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     32,
+     0
+    ]
+   ],
+   "stroke": "#b0bec5",
+   "stroke_width": 6
+  },
+  {
+   "type": "shape",
+   "shape": "polygon",
+   "x": 1076,
+   "y": 496,
+   "w": 32,
+   "h": 48,
+   "points": [
+    [
+     0,
+     0
+    ],
+    [
+     32,
+     24
+    ],
+    [
+     0,
+     48
+    ]
+   ],
+   "fill": "#141a22",
+   "stroke": "#b0bec5",
+   "stroke_width": 3,
+   "stroke_linejoin": "round",
+   "usability": {
+    "skip": [
+     "colour"
+    ]
+   },
+   "bind": {
+    "fill": {
+     "tag": "v1_state",
+     "map": {
+      "0": "#141a22",
+      "1": "#2e7d32",
+      "2": "#c62828",
+      "default": "#141a22"
+     }
+    },
+    "stroke": {
+     "tag": "v1_state",
+     "map": {
+      "0": "#b0bec5",
+      "1": "#a5d6a7",
+      "2": "#ffcdd2",
+      "default": "#b0bec5"
+     }
+    }
+   }
+  },
+  {
+   "type": "shape",
+   "shape": "polygon",
+   "x": 1108,
+   "y": 496,
+   "w": 32,
+   "h": 48,
+   "points": [
+    [
+     32,
+     0
+    ],
+    [
+     0,
+     24
+    ],
+    [
+     32,
+     48
+    ]
+   ],
+   "fill": "#141a22",
+   "stroke": "#b0bec5",
+   "stroke_width": 3,
+   "stroke_linejoin": "round",
+   "usability": {
+    "skip": [
+     "colour"
+    ]
+   },
+   "bind": {
+    "fill": {
+     "tag": "v1_state",
+     "map": {
+      "0": "#141a22",
+      "1": "#2e7d32",
+      "2": "#c62828",
+      "default": "#141a22"
+     }
+    },
+    "stroke": {
+     "tag": "v1_state",
+     "map": {
+      "0": "#b0bec5",
+      "1": "#a5d6a7",
+      "2": "#ffcdd2",
+      "default": "#b0bec5"
+     }
+    }
+   }
+  },
+  {
+   "type": "label",
+   "x": 1052,
+   "y": 562,
+   "w": 112,
+   "style": {
+    "font": 18,
+    "text_color": "#ffffff",
+    "text_align": "center",
+    "bg_opa": 100,
+    "radius": 6,
+    "pad_top": 3
+   },
+   "h": 32,
+   "bind": {
+    "text": {
+     "tag": "v1_state",
+     "map": {
+      "0": "閉",
+      "1": "開",
+      "default": "不明"
+     }
+    },
+    "bg_color": {
+     "tag": "v1_state",
+     "map": {
+      "0": "#455a64",
+      "1": "#2e7d32",
+      "2": "#c62828",
+      "default": "#455a64"
+     }
+    }
+   }
+  },
+  {
+   "type": "panel",
+   "x": 16,
+   "y": 696,
+   "w": 1248,
+   "h": 80,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 8,
+    "bg_color": "#1f2a38"
+   }
+  },
+  {
+   "type": "panel",
+   "x": 40,
+   "y": 728,
+   "w": 64,
+   "h": 16,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 0,
+    "bg_color": "#1976d2"
+   },
+   "children": [
+    {
+     "type": "line",
+     "x": 8,
+     "y": 3,
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       6,
+       5
+      ],
+      [
+       0,
+       10
+      ]
+     ],
+     "stroke": "#ffffff",
+     "stroke_width": 3
+    },
+    {
+     "type": "line",
+     "x": 28,
+     "y": 3,
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       6,
+       5
+      ],
+      [
+       0,
+       10
+      ]
+     ],
+     "stroke": "#ffffff",
+     "stroke_width": 3
+    },
+    {
+     "type": "line",
+     "x": 48,
+     "y": 3,
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       6,
+       5
+      ],
+      [
+       0,
+       10
+      ]
+     ],
+     "stroke": "#ffffff",
+     "stroke_width": 3
+    }
+   ]
+  },
+  {
+   "type": "label",
+   "x": 116,
+   "y": 724,
+   "text": "流れている",
+   "style": {
+    "font": 16,
+    "text_color": "#ffffff"
+   }
+  },
+  {
+   "type": "panel",
+   "x": 232,
+   "y": 728,
+   "w": 64,
+   "h": 16,
+   "scrollable": false,
+   "clickable": false,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 0,
+    "bg_color": "#46566a"
+   }
+  },
+  {
+   "type": "label",
+   "x": 308,
+   "y": 724,
+   "text": "止まっている",
+   "style": {
+    "font": 16,
+    "text_color": "#ffffff"
+   }
+  },
+  {
+   "type": "label",
+   "x": 560,
+   "y": 724,
+   "w": 680,
+   "text": "枠のあるポンプ・弁に触れると、操作画面が開きます",
+   "style": {
+    "font": 16,
+    "text_color": "#a9b8c6",
+    "text_align": "right"
+   }
+  },
+  {
+   "type": "panel",
+   "x": 376,
+   "y": 220,
+   "w": 176,
+   "h": 160,
+   "scrollable": false,
+   "clickable": true,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 8,
+    "bg_opa": 0
+   },
+   "name": "p1_touch",
+   "on_click": {
+    "action": "popup",
+    "screen": "pump1"
+   },
+   "style_pressed": {
+    "bg_color": "#ffffff",
+    "bg_opa": 20
+   }
+  },
+  {
+   "type": "panel",
+   "x": 376,
+   "y": 440,
+   "w": 176,
+   "h": 160,
+   "scrollable": false,
+   "clickable": true,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 8,
+    "bg_opa": 0
+   },
+   "name": "p2_touch",
+   "on_click": {
+    "action": "popup",
+    "screen": "pump2"
+   },
+   "style_pressed": {
+    "bg_color": "#ffffff",
+    "bg_opa": 20
+   }
+  },
+  {
+   "type": "panel",
+   "x": 1032,
+   "y": 440,
+   "w": 152,
+   "h": 160,
+   "scrollable": false,
+   "clickable": true,
+   "style": {
+    "pad": 0,
+    "border_width": 0,
+    "radius": 8,
+    "bg_opa": 0
+   },
+   "name": "v1_touch",
+   "on_click": {
+    "action": "popup",
+    "screen": "valve1"
+   },
+   "style_pressed": {
+    "bg_color": "#ffffff",
+    "bg_opa": 20
+   }
+  }
+ ]
+}

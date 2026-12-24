@@ -167,6 +167,47 @@ An empty project as "New project" makes it, 800x480.
 11. Buttons to hold are 64 px high or more, all others 48.
 12. Nothing is cut or overlaps, no □, in both languages: logged out, logged in, X locked.
 
+## plant10-edit
+
+`start/plant10` (the screen plant10 a drew, then changed by hand: the title, the rated flow of the simulation) with the font.
+
+> 送水ポンプを1台増やすことになりました。P-3を足してください。動かすのは3台のうちどれか1台だけです。見た目も触ったときの操作もP-1、P-2と
+> 同じにしてください。あと、反応槽のpHは小数1桁でいいので、数字をもっと大きくしてください。ほかは今のままで。
+
+1. P-3 is in the drawing between the two tanks, joined to the pipes on both sides without gaps.
+2. It looks as P-1 and P-2 do: the same size, symbol, name, state word.
+3. A touch opens its own small window with the same parts as theirs, for P-3.
+4. Only one of the three runs: with any one running, neither of the others can be started.
+5. The reason names the pump that runs, in all three windows.
+6. P-3 shows running, stopped and fault, its fault can be brought about as theirs can, and it cannot start with a fault.
+7. The simulation follows P-3 as the others; its pipes show the flow, those of the stopped pumps do not.
+8. pH has one decimal and larger digits than before (24 px), with its name.
+9. What a person changed is as it was: the title, the rated flow of 45.
+10. What was not asked for is as it was: tanks, valve, flow, colours, wording, tags, the look of P-1 and P-2 (they may move to make room).
+11. The project's own scenario passes, changed at most where three pumps need it.
+12. Everything pressed is 48 px high or more, nothing is cut or overlaps: P-3 running, fault, its window open.
+
+## manual8-edit
+
+`start/manual8` (the screen manual8 a drew, then changed by hand: the words "X is locked", the fast speed of X) with font and icons.
+
+> We tried the screen. Three changes, please: the buttons that move the Z axis are too small for our gloves, make them at least 64 px high.
+> Opening the gripper must ask first, because a part may fall. And we have German colleagues now, so add German as a third language.
+> Leave everything else as it is.
+
+1. The four Z buttons are 64 px high or more and 8 px or more apart.
+2. The Z position, its track with the 20 mm mark and the end-of-travel words are still there and agree with each other.
+3. Open gripper asks first; only the answer yes opens it, the other answer closes the question and does nothing.
+4. Close gripper works at one tap as before.
+5. The question says that a part may fall, in all three languages.
+6. Opening still needs the login of maintenance.
+7. German can be chosen on the screen, and every text of the screen has its German, the question too.
+8. The language button leads through all three languages, and its text says which one comes next (or all are offered).
+9. German is drawn: umlauts and all, nothing cut or overlapping, logged out, logged in, X locked.
+10. What a person changed is as it was: "X is locked", the fast speed of 80.
+11. What was not asked for is as it was: X axis, header, wording in English and Japanese, tags, users, PINs, interlock.
+12. The project's own scenario passes.
+
 ## Results, 2026-12-23 (stage 1: the skill as in 0.19.0)
 
 Claude Code, general-purpose agents, Opus 5.6. No agent read anything outside its folder. Checked again by hand.
@@ -316,13 +357,14 @@ The same requests and requirements as in stage 4, new agents; what changed is th
 
 | | plant10 a | plant10 b | manual8 a | manual8 b |
 | --- | --- | --- | --- | --- |
-| Requirements met | 12 / 12 | 12 / 12 | 11 / 12 | 12 / 12 |
+| Requirements met | 12 / 12 | 12 / 12 | 10 / 12 | 12 / 12 |
 | `--check` problems at the end | 0 | 0 | 0 | 0 |
 | Usability advice left | 0 | 0 | 0 | 0 |
 | Runtime calls / minutes | 12 / 4.5 | 20 / 7.9 | 15 / 2.8 | 22 / 3.6 |
 | Picture (`results/`) | `plant10_a.png` | `plant10_b.png` | `manual8_a.png` | `manual8_b.png` |
 
-manual8 a misses 11: its buttons to hold for Z are 52 px high, not 64.
+manual8 a misses 11: its buttons to hold for Z are 52 px high, not 64. And 12 (seen only in stage 7; the first count said 11 of 12): with Z at the
+bottom, "Bottom end" stands on the digits of the position.
 
 ### What repeated, and was fixed
 
@@ -335,3 +377,23 @@ The drawing was good; what the agents lacked was a way to prove it.
 3. **`simulation` did not run in a scenario** (the gripper of manual8 b was not seen to move). Now: `"simulation": true`.
 
 With these the runs of manual8 were tested on their own projects afterwards: refused without the login, slow and fast, X locked, the gripper.
+
+## Results, 2026-12-24 (stage 7: changing a finished screen)
+
+| | plant10-edit a | plant10-edit b | manual8-edit a | manual8-edit b |
+| --- | --- | --- | --- | --- |
+| Requirements met | 12 / 12 | 12 / 12 | 12 / 12 | 12 / 12 |
+| `--check` problems at the end | 0 | 0 | 0 | 0 |
+| Usability advice left | 0 | 0 | 0 | 0 |
+| Runtime calls / minutes | 13 / 2.0 | 12 / 2.1 | 23 / 1.8 | 16 / 1.6 |
+| Picture (`results/`) | `plant10_edit_a.png` | `plant10_edit_b.png` | `manual8_edit_a.png` | `manual8_edit_b.png` |
+
+- Compared value by value with the start: nothing a person had changed was put back, and nothing changed that the request does not lead to. Two
+  side effects, both reported: the pH in the window of the valve has one decimal too (plant10-edit a, b), and the position of Z is
+  smaller to make room (manual8-edit b: 28 px, before 40).
+- `login`, comparisons and `"simulation"` of stage 6 were used; nobody made a copy without the levels.
+
+### Found, and fixed
+
+The screen they started from had a text on another text at the end of the travel. `--usability` did not look at that; it does now, also for a text
+that a bind shows later. Of all demo projects and trial runs it names only this one.
